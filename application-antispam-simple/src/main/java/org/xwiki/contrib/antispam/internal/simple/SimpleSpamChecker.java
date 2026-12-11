@@ -32,7 +32,6 @@ import javax.inject.Named;
 import javax.inject.Singleton;
 
 import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.antispam.AntiSpamException;
@@ -52,6 +51,14 @@ public class SimpleSpamChecker implements SpamChecker
     private static final String DOCUMENT_PARAMETER = "documentReference";
 
     private static final int CONTEXT_SIZE = 30;
+
+    private static final String WORD_CHARACTER = "[\\p{L}\\p{N}_]";
+
+    /**
+     * Matches a position that is not inside a word: either the previous or the next character is not a word character.
+     */
+    private static final String WORD_EDGE =
+        String.format("(?:(?<!%s)|(?!%s))", WORD_CHARACTER, WORD_CHARACTER);
 
     /**
      * Maximum time spent looking for spam keywords in some content, in milliseconds.
@@ -85,8 +92,7 @@ public class SimpleSpamChecker implements SpamChecker
             String contentAsString = IOUtils.toString(content);
             List<String> keywords = this.model.getSpamKeywords();
             if (!keywords.isEmpty()) {
-                String regex = StringUtils.join(keywords, '|');
-                Pattern pattern = Pattern.compile(regex);
+                Pattern pattern = compileKeywords(keywords, this.model.isKeywordWholeWordMatching());
                 // Bound the time spent matching since some keyword regexes can take a very long time to evaluate
                 // on some content.
                 Matcher matcher = pattern.matcher(new TimeBoundedCharSequence(contentAsString, this.matchTimeout));
@@ -116,6 +122,33 @@ public class SimpleSpamChecker implements SpamChecker
         }
 
         return new SpamCheckerResult(false);
+    }
+
+    /**
+     * Compile the keywords into a single case-insensitive regex. A keyword with a different case is rarely another
+     * word, and spammers vary the case of the words they use: keywords needing case-sensitivity can use the
+     * {@code (?-i)} flag.
+     *
+     * @param keywords the keywords (regexes) to compile
+     * @param wholeWords {@code true} to only match whole words: the text matching a keyword must not be preceded nor
+     *        followed by a letter, digit or underscore, unless the matching text itself starts or ends with another
+     *        character (e.g. {@code <script})
+     * @return the compiled keywords
+     */
+    private Pattern compileKeywords(List<String> keywords, boolean wholeWords)
+    {
+        StringBuilder regex = new StringBuilder();
+        for (String keyword : keywords) {
+            if (regex.length() > 0) {
+                regex.append('|');
+            }
+            if (wholeWords) {
+                regex.append(WORD_EDGE).append("(?:").append(keyword).append(')').append(WORD_EDGE);
+            } else {
+                regex.append(keyword);
+            }
+        }
+        return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }
 
     private String extractContext(String contentAsString, int start, int end)
