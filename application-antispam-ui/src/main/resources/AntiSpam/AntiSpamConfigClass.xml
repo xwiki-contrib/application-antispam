@@ -142,5 +142,18 @@
       <validationRegExp/>
       <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
     </scanNotificationEmails>
+    <disabledUserDeletionDelay>
+      <customDisplay/>
+      <disabled>0</disabled>
+      <name>disabledUserDeletionDelay</name>
+      <number>8</number>
+      <numberType>integer</numberType>
+      <prettyName>Number of days after which the users disabled as spammers are deleted, to the recycle bin (0 to never delete them)</prettyName>
+      <size>30</size>
+      <unmodifiable>0</unmodifiable>
+      <validationMessage/>
+      <validationRegExp/>
+      <classType>com.xpn.xwiki.objects.classes.NumberClass</classType>
+    </disabledUserDeletionDelay>
   </class>
 </xwikidoc>

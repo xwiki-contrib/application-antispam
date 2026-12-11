@@ -35,6 +35,8 @@ public class DeleteAuthorRequest extends AbstractRequest
 
     private static final String SKIP_EVENTSTREAM_RECORDING = "skipEventStreamRecording";
 
+    private static final String TO_RECYCLE_BIN = "toRecycleBin";
+
     /**
      * @param authorReferences the author references to delete
      */
@@ -65,5 +67,24 @@ public class DeleteAuthorRequest extends AbstractRequest
     public boolean skipEventStreamRecording()
     {
         return getProperty(SKIP_EVENTSTREAM_RECORDING);
+    }
+
+    /**
+     * @param toRecycleBin {@code true} to move the deleted users to the recycle bin, so that they can be restored
+     * @since 1.14
+     */
+    public void setToRecycleBin(boolean toRecycleBin)
+    {
+        setProperty(TO_RECYCLE_BIN, toRecycleBin);
+    }
+
+    /**
+     * @return {@code true} to move the deleted users to the recycle bin, {@code false} (the default) to delete them
+     *     permanently
+     * @since 1.14
+     */
+    public boolean isToRecycleBin()
+    {
+        return getProperty(TO_RECYCLE_BIN, false);
     }
 }

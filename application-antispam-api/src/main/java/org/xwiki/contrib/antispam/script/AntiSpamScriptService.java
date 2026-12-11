@@ -50,6 +50,7 @@ import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorRequest;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorsJob;
+import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
@@ -435,17 +436,52 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
-     * @return the status of the current or last spam scan job (or keywords test), or {@code null} if none or if the current author
-     *         doesn't have Programming Rights
+     * @return the status of the current or last spam scan job (or keywords test), or {@code null} if none or if the
+     *         current author doesn't have Programming Rights
      * @since 1.14
      */
     @Programming
     public JobStatus getCurrentScanJobStatus()
     {
+        return getLastJobStatus(SpamScanRequest.JOB_TYPE);
+    }
+
+    /**
+     * Delete, to the recycle bin, the users disabled as spammers for longer than configured. This is done every day by
+     * a scheduler job.
+     *
+     * @return the cleanup job
+     * @throws AntiSpamException when the current author doesn't have Programming Rights or the job cannot be started
+     * @since 1.14
+     */
+    @Programming
+    public Job cleanUp() throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        try {
+            return this.jobExecutor.execute(SpamCleanupRequest.JOB_TYPE, new SpamCleanupRequest());
+        } catch (Exception e) {
+            throw new AntiSpamException("Failed to start the user cleanup job", e);
+        }
+    }
+
+    /**
+     * @return the status of the running cleanup job, or of the last one, {@code null} if there's none or if the
+     *     current author doesn't have Programming Rights
+     * @since 1.14
+     */
+    @Programming
+    public JobStatus getCurrentCleanupJobStatus()
+    {
+        return getLastJobStatus(SpamCleanupRequest.JOB_TYPE);
+    }
+
+    private JobStatus getLastJobStatus(String jobType)
+    {
         if (!hasProgrammingRights()) {
             return null;
         }
-        List<String> jobId = Collections.singletonList(SpamScanRequest.JOB_TYPE);
+        List<String> jobId = Collections.singletonList(jobType);
         Job job = this.jobExecutor.getJob(jobId);
         // The executor only knows the running jobs, the status of the last one being stored once it's finished.
         return job == null ? this.jobStatusStore.getJobStatus(jobId) : job.getStatus();

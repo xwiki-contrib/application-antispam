@@ -95,6 +95,8 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
 
     private static final int DEFAULT_TRUSTED_USER_MINIMUM_CONTRIBUTIONS = 1;
 
+    private static final int DEFAULT_DISABLED_USER_DELETION_DELAY = 30;
+
     @Inject
     private Logger logger;
 
@@ -284,6 +286,18 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
      *        configuration page was created by a version of the application that didn't have this xproperty)
      * @return the value of the configuration xproperty
      */
+    @Override
+    public List<String> getDisabledUsers()
+    {
+        return getDocumentContent(DISABLED_USERS_DOCUMENT_REFERENCE);
+    }
+
+    @Override
+    public int getDisabledUserDeletionDelay()
+    {
+        return getConfigIntValue("disabledUserDeletionDelay", DEFAULT_DISABLED_USER_DELETION_DELAY);
+    }
+
     @Override
     public List<String> getScanNotificationEmails()
     {

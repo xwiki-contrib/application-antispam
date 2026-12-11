@@ -124,4 +124,21 @@ class DefaultSpamCheckerModelTest
         configObject.setStringValue("scanNotificationEmails", "");
         assertEquals(Arrays.asList(), this.model.getScanNotificationEmails());
     }
+
+    @Test
+    void getDisabledUserDeletionDelay() throws Exception
+    {
+        XWikiDocument configDocument = mock(XWikiDocument.class);
+        BaseObject configObject = new BaseObject();
+        when(configDocument.getXObject(new DocumentReference("xwiki", "AntiSpam", "AntiSpamConfigClass")))
+            .thenReturn(configObject);
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", "AntiSpam", "AntiSpamConfig"),
+            this.xcontext)).thenReturn(configDocument);
+
+        // The spammers are deleted after 30 days when the configuration doesn't say otherwise (e.g. after an upgrade).
+        assertEquals(30, this.model.getDisabledUserDeletionDelay());
+
+        configObject.setIntValue("disabledUserDeletionDelay", 0);
+        assertEquals(0, this.model.getDisabledUserDeletionDelay());
+    }
 }

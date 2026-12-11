@@ -45,6 +45,9 @@ public class AntiSpamHomePage extends ViewPage
     @FindBy(xpath = "//input[@name = 'scanForSpam']")
     private WebElement scanForSpamSubmit;
 
+    @FindBy(xpath = "//input[@name = 'cleanUpUsers']")
+    private WebElement cleanUpUsersSubmit;
+
     @FindBy(xpath = "//input[@name = 'delete']")
     private WebElement deleteSubmit;
 
@@ -73,6 +76,19 @@ public class AntiSpamHomePage extends ViewPage
         this.scanForSpamSubmit.click();
         getDriver().waitUntilPageIsReloaded();
         return new AntiSpamScanPage();
+    }
+
+    /**
+     * @return the page deleting the users disabled as spammers
+     * @since 1.14
+     */
+    public AntiSpamCleanupPage clickCleanUpUsers()
+    {
+        scrollIntoView(this.cleanUpUsersSubmit);
+        getDriver().addPageNotYetReloadedMarker();
+        this.cleanUpUsersSubmit.click();
+        getDriver().waitUntilPageIsReloaded();
+        return new AntiSpamCleanupPage();
     }
 
     public ViewPage clickSpamKeywords()

@@ -327,6 +327,8 @@
   $response.sendRedirect($xwiki.getURL('AntiSpam.CleanInactiveUsers'))
 #elseif ("$!request.scanForSpam" == 'Scan for Spam')
   $response.sendRedirect($xwiki.getURL('AntiSpam.Scan'))
+#elseif ("$!request.cleanUpUsers" == 'Clean Up Users')
+  $response.sendRedirect($xwiki.getURL('AntiSpam.Cleanup'))
 #end
 
 {{html}}
@@ -343,6 +345,8 @@
     &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="findInactiveUsers" value="Find Inactive Users"
       class="button"/&gt;&lt;/span&gt;
     &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="scanForSpam" value="Scan for Spam"
+      class="button"/&gt;&lt;/span&gt;
+    &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="cleanUpUsers" value="Clean Up Users"
       class="button"/&gt;&lt;/span&gt;
     #if ("$!request.query" != '' || "$!request.user" != '')
       &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="check" value="Check for Spam"

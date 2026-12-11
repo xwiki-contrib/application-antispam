@@ -482,6 +482,12 @@ class AntiSpamIT
         assertFalse(messages.contains(userSpamReference.toString()), messages);
         assertEquals(entryCount, AntiSpamLogPage.gotoPage().getEntries().size());
 
+        // The spammer that has just been disabled is not deleted, to leave time to enable it again if needed.
+        messages = String.join("\n",
+            AntiSpamHomePage.gotoPage().clickCleanUpUsers().cleanUpNow().getLastCleanupMessages());
+        assertTrue(messages.contains("Found [0] users disabled as spammers more than [30] days ago."), messages);
+        assertEquals("0", getUserProperty(setup, spammerReference, "active"));
+
         setSpamCheckingActive(false);
         setup.deletePage(adminSpamReference);
         setup.deletePage(userSpamReference);
