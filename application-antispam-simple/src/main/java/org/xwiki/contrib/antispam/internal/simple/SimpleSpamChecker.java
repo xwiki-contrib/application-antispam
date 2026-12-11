@@ -110,10 +110,6 @@ public class SimpleSpamChecker implements SpamChecker
                         + "spam manually.", parameters.get(DOCUMENT_PARAMETER), this.matchTimeout);
                 }
                 if (!matchedContent.isEmpty()) {
-                    DocumentReference documentReference = (DocumentReference) parameters.get(DOCUMENT_PARAMETER);
-                    if (authorReference != null && documentReference != null) {
-                        this.model.logMatchingSpamKeywords(matchedContent, authorReference, documentReference);
-                    }
                     return new SpamCheckerResult(true, matchedContent);
                 }
             }

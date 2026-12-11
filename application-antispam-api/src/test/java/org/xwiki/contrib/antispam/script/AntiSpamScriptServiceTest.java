@@ -31,6 +31,8 @@ import org.xwiki.contrib.antispam.SpamChecker;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamCheckerResult;
 import org.xwiki.contrib.antispam.SpamCleaner;
+import org.xwiki.contrib.antispam.SpamLog;
+import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.job.Job;
 import org.xwiki.job.JobExecutor;
 import org.xwiki.job.event.status.JobStatus;
@@ -87,6 +89,9 @@ class AntiSpamScriptServiceTest
 
     @MockComponent
     private SpamCheckerProtectionManager protectionManager;
+
+    @MockComponent
+    private SpamLog spamLog;
 
     private SpamChecker spamChecker;
 
@@ -185,5 +190,26 @@ class AntiSpamScriptServiceTest
     {
         assertFalse(this.scriptService.isProtectedUser(USER_REFERENCE, DOCUMENT_REFERENCE));
         verifyNoInteractions(this.protectionManager);
+    }
+
+    @Test
+    void getLogEntries() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        List<SpamLogEntry> entries = List.of(new SpamLogEntry(USER_REFERENCE, DOCUMENT_REFERENCE,
+            SpamLogEntry.Reason.KEYWORDS, SpamLogEntry.Source.SCAN));
+        when(this.spamLog.getEntries(0, 50, true)).thenReturn(entries);
+
+        assertSame(entries, this.scriptService.getLogEntries(0, 50, true));
+    }
+
+    @Test
+    void getLogEntriesWhenNoProgrammingRights()
+    {
+        AntiSpamException exception =
+            assertThrows(AntiSpamException.class, () -> this.scriptService.getLogEntries(0, 50, false));
+
+        assertEquals("You need Programming Rights to access this api", exception.getMessage());
+        verifyNoInteractions(this.spamLog);
     }
 }

@@ -30,6 +30,7 @@ import org.xwiki.administration.test.po.AdministrationPage;
 import org.xwiki.antispam.test.po.AntiSpamAdministrationSectionPage;
 import org.xwiki.antispam.test.po.AntiSpamHomePage;
 import org.xwiki.antispam.test.po.AntiSpamInactiveUsersPage;
+import org.xwiki.antispam.test.po.AntiSpamLogPage;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.ObjectReference;
 import org.xwiki.model.reference.SpaceReference;
@@ -114,9 +115,6 @@ class AntiSpamIT
         vp = wep.clickSaveAndView();
         // Click the breadcrumbs to go back to the home page
         vp.clickBreadcrumbLink("Delete Spam User and Pages");
-
-        // Remove the Logs page since we're checking its content below
-        setup.deletePage("AntiSpam", "Logs");
 
         // Try creating spam pages (we should not be able to do that!) as the spam user
 
@@ -240,23 +238,21 @@ class AntiSpamIT
         assertTrue(driver.findElementWithoutWaiting(By.className("xwikimessage")).getText().contains(
             "Your account has been disabled"));
 
-        // Verify that the matching spam tries have been logged
+        // Verify that the matching spam tries have been logged, most recent first
         setup.loginAsSuperAdmin();
-        vp = setup.gotoPage("AntiSpam", "Logs");
-        assertEquals("xwiki:XWiki.spamuser - " + spamInContentReference + " - "
-                + "hotline = [...idden><NL>  <content>line1<NL>great hotline<NL>line2</content><NL></xwikidoc>...]\n"
-            + "xwiki:XWiki.superadmin - " + spamInContentReference + " - "
-                + "hotline = [...idden><NL>  <content>line1<NL>great hotline<NL>line2</content><NL></xwikidoc>...]\n"
-            + "xwiki:XWiki.spamuser - " + spamInTitleReference + " - "
-                +  "hotline now!</title> = [...n>1.1</version><NL>  <title>call hotline now!</title><NL>  "
-                    + "<comment/><NL>  <minorEdit>fal...]\n"
-            + "xwiki:XWiki.spamuser - " + spamHotlineReference + " - "
-                + "hotline\" locale=\"\"> = [...T.verifyHomePageFeatures.spam-hotline\" locale=\"\"><NL>  "
-                    + "<web>AntiSpamIT.verifyHomeP...], hotline</name> = [...geFeatures</web><NL>  "
-                    + "<name>spam-hotline</name><NL>  <language/><NL>  <defaultLangu...]\n"
-            + "xwiki:XWiki.spamuser - " + spamXObjectReference + " - "
-                + "hotline = [...y><NL>      <comment>line1<NL>great hotline<NL>line2</comment><NL>    </propert...]",
-            vp.getContent());
+        List<AntiSpamLogPage.Entry> entries = AntiSpamLogPage.gotoPage().getEntries();
+        assertLogEntry(entries.get(4), "xwiki:XWiki.spamuser", spamInContentReference, "hotline [...",
+            "Save cancelled, user disabled");
+        assertLogEntry(entries.get(3), "xwiki:XWiki.superadmin", spamInContentReference, "hotline [...",
+            "Save cancelled, protected user not disabled");
+        assertLogEntry(entries.get(2), "xwiki:XWiki.spamuser", spamInTitleReference,
+            "hotline now!</title> [...", "Save cancelled, user disabled");
+        assertLogEntry(entries.get(1), "xwiki:XWiki.spamuser", spamHotlineReference, "hotline\" locale=\"\"> [...",
+            "Save cancelled, user disabled");
+        assertLogEntry(entries.get(0), "xwiki:XWiki.spamuser", spamXObjectReference, "hotline [...",
+            "Save cancelled, user disabled");
+        assertTrue(entries.get(0).getMatches().contains("<comment>line1<NL>great hotline<NL>line2</comment>"),
+            entries.get(0).getMatches());
 
         // Verify that the spam user has been banned and the ip logged
         vp = setup.gotoPage("AntiSpam", "IPAddresses");
@@ -426,10 +422,23 @@ class AntiSpamIT
         setup.loginAsSuperAdmin();
         assertEquals("See https://github.com/linkspammer", getUserProperty(setup, profileReference, "comment"));
         assertEquals("0", getUserProperty(setup, profileReference, "active"));
+        AntiSpamLogPage.Entry entry = AntiSpamLogPage.gotoPage().getEntries().get(0);
+        assertLogEntry(entry, "xwiki:XWiki.linkspammer", profileReference, "https://casino.example/ [...",
+            "Save cancelled, user disabled");
+        assertEquals("Links in the profile of an untrusted user", entry.getReason());
 
         // Clean up so that the IP address of the test doesn't make the saves of the following tests fail.
         setup.deletePage("AntiSpam", "IPAddresses");
         setSpamCheckingActive(false);
+    }
+
+    private void assertLogEntry(AntiSpamLogPage.Entry entry, String author, DocumentReference documentReference,
+        String matchesStart, String outcome)
+    {
+        assertEquals(author, entry.getAuthor());
+        assertEquals(documentReference.toString(), entry.getPage());
+        assertTrue(entry.getMatches().startsWith(matchesStart), entry.getMatches());
+        assertEquals(outcome, entry.getOutcome());
     }
 
     private void setSpamCheckingActive(boolean active)

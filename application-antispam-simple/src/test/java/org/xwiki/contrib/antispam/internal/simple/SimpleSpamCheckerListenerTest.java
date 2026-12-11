@@ -34,6 +34,9 @@ import org.mockito.ArgumentCaptor;
 import org.xwiki.bridge.event.DocumentUpdatingEvent;
 import org.xwiki.container.Container;
 import org.xwiki.container.servlet.ServletRequest;
+import org.xwiki.contrib.antispam.AntiSpamException;
+import org.xwiki.contrib.antispam.SpamLog;
+import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamChecker;
 import org.xwiki.contrib.antispam.SpamCheckerResult;
@@ -51,6 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -85,6 +89,9 @@ class SimpleSpamCheckerListenerTest
 
     @MockComponent
     private ProfileLinkChecker profileLinkChecker;
+
+    @MockComponent
+    private SpamLog spamLog;
 
     @Test
     void onEventWhenSpamAndAdminUser() throws Exception
@@ -167,10 +174,60 @@ class SimpleSpamCheckerListenerTest
             event.getReason());
         verify(this.model).disableUser(userReference);
         verify(this.model).logDisabledUser(userReference);
-        Map<String, String> expectedLog = new LinkedHashMap<>();
-        expectedLog.put("https://bqplate.in/", "link added to a user profile by an untrusted user");
-        expectedLog.put("https://www.bet953.com/en/", "link added to a user profile by an untrusted user");
-        verify(this.model).logMatchingSpamKeywords(expectedLog, userReference, userReference);
+        SpamLogEntry entry = getLogEntry();
+        assertEquals(SpamLogEntry.Reason.PROFILE_LINKS, entry.getReason());
+        assertEquals(SpamLogEntry.Source.SAVE, entry.getSource());
+        assertEquals(userReference, entry.getAuthorReference());
+        assertEquals(userReference, entry.getDocumentReference());
+        assertTrue(entry.isUserDisabled());
+        Map<String, String> expectedMatches = new LinkedHashMap<>();
+        expectedMatches.put("https://bqplate.in/", "link added to a user profile by an untrusted user");
+        expectedMatches.put("https://www.bet953.com/en/", "link added to a user profile by an untrusted user");
+        assertEquals(expectedMatches, entry.getMatchedContent());
+    }
+
+    @Test
+    void onEventWhenKeywordSpamByProtectedUserIsLogged() throws Exception
+    {
+        XWikiContext xcontext = setUpSave();
+        Map<String, String> matches = Collections.singletonMap("casino", "online casino here");
+        when(this.checker.isSpam(any(Reader.class), any(Map.class))).thenReturn(new SpamCheckerResult(true, matches));
+        when(this.protectionManager.isProtectedUser(any(DocumentReference.class), any(DocumentReference.class)))
+            .thenReturn(true);
+        DocumentReference documentReference = new DocumentReference("wiki", "space", "page");
+
+        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
+
+        SpamLogEntry entry = getLogEntry();
+        assertEquals(SpamLogEntry.Reason.KEYWORDS, entry.getReason());
+        assertEquals(documentReference, entry.getDocumentReference());
+        assertEquals(matches, entry.getMatchedContent());
+        assertFalse(entry.isUserDisabled());
+        verify(this.model, never()).disableUser(any());
+        assertEquals("User [userwiki:userspace.userpage] tried to save document [wiki:space.page] which contains spam. "
+            + "Since that user is protected, it has not been disabled.", this.logCapture.getMessage(0));
+    }
+
+    @Test
+    void onEventWhenSpamCannotBeLoggedStillCancelsTheSave() throws Exception
+    {
+        XWikiContext xcontext = setUpSave();
+        when(this.checker.isSpam(any(Reader.class), any(Map.class))).thenReturn(new SpamCheckerResult(true));
+        doThrow(new AntiSpamException("error")).when(this.spamLog).log(any());
+        DocumentUpdatingEvent event = new DocumentUpdatingEvent();
+
+        this.listener.onEvent(event, createDocument(new DocumentReference("wiki", "space", "page"), xcontext),
+            xcontext);
+
+        assertTrue(event.isCanceled());
+        assertEquals("Failed to log the spam found in [wiki:space.page]", this.logCapture.getMessage(0));
+    }
+
+    private SpamLogEntry getLogEntry() throws Exception
+    {
+        ArgumentCaptor<SpamLogEntry> entryCaptor = ArgumentCaptor.forClass(SpamLogEntry.class);
+        verify(this.spamLog).log(entryCaptor.capture());
+        return entryCaptor.getValue();
     }
 
     @Test
@@ -296,6 +353,10 @@ class SimpleSpamCheckerListenerTest
 
         ArgumentCaptor<Map<String, Object>> parametersCaptor = ArgumentCaptor.forClass(Map.class);
         verify(this.checker).isSpam(any(Reader.class), parametersCaptor.capture());
+        // A spam result without matched content means that the IP address is the one of a spammer.
+        SpamLogEntry entry = getLogEntry();
+        assertEquals(SpamLogEntry.Reason.IP_ADDRESS, entry.getReason());
+        assertEquals(parametersCaptor.getValue().get("ip"), entry.getIP());
         return parametersCaptor.getValue();
     }
 }

@@ -48,6 +48,8 @@ import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorRequest;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorsJob;
+import org.xwiki.contrib.antispam.SpamLog;
+import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.eventstream.Event;
 import org.xwiki.eventstream.EventQuery;
 import org.xwiki.eventstream.EventSearchResult;
@@ -100,6 +102,9 @@ public class AntiSpamScriptService implements ScriptService
 
     @Inject
     private SpamCheckerProtectionManager protectionManager;
+
+    @Inject
+    private SpamLog spamLog;
 
     /**
      * See {@link SpamCleaner#getMatchingDocuments(String, int, int)}.
@@ -348,6 +353,22 @@ public class AntiSpamScriptService implements ScriptService
     public boolean isProtectedUser(DocumentReference authorReference, DocumentReference documentReference)
     {
         return hasProgrammingRights() && this.protectionManager.isProtectedUser(authorReference, documentReference);
+    }
+
+    /**
+     * @param offset the number of entries to skip
+     * @param limit the maximum number of entries to return
+     * @param toReviewOnly {@code true} to only return the spam that is still in pages and whose author hasn't been
+     *        disabled because they're protected
+     * @return the entries of the spam log, most recent first
+     * @throws AntiSpamException if the current author doesn't have Programming Rights or the log cannot be read
+     * @since 1.14
+     */
+    @Programming
+    public List<SpamLogEntry> getLogEntries(int offset, int limit, boolean toReviewOnly) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        return this.spamLog.getEntries(offset, limit, toReviewOnly);
     }
 
     private void checkForProgrammingRights() throws AntiSpamException

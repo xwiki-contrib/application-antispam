@@ -23,9 +23,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 
 import javax.inject.Inject;
 import javax.inject.Provider;
@@ -65,9 +63,6 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
 
     private static final DocumentReference KEYWORDS_DOCUMENT_REFERENCE =
         new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "Keywords");
-
-    private static final DocumentReference LOGS_DOCUMENT_REFERENCE =
-        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "Logs");
 
     private static final SpaceReference KEYWORDS_SPACE_REFERENCE =
         new SpaceReference(ANTISPAM_SPACE, new WikiReference(MAIN_WIKI));
@@ -290,37 +285,6 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     }
 
     @Override
-    public void logMatchingSpamKeywords(Map<String, String> matchedContent, DocumentReference authorReference,
-        DocumentReference documentReference) throws AntiSpamException
-    {
-        StringBuilder builder = new StringBuilder();
-        Iterator<String> keyIterator = matchedContent.keySet().iterator();
-        while (keyIterator.hasNext()) {
-            String matchedKeyword = keyIterator.next();
-            String matchedContext = matchedContent.get(matchedKeyword);
-            builder.append(matchedKeyword).append(" = [...").append(removeNewLines(matchedContext)).append("...]");
-            if (keyIterator.hasNext()) {
-                builder.append(", ");
-            }
-        }
-        String matchedKeywordsString = builder.toString();
-        try {
-            XWikiContext xcontext = getXWikiContext();
-            XWikiDocument logDocument = getDocument(LOGS_DOCUMENT_REFERENCE, xcontext);
-            // Make sure the log is stored as plain text
-            logDocument.setSyntax(Syntax.PLAIN_1_0);
-            String message = String.format("%s - %s - %s", authorReference, documentReference,
-                matchedKeywordsString);
-            logDocument.setContent(logDocument.getContent() + "\n" + message);
-            saveDocument(logDocument, "New spam log", xcontext);
-        } catch (Exception e) {
-            throw new AntiSpamException(String.format(
-                "Failed to log spam keywords [%s] from user [%s] for document [%s], in document [%s]",
-                matchedKeywordsString, authorReference, documentReference, LOGS_DOCUMENT_REFERENCE), e);
-        }
-    }
-
-    @Override
     public List<String> getKnownUsers()
     {
         return getDocumentContent(KNOWN_USER_REFERENCES);
@@ -330,11 +294,6 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     public List<String> getKnownGroups()
     {
         return getDocumentContent(KNOWN_GROUP_REFERENCES);
-    }
-
-    private String removeNewLines(String input)
-    {
-        return StringUtils.replace(input, "\n", "<NL>");
     }
 
     private List<String> getDocumentContent(DocumentReference reference)

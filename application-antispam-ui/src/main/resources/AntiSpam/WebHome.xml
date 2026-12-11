@@ -364,8 +364,9 @@
 {{box cssClass="floatinginfobox" title="**Results**"}}
 * [[Banned IP Addresses&gt;&gt;IPAddresses]]
 * [[Disabled Spam Users&gt;&gt;DisabledUsers]]
+* [[Spam Log&gt;&gt;SpamLog]]
 #if ($xwiki.exists('Logs'))
-  * [[Logs&gt;&gt;Logs]]
+  * [[Logs before 1.14&gt;&gt;Logs]]
 #end
 {{/box}}
 
