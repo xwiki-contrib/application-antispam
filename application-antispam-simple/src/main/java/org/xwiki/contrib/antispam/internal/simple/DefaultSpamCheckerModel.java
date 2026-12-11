@@ -253,6 +253,12 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     }
 
     @Override
+    public boolean isUntrustedProfileIndexingPrevented()
+    {
+        return getConfigIntValue("preventUntrustedProfileIndexing", 1) != 0;
+    }
+
+    @Override
     public int getTrustedUserMinimumContributions()
     {
         return getConfigIntValue("trustedUserMinimumContributions", DEFAULT_TRUSTED_USER_MINIMUM_CONTRIBUTIONS);

@@ -5,3 +5,4 @@ org.xwiki.contrib.antispam.internal.simple.DefaultSpamCleaner
 org.xwiki.contrib.antispam.internal.simple.DefaultSimpleSpamCheckerProtectionManager
 org.xwiki.contrib.antispam.internal.simple.DefaultUserTrustManager
 org.xwiki.contrib.antispam.internal.simple.DefaultProfileLinkChecker
+org.xwiki.contrib.antispam.internal.simple.UntrustedProfileIndexingListener
