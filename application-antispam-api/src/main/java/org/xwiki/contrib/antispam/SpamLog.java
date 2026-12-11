@@ -19,9 +19,11 @@
  */
 package org.xwiki.contrib.antispam;
 
+import java.util.Date;
 import java.util.List;
 
 import org.xwiki.component.annotation.Role;
+import org.xwiki.model.reference.DocumentReference;
 
 /**
  * The log of the spam found, when pages are saved or scanned.
@@ -48,4 +50,12 @@ public interface SpamLog
      * @throws AntiSpamException if the entries cannot be read
      */
     List<SpamLogEntry> getEntries(int offset, int limit, boolean toReviewOnly) throws AntiSpamException;
+
+    /**
+     * @param documentReference the reference to a page
+     * @param since the date from which to look for entries
+     * @return {@code true} if spam found in the passed page has been logged since the passed date
+     * @throws AntiSpamException if the log cannot be read
+     */
+    boolean hasEntry(DocumentReference documentReference, Date since) throws AntiSpamException;
 }

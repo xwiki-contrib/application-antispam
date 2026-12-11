@@ -31,6 +31,7 @@ import org.xwiki.antispam.test.po.AntiSpamAdministrationSectionPage;
 import org.xwiki.antispam.test.po.AntiSpamHomePage;
 import org.xwiki.antispam.test.po.AntiSpamInactiveUsersPage;
 import org.xwiki.antispam.test.po.AntiSpamLogPage;
+import org.xwiki.antispam.test.po.AntiSpamScanPage;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.ObjectReference;
 import org.xwiki.model.reference.SpaceReference;
@@ -430,6 +431,52 @@ class AntiSpamIT
         // Clean up so that the IP address of the test doesn't make the saves of the following tests fail.
         setup.deletePage("AntiSpam", "IPAddresses");
         setSpamCheckingActive(false);
+    }
+
+    @Test
+    @Order(4)
+    void verifyScan(TestUtils setup, TestReference testReference) throws Exception
+    {
+        // Save spam while spam checking is not active, as a user and as an admin (who is protected).
+        setup.loginAsSuperAdmin();
+        DocumentReference userSpamReference = new DocumentReference("user-spam", testReference.getLastSpaceReference());
+        DocumentReference adminSpamReference =
+            new DocumentReference("admin-spam", testReference.getLastSpaceReference());
+        setup.deletePage(userSpamReference);
+        setup.deletePage("XWiki", "scanspammer");
+        setup.createPage(adminSpamReference, "Call our hotline", "Support");
+        setup.createUserAndLogin("scanspammer", "password");
+        setup.createPage(userSpamReference, "Call the hotline now", "Offer");
+
+        setup.loginAsSuperAdmin();
+        setSpamCheckingActive(true);
+        AntiSpamHomePage.gotoPage().clickScanForSpam().scanRecentChanges(1);
+
+        DocumentReference spammerReference = new DocumentReference("xwiki", "XWiki", "scanspammer");
+        assertEquals("0", getUserProperty(setup, spammerReference, "active"));
+        AntiSpamLogPage logPage = AntiSpamLogPage.gotoPage();
+        List<AntiSpamLogPage.Entry> userEntries = logPage.getEntries(userSpamReference.toString());
+        assertEquals(1, userEntries.size());
+        // The keyword is a regular expression matching up to the end of the line.
+        assertLogEntry(userEntries.get(0), "xwiki:XWiki.scanspammer", userSpamReference, "hotline now</content> [...",
+            "Found by a scan, user disabled");
+        List<AntiSpamLogPage.Entry> adminEntries = logPage.getEntries(adminSpamReference.toString());
+        assertEquals(1, adminEntries.size());
+        assertLogEntry(adminEntries.get(0), "xwiki:XWiki.superadmin", adminSpamReference, "hotline</content> [...",
+            "Found by a scan, to review");
+        // Only the spam left in the page of the protected user needs a review.
+        logPage = AntiSpamLogPage.gotoPageToReview();
+        assertEquals(1, logPage.getEntries(adminSpamReference.toString()).size());
+        assertTrue(logPage.getEntries(userSpamReference.toString()).isEmpty());
+
+        // Scanning the same pages again doesn't log their spam again.
+        int entryCount = AntiSpamLogPage.gotoPage().getEntries().size();
+        AntiSpamScanPage.gotoPage().scanRecentChanges(1);
+        assertEquals(entryCount, AntiSpamLogPage.gotoPage().getEntries().size());
+
+        setSpamCheckingActive(false);
+        setup.deletePage(adminSpamReference);
+        setup.deletePage(userSpamReference);
     }
 
     private void assertLogEntry(AntiSpamLogPage.Entry entry, String author, DocumentReference documentReference,

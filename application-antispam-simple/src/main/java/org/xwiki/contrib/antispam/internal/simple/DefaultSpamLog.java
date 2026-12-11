@@ -167,6 +167,24 @@ public class DefaultSpamLog implements SpamLog
         }
     }
 
+    @Override
+    public boolean hasEntry(DocumentReference documentReference, Date since) throws AntiSpamException
+    {
+        try {
+            Query query = this.queryManager.createQuery("select doc.name from Document doc, "
+                + "doc.object(AntiSpam.LogEntryClass) as entry where doc.space = 'AntiSpam' "
+                + "and entry.document = :document and entry.date >= :since", Query.XWQL);
+            query.setWiki(MAIN_WIKI);
+            query.bindValue(DOCUMENT, this.entityReferenceSerializer.serialize(documentReference));
+            query.bindValue("since", since);
+            query.setLimit(1);
+            return !query.execute().isEmpty();
+        } catch (Exception e) {
+            throw new AntiSpamException(String.format("Failed to look for the spam logged for [%s]",
+                documentReference), e);
+        }
+    }
+
     private SpamLogEntry toEntry(BaseObject logObject)
     {
         String author = logObject.getStringValue(AUTHOR);
