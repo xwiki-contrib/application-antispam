@@ -316,7 +316,7 @@ public class DefaultSpamCleaner implements SpamCleaner
     private Date getDateMinusDays(int elapsedDays)
     {
         Calendar calendar = Calendar.getInstance();
-        calendar.set(Calendar.DATE, -elapsedDays);
+        calendar.add(Calendar.DATE, -elapsedDays);
         return calendar.getTime();
     }
 

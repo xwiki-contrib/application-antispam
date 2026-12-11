@@ -1,0 +1,133 @@
+/*
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+ */
+package org.xwiki.contrib.antispam.internal.simple;
+
+import java.util.Date;
+import java.util.List;
+
+import javax.inject.Named;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
+import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.DocumentReferenceResolver;
+import org.xwiki.query.Query;
+import org.xwiki.query.QueryManager;
+import org.xwiki.test.junit5.mockito.ComponentTest;
+import org.xwiki.test.junit5.mockito.InjectMockComponents;
+import org.xwiki.test.junit5.mockito.MockComponent;
+import org.xwiki.wiki.descriptor.WikiDescriptor;
+import org.xwiki.wiki.descriptor.WikiDescriptorManager;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests for {@link DefaultSpamCleaner}.
+ *
+ * @version $Id$
+ */
+@ComponentTest
+class DefaultSpamCleanerTest
+{
+    private static final long DAY = 24L * 60 * 60 * 1000;
+
+    private static final DocumentReference INACTIVE_REFERENCE = new DocumentReference("xwiki", "XWiki", "Inactive");
+
+    private static final DocumentReference CONTRIBUTOR_REFERENCE =
+        new DocumentReference("xwiki", "XWiki", "Contributor");
+
+    private static final DocumentReference PROTECTED_REFERENCE = new DocumentReference("xwiki", "XWiki", "Protected");
+
+    private static final DocumentReference OWNER_REFERENCE = new DocumentReference("xwiki", "XWiki", "Owner");
+
+    @InjectMockComponents
+    private DefaultSpamCleaner cleaner;
+
+    @MockComponent
+    private QueryManager queryManager;
+
+    @MockComponent
+    @Named("user")
+    private DocumentReferenceResolver<String> userReferenceResolver;
+
+    @MockComponent
+    private UserTrustManager userTrustManager;
+
+    @MockComponent
+    private SpamCheckerProtectionManager protectionManager;
+
+    @MockComponent
+    private WikiDescriptorManager wikiDescriptorManager;
+
+    private Query query;
+
+    @BeforeEach
+    void setUp() throws Exception
+    {
+        this.query = mock(Query.class);
+        when(this.queryManager.createQuery(any(), eq(Query.XWQL))).thenReturn(this.query);
+        for (DocumentReference reference : List.of(INACTIVE_REFERENCE, CONTRIBUTOR_REFERENCE, PROTECTED_REFERENCE,
+            OWNER_REFERENCE))
+        {
+            when(this.userReferenceResolver.resolve("XWiki." + reference.getName())).thenReturn(reference);
+        }
+        when(this.userReferenceResolver.resolve("xwiki:XWiki.Owner")).thenReturn(OWNER_REFERENCE);
+        WikiDescriptor descriptor = mock(WikiDescriptor.class);
+        when(descriptor.getOwnerId()).thenReturn("xwiki:XWiki.Owner");
+        when(this.wikiDescriptorManager.getAll()).thenReturn(List.of(descriptor));
+        when(this.userTrustManager.hasContributed(CONTRIBUTOR_REFERENCE, 1)).thenReturn(true);
+        when(this.protectionManager.isProtectedUser(PROTECTED_REFERENCE, null)).thenReturn(true);
+    }
+
+    @Test
+    void getInactiveAuthors() throws Exception
+    {
+        when(this.query.execute()).thenReturn(List.of("XWiki.Owner", "XWiki.Contributor", "XWiki.Protected",
+            "XWiki.Inactive"));
+        long before = System.currentTimeMillis();
+
+        assertEquals(List.of(INACTIVE_REFERENCE), this.cleaner.getInactiveAuthors(30, true, 10));
+
+        // The users whose profile hasn't been modified for 30 days, whatever the day of the month.
+        ArgumentCaptor<Date> dateCaptor = ArgumentCaptor.forClass(Date.class);
+        verify(this.query).bindValue(eq("date"), dateCaptor.capture());
+        long date = dateCaptor.getValue().getTime();
+        // Allow one hour for a daylight saving time change during the last 30 days.
+        assertTrue(Math.abs(date - (before - 30 * DAY)) <= DAY / 24 + 1000, dateCaptor.getValue().toString());
+    }
+
+    @Test
+    void getInactiveAuthorsReturnsAtMostTheGivenNumberOfUsers() throws Exception
+    {
+        when(this.query.execute()).thenReturn(List.of("XWiki.Inactive", "XWiki.Protected", "XWiki.Contributor"));
+        when(this.protectionManager.isProtectedUser(PROTECTED_REFERENCE, null)).thenReturn(false);
+        when(this.userTrustManager.hasContributed(CONTRIBUTOR_REFERENCE, 1)).thenReturn(false);
+
+        assertEquals(List.of(INACTIVE_REFERENCE, PROTECTED_REFERENCE), this.cleaner.getInactiveAuthors(30, true, 2));
+    }
+}
