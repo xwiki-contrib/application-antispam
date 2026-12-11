@@ -67,6 +67,13 @@ public interface SpamCheckerModel
     boolean isProfileLinkCheckActive();
 
     /**
+     * @return {@code true} if the profiles of untrusted users are sent with a header asking search engines not to
+     *         index them nor follow their links, {@code false} otherwise
+     * @since 1.14
+     */
+    boolean isUntrustedProfileIndexingPrevented();
+
+    /**
      * @return the number of changes a user must have made to pages other than their own profile to be trusted
      * @since 1.14
      */

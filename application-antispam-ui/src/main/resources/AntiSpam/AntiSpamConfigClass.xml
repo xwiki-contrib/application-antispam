@@ -87,6 +87,20 @@
       <validationRegExp/>
       <classType>com.xpn.xwiki.objects.classes.BooleanClass</classType>
     </checkProfileLinks>
+    <preventUntrustedProfileIndexing>
+      <customDisplay/>
+      <defaultValue>1</defaultValue>
+      <disabled>0</disabled>
+      <displayFormType>checkbox</displayFormType>
+      <displayType/>
+      <name>preventUntrustedProfileIndexing</name>
+      <number>4</number>
+      <prettyName>Ask search engines not to index the profiles of untrusted users?</prettyName>
+      <unmodifiable>0</unmodifiable>
+      <validationMessage/>
+      <validationRegExp/>
+      <classType>com.xpn.xwiki.objects.classes.BooleanClass</classType>
+    </preventUntrustedProfileIndexing>
     <trustedUserMinimumContributions>
       <customDisplay/>
       <disabled>0</disabled>
