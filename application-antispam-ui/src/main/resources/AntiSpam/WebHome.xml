@@ -356,6 +356,7 @@
 {{box cssClass="floatinginfobox" title="**Configuration**"}}
 * [[Spam Keywords&gt;&gt;Keywords]]
 * [[Space Excludes&gt;&gt;Excludes]]
+* [[Allowed Link Domains&gt;&gt;AllowedDomains]]
 * [[Known Users&gt;&gt;KnownUsers]]
 * [[Known Groups&gt;&gt;KnownGroups]]
 {{/box}}

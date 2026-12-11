@@ -22,6 +22,7 @@ package org.xwiki.contrib.antispam.internal.simple;
 import java.io.StringReader;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -65,6 +66,8 @@ public class SimpleSpamCheckerListener implements EventListener
 
     private static final String IP_ADDRESS_CHARACTERS = "0123456789abcdefABCDEF.:";
 
+    private static final String PROFILE_LINK_CONTEXT = "link added to a user profile by an untrusted user";
+
     @Inject
     private Logger logger;
 
@@ -83,6 +86,9 @@ public class SimpleSpamCheckerListener implements EventListener
 
     @Inject
     private SpamCheckerProtectionManager protectionManager;
+
+    @Inject
+    private ProfileLinkChecker profileLinkChecker;
 
     @Override
     public String getName()
@@ -143,6 +149,9 @@ public class SimpleSpamCheckerListener implements EventListener
             // title, name, etc.
             SpamCheckerResult result =
                 this.checker.isSpam(new StringReader(document.toXML(true, false, false, false, xcontext)), parameters);
+            if (!result.isSpam()) {
+                result = checkProfileLinks(document, xcontext.getUserReference());
+            }
             if (result.isSpam()) {
                 // Mark that we're handling some spam so that when we save documents in the process they're not
                 // processed as spam which could lead to infinite recursions.
@@ -168,6 +177,26 @@ public class SimpleSpamCheckerListener implements EventListener
             logger.error("Failed to check for spam in content of [{}]. Please verify if the content contains spam "
                 + "manually ", document.getDocumentReference(), e);
         }
+    }
+
+    /**
+     * Consider as spam a user profile in which an untrusted user adds links to domains that are not allowed, and log
+     * these links in the same way as matching spam keywords.
+     */
+    private SpamCheckerResult checkProfileLinks(XWikiDocument document, DocumentReference authorReference)
+        throws AntiSpamException
+    {
+        List<String> forbiddenLinks = this.profileLinkChecker.getForbiddenLinks(document, authorReference);
+        if (forbiddenLinks.isEmpty()) {
+            return new SpamCheckerResult(false);
+        }
+        Map<String, String> matchedContent = new LinkedHashMap<>();
+        for (String forbiddenLink : forbiddenLinks) {
+            matchedContent.put(forbiddenLink, PROFILE_LINK_CONTEXT);
+        }
+        // The author cannot be null here, since the guest user is always trusted.
+        this.model.logMatchingSpamKeywords(matchedContent, authorReference, document.getDocumentReference());
+        return new SpamCheckerResult(true, matchedContent);
     }
 
     /**

@@ -47,10 +47,6 @@ import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.internal.AntiSpamBeginFoldEvent;
 import org.xwiki.contrib.antispam.internal.AntiSpamEndFoldEvent;
-import org.xwiki.eventstream.Event;
-import org.xwiki.eventstream.EventSearchResult;
-import org.xwiki.eventstream.EventStore;
-import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.model.reference.EntityReferenceSerializer;
@@ -104,7 +100,7 @@ public class DefaultSpamCleaner implements SpamCleaner
     private ObservationManager observationManager;
 
     @Inject
-    private EventStore eventStore;
+    private UserTrustManager userTrustManager;
 
     @Inject
     private SpamCheckerModel model;
@@ -262,19 +258,11 @@ public class DefaultSpamCleaner implements SpamCleaner
         int counter = 0;
         for (DocumentReference authorReference : authorReferences) {
             // Has the author done at least one change in the whole wiki or wiki farm?
-            SimpleEventQuery query = new SimpleEventQuery(0, 1);
-            // Only look for Page events and for "create", "update", "delete" type of events. We do this to be sure we
-            // don't consider liking a document as a valid event we should count.
-            query.eq(Event.FIELD_APPLICATION, "xwiki");
-            query.in(Event.FIELD_TYPE, "create", "update", "delete");
-            query.eq(Event.FIELD_USER, this.entityReferenceSerializer.serialize(authorReference));
-            // Exclude events for the user profile page since that doesn't count as valid wiki activity...
-            query.not().eq(Event.FIELD_DOCUMENT, this.entityReferenceSerializer.serialize(authorReference));
-            try (EventSearchResult result = this.eventStore.search(query)) {
-                if (result.getTotalHits() == 0 && !this.protectionManager.isProtectedUser(authorReference, null)) {
-                    filteredAuthorReferences.add(authorReference);
-                    counter++;
-                }
+            if (!this.userTrustManager.hasContributed(authorReference, 1)
+                && !this.protectionManager.isProtectedUser(authorReference, null))
+            {
+                filteredAuthorReferences.add(authorReference);
+                counter++;
             }
             if (counter == count) {
                 break;
