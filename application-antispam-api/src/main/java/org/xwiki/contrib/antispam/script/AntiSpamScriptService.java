@@ -24,6 +24,8 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,6 +50,7 @@ import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorRequest;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorsJob;
+import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.eventstream.Event;
@@ -369,6 +372,46 @@ public class AntiSpamScriptService implements ScriptService
     {
         checkForProgrammingRights();
         return this.spamLog.getEntries(offset, limit, toReviewOnly);
+    }
+
+    /**
+     * Scan pages for the spam that went through the checks done when saving them, in a job. The authors of the spam
+     * found are disabled unless they're protected, and the spam is logged.
+     *
+     * @param since the date since when the pages to scan have been modified, {@code null} to scan all pages
+     * @param profilesOnly {@code true} to only scan the user profiles
+     * @return the scan job
+     * @throws AntiSpamException if the current author doesn't have Programming Rights or the job cannot be started
+     * @since 1.14
+     */
+    @Programming
+    public Job scan(Date since, boolean profilesOnly) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        SpamScanRequest request = new SpamScanRequest();
+        request.setSince(since);
+        request.setProfilesOnly(profilesOnly);
+        request.setVerbose(true);
+        try {
+            return this.jobExecutor.execute(SpamScanRequest.JOB_TYPE, request);
+        } catch (Exception e) {
+            throw new AntiSpamException("Failed to start the spam scan job", e);
+        }
+    }
+
+    /**
+     * @return the status of the current or last spam scan job, or {@code null} if none or if the current author
+     *         doesn't have Programming Rights
+     * @since 1.14
+     */
+    @Programming
+    public JobStatus getCurrentScanJobStatus()
+    {
+        if (!hasProgrammingRights()) {
+            return null;
+        }
+        Job job = this.jobExecutor.getJob(Collections.singletonList(SpamScanRequest.JOB_TYPE));
+        return job == null ? null : job.getStatus();
     }
 
     private void checkForProgrammingRights() throws AntiSpamException

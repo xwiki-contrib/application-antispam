@@ -21,10 +21,12 @@ package org.xwiki.contrib.antispam.script;
 
 import java.io.Reader;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.xwiki.component.manager.ComponentManager;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.SpamChecker;
@@ -33,6 +35,7 @@ import org.xwiki.contrib.antispam.SpamCheckerResult;
 import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
+import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.job.Job;
 import org.xwiki.job.JobExecutor;
 import org.xwiki.job.event.status.JobStatus;
@@ -56,7 +59,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -211,5 +216,32 @@ class AntiSpamScriptServiceTest
 
         assertEquals("You need Programming Rights to access this api", exception.getMessage());
         verifyNoInteractions(this.spamLog);
+    }
+
+    @Test
+    void scan() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job job = mock(Job.class);
+        when(this.jobExecutor.execute(eq(SpamScanRequest.JOB_TYPE), any())).thenReturn(job);
+        Date since = new Date();
+
+        assertSame(job, this.scriptService.scan(since, true));
+
+        ArgumentCaptor<SpamScanRequest> requestCaptor = ArgumentCaptor.forClass(SpamScanRequest.class);
+        verify(this.jobExecutor).execute(eq(SpamScanRequest.JOB_TYPE), requestCaptor.capture());
+        assertEquals(since, requestCaptor.getValue().getSince());
+        assertTrue(requestCaptor.getValue().isProfilesOnly());
+        assertEquals(List.of(SpamScanRequest.JOB_TYPE), requestCaptor.getValue().getId());
+    }
+
+    @Test
+    void scanWhenNoProgrammingRights()
+    {
+        AntiSpamException exception =
+            assertThrows(AntiSpamException.class, () -> this.scriptService.scan(null, false));
+
+        assertEquals("You need Programming Rights to access this api", exception.getMessage());
+        verifyNoInteractions(this.jobExecutor);
     }
 }

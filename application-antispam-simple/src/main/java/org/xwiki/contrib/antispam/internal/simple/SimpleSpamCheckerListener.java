@@ -19,10 +19,7 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
-import java.io.StringReader;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -43,12 +40,7 @@ import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
-import org.xwiki.contrib.antispam.SpamChecker;
-import org.xwiki.contrib.antispam.SpamCheckerResult;
-import org.xwiki.model.EntityType;
 import org.xwiki.model.reference.DocumentReference;
-import org.xwiki.model.reference.EntityReference;
-import org.xwiki.model.reference.EntityReferenceSerializer;
 import org.xwiki.observation.EventListener;
 import org.xwiki.observation.event.CancelableEvent;
 import org.xwiki.observation.event.Event;
@@ -62,20 +54,16 @@ import com.xpn.xwiki.doc.XWikiDocument;
 @Singleton
 public class SimpleSpamCheckerListener implements EventListener
 {
-    private static final String XCONTEXT_MARKER_KEY = "simpleSpamCheckerListener";
-
-    private static final String ANTISPAM_SPACE = "AntiSpam";
+    /**
+     * The key of the context entry marking that spam is being handled, so that the pages saved in the process (e.g.
+     * the profile of the user disabled) aren't checked.
+     */
+    static final String XCONTEXT_MARKER_KEY = "simpleSpamCheckerListener";
 
     private static final String IP_ADDRESS_CHARACTERS = "0123456789abcdefABCDEF.:";
 
-    private static final String PROFILE_LINK_CONTEXT = "link added to a user profile by an untrusted user";
-
     @Inject
     private Logger logger;
-
-    @Inject
-    @Named("simple")
-    private SpamChecker checker;
 
     @Inject
     private SpamCheckerModel model;
@@ -84,13 +72,10 @@ public class SimpleSpamCheckerListener implements EventListener
     private Container container;
 
     @Inject
-    private EntityReferenceSerializer<String> entityReferenceSerializer;
-
-    @Inject
     private SpamCheckerProtectionManager protectionManager;
 
     @Inject
-    private ProfileLinkChecker profileLinkChecker;
+    private DocumentSpamDetector detector;
 
     @Inject
     private SpamLog spamLog;
@@ -129,52 +114,25 @@ public class SimpleSpamCheckerListener implements EventListener
         XWikiDocument document = (XWikiDocument) source;
 
         // Don't check for spam when editing a page located in the top-level AntiSpam space & in any excluded spaces
-        if (isInAntiSpamSpace(document.getDocumentReference())
-            || this.model.getExcludedSpaces().contains(this.entityReferenceSerializer.serialize(
-            document.getDocumentReference().getParent())))
-        {
+        if (!this.detector.isChecked(document.getDocumentReference())) {
             return;
         }
 
-        Map<String, Object> parameters = new HashMap<>();
-
-        // Add the IP to the parameters so that content created by known spammer IP can always be considered as spam
         String ip = extractIP();
-        if (ip != null) {
-            parameters.put("ip", ip);
-        }
-
-        // The author is needed to decide whether the IP address of a spammer is enough to consider content as spam, and
-        // the document is used in the messages logged.
         DocumentReference currentUserReference = xcontext.getUserReference();
-        parameters.put("authorReference", currentUserReference);
-        parameters.put("documentReference", document.getDocumentReference());
-
         try {
-            // Note: we serialize the document to XML to have its full content including xobjects, xclass definition,
-            // title, name, etc.
-            SpamCheckerResult result =
-                this.checker.isSpam(new StringReader(document.toXML(true, false, false, false, xcontext)), parameters);
-            SpamLogEntry.Reason reason =
-                result.getMatchedContent().isEmpty() ? SpamLogEntry.Reason.IP_ADDRESS : SpamLogEntry.Reason.KEYWORDS;
-            if (!result.isSpam()) {
-                result = checkProfileLinks(document, currentUserReference);
-                reason = SpamLogEntry.Reason.PROFILE_LINKS;
-            }
-            if (result.isSpam()) {
+            SpamLogEntry entry = this.detector.detect(document, currentUserReference, ip, SpamLogEntry.Source.SAVE);
+            if (entry != null) {
                 // Mark that we're handling some spam so that when we save documents in the process they're not
                 // processed as spam which could lead to infinite recursions.
                 xcontext.put(XCONTEXT_MARKER_KEY, true);
 
                 // Disable the user
-                boolean userDisabled = disableUser(currentUserReference, ip, document.getDocumentReference());
-
-                log(new SpamLogEntry(currentUserReference, document.getDocumentReference(), reason,
-                    SpamLogEntry.Source.SAVE).setMatchedContent(result.getMatchedContent()).setIP(ip)
-                    .setUserDisabled(userDisabled));
+                entry.setUserDisabled(disableUser(currentUserReference, ip, document.getDocumentReference()));
+                log(entry);
 
                 // Cancel the event
-                String message = getSpamMessage(result, document.getDocumentReference(), currentUserReference);
+                String message = getSpamMessage(entry, document.getDocumentReference(), currentUserReference);
                 if (event instanceof CancelableEvent) {
                     ((CancelableEvent) event).cancel(message);
                 } else {
@@ -203,50 +161,21 @@ public class SimpleSpamCheckerListener implements EventListener
         }
     }
 
-    /**
-     * Consider as spam a user profile in which an untrusted user adds links to domains that are not allowed.
-     */
-    private SpamCheckerResult checkProfileLinks(XWikiDocument document, DocumentReference authorReference)
-        throws AntiSpamException
-    {
-        List<String> forbiddenLinks = this.profileLinkChecker.getForbiddenLinks(document, authorReference);
-        if (forbiddenLinks.isEmpty()) {
-            return new SpamCheckerResult(false);
-        }
-        Map<String, String> matchedContent = new LinkedHashMap<>();
-        for (String forbiddenLink : forbiddenLinks) {
-            matchedContent.put(forbiddenLink, PROFILE_LINK_CONTEXT);
-        }
-        return new SpamCheckerResult(true, matchedContent);
-    }
-
-    /**
-     * @param documentReference the reference to the document being saved
-     * @return {@code true} if the document is located directly in the application's top-level {@code AntiSpam} space
-     *         (e.g. {@code AntiSpam.Keywords}), {@code false} otherwise (e.g. for {@code Sandbox.AntiSpam.Page})
-     */
-    private boolean isInAntiSpamSpace(DocumentReference documentReference)
-    {
-        EntityReference spaceReference = documentReference.getParent();
-        return ANTISPAM_SPACE.equals(spaceReference.getName())
-            && spaceReference.getParent().getType() == EntityType.WIKI;
-    }
-
-    private String getSpamMessage(SpamCheckerResult result, DocumentReference documentReference,
+    private String getSpamMessage(SpamLogEntry entry, DocumentReference documentReference,
         DocumentReference userReference)
     {
         // If the user is a protected user, display details. Otherwise, just display a generic message so that spammers
         // won't know what triggered the spam detection.
         String message;
         if (this.protectionManager.isProtectedUser(userReference, documentReference)) {
-            if (result.getMatchedContent().isEmpty()) {
+            if (entry.getMatchedContent().isEmpty()) {
                 message = String.format("The update of [%s] has been cancelled since the IP for user [%s] is in the "
                     + "list of spammer IPs.", documentReference, userReference);
             } else {
                 StringBuilder builder = new StringBuilder();
-                for (Map.Entry<String, String> entry : result.getMatchedContent().entrySet()) {
-                    builder.append('[').append(entry.getKey()).append(" = [...")
-                        .append(removeNewLines(entry.getValue())).append("...]]");
+                for (Map.Entry<String, String> match : entry.getMatchedContent().entrySet()) {
+                    builder.append('[').append(match.getKey()).append(" = [...")
+                        .append(removeNewLines(match.getValue())).append("...]]");
                 }
                 message = String.format("The update of [%s] by user [%s] has been cancelled since it contains spam. "
                     + "Found spam: [%s]", documentReference, userReference, builder);

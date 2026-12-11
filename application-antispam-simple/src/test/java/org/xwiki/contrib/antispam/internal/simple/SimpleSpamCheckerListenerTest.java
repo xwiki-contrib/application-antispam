@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import javax.inject.Named;
+import javax.inject.Provider;
 import javax.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,9 @@ import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamChecker;
 import org.xwiki.contrib.antispam.SpamCheckerResult;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.EntityReferenceSerializer;
 import org.xwiki.test.LogLevel;
+import org.xwiki.test.annotation.ComponentList;
 import org.xwiki.test.junit5.LogCaptureExtension;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
@@ -61,11 +64,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link SimpleSpamCheckerListener}.
+ * Unit tests for {@link SimpleSpamCheckerListener}, with the {@link DefaultDocumentSpamDetector} it uses.
  *
  * @version $Id$
  */
 @ComponentTest
+@ComponentList(DefaultDocumentSpamDetector.class)
 class SimpleSpamCheckerListenerTest
 {
     @RegisterExtension
@@ -93,12 +97,19 @@ class SimpleSpamCheckerListenerTest
     @MockComponent
     private SpamLog spamLog;
 
+    @MockComponent
+    private Provider<XWikiContext> contextProvider;
+
+    @MockComponent
+    private EntityReferenceSerializer<String> serializer;
+
     @Test
     void onEventWhenSpamAndAdminUser() throws Exception
     {
         DocumentUpdatingEvent event = new DocumentUpdatingEvent();
 
         XWikiContext xcontext = mock(XWikiContext.class);
+        when(this.contextProvider.get()).thenReturn(xcontext);
         when(xcontext.getUserReference()).thenReturn(new DocumentReference("userwiki", "userspace", "userpage"));
 
         XWikiDocument document = mock(XWikiDocument.class);
@@ -258,6 +269,7 @@ class SimpleSpamCheckerListenerTest
     private XWikiContext setUpSave() throws Exception
     {
         XWikiContext xcontext = mock(XWikiContext.class);
+        when(this.contextProvider.get()).thenReturn(xcontext);
         when(xcontext.getUserReference()).thenReturn(new DocumentReference("userwiki", "userspace", "userpage"));
         when(this.model.iSpamCheckingActive()).thenReturn(true);
         when(this.model.getExcludedSpaces()).thenReturn(Collections.emptyList());

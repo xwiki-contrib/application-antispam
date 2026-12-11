@@ -97,6 +97,24 @@ public class AntiSpamLogPage extends ViewPage
     }
 
     /**
+     * @return the Spam Log page, only displaying the spam to review
+     */
+    public static AntiSpamLogPage gotoPageToReview()
+    {
+        getUtil().gotoPage("AntiSpam", "SpamLog", "view", "toReview=true");
+        return new AntiSpamLogPage();
+    }
+
+    /**
+     * @param page the page containing the spam, as displayed
+     * @return the displayed entries for the passed page, most recent first
+     */
+    public List<Entry> getEntries(String page)
+    {
+        return getEntries().stream().filter(entry -> page.equals(entry.getPage())).collect(Collectors.toList());
+    }
+
+    /**
      * @return the displayed entries, most recent first
      */
     public List<Entry> getEntries()

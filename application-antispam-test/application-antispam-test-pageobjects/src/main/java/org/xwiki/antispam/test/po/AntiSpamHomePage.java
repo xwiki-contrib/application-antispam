@@ -42,6 +42,9 @@ public class AntiSpamHomePage extends ViewPage
     @FindBy(xpath = "//input[@name = 'findInactiveUsers']")
     private WebElement findInactiveUsersSubmit;
 
+    @FindBy(xpath = "//input[@name = 'scanForSpam']")
+    private WebElement scanForSpamSubmit;
+
     @FindBy(xpath = "//input[@name = 'delete']")
     private WebElement deleteSubmit;
 
@@ -61,6 +64,15 @@ public class AntiSpamHomePage extends ViewPage
     {
         getUtil().gotoPage("AntiSpam", "WebHome");
         return new AntiSpamHomePage();
+    }
+
+    public AntiSpamScanPage clickScanForSpam()
+    {
+        scrollIntoView(this.scanForSpamSubmit);
+        getDriver().addPageNotYetReloadedMarker();
+        this.scanForSpamSubmit.click();
+        getDriver().waitUntilPageIsReloaded();
+        return new AntiSpamScanPage();
     }
 
     public ViewPage clickSpamKeywords()

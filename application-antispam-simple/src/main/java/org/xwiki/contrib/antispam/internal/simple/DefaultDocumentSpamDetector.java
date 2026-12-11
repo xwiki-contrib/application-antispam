@@ -1,0 +1,155 @@
+/*
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+ */
+package org.xwiki.contrib.antispam.internal.simple;
+
+import java.io.StringReader;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.inject.Inject;
+import javax.inject.Named;
+import javax.inject.Provider;
+import javax.inject.Singleton;
+
+import org.xwiki.component.annotation.Component;
+import org.xwiki.contrib.antispam.AntiSpamException;
+import org.xwiki.contrib.antispam.SpamChecker;
+import org.xwiki.contrib.antispam.SpamCheckerResult;
+import org.xwiki.contrib.antispam.SpamLogEntry;
+import org.xwiki.model.EntityType;
+import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.EntityReference;
+import org.xwiki.model.reference.EntityReferenceSerializer;
+
+import com.xpn.xwiki.XWikiContext;
+import com.xpn.xwiki.XWikiException;
+import com.xpn.xwiki.doc.XWikiDocument;
+
+/**
+ * Default implementation of {@link DocumentSpamDetector}.
+ *
+ * @version $Id$
+ * @since 1.14
+ */
+@Component
+@Singleton
+public class DefaultDocumentSpamDetector implements DocumentSpamDetector
+{
+    private static final String ANTISPAM_SPACE = "AntiSpam";
+
+    private static final String PROFILE_LINK_CONTEXT = "link added to a user profile by an untrusted user";
+
+    @Inject
+    @Named("simple")
+    private SpamChecker checker;
+
+    @Inject
+    private SpamCheckerModel model;
+
+    @Inject
+    private ProfileLinkChecker profileLinkChecker;
+
+    @Inject
+    private EntityReferenceSerializer<String> entityReferenceSerializer;
+
+    @Inject
+    private Provider<XWikiContext> contextProvider;
+
+    @Override
+    public boolean isChecked(DocumentReference documentReference)
+    {
+        return !isInAntiSpamSpace(documentReference) && !this.model.getExcludedSpaces().contains(
+            this.entityReferenceSerializer.serialize(documentReference.getParent()));
+    }
+
+    @Override
+    public SpamLogEntry detect(XWikiDocument document, DocumentReference authorReference, String ip,
+        SpamLogEntry.Source source) throws AntiSpamException
+    {
+        Map<String, Object> parameters = new HashMap<>();
+        // Add the IP to the parameters so that content created by known spammer IP can always be considered as spam
+        if (ip != null) {
+            parameters.put("ip", ip);
+        }
+        // The author is needed to decide whether the IP address of a spammer is enough to consider content as spam, and
+        // the document is used in the messages logged.
+        parameters.put("authorReference", authorReference);
+        parameters.put("documentReference", document.getDocumentReference());
+
+        // Note: we serialize the document to XML to have its full content including xobjects, xclass definition,
+        // title, name, etc.
+        SpamCheckerResult result = this.checker.isSpam(new StringReader(toXML(document)), parameters);
+        SpamLogEntry.Reason reason;
+        if (result.isSpam()) {
+            reason = result.getMatchedContent().isEmpty() ? SpamLogEntry.Reason.IP_ADDRESS
+                : SpamLogEntry.Reason.KEYWORDS;
+        } else {
+            result = checkProfileLinks(document, authorReference);
+            reason = SpamLogEntry.Reason.PROFILE_LINKS;
+        }
+        SpamLogEntry entry = null;
+        if (result.isSpam()) {
+            entry = new SpamLogEntry(authorReference, document.getDocumentReference(), reason, source)
+                .setMatchedContent(result.getMatchedContent()).setIP(ip);
+        }
+        return entry;
+    }
+
+    private String toXML(XWikiDocument document) throws AntiSpamException
+    {
+        try {
+            return document.toXML(true, false, false, false, this.contextProvider.get());
+        } catch (XWikiException e) {
+            throw new AntiSpamException(String.format("Failed to serialize [%s]", document.getDocumentReference()),
+                e);
+        }
+    }
+
+    /**
+     * Consider as spam a user profile in which an untrusted user adds links to domains that are not allowed.
+     */
+    private SpamCheckerResult checkProfileLinks(XWikiDocument document, DocumentReference authorReference)
+        throws AntiSpamException
+    {
+        List<String> forbiddenLinks = this.profileLinkChecker.getForbiddenLinks(document, authorReference);
+        if (forbiddenLinks.isEmpty()) {
+            return new SpamCheckerResult(false);
+        }
+        Map<String, String> matchedContent = new LinkedHashMap<>();
+        for (String forbiddenLink : forbiddenLinks) {
+            matchedContent.put(forbiddenLink, PROFILE_LINK_CONTEXT);
+        }
+        return new SpamCheckerResult(true, matchedContent);
+    }
+
+    /**
+     * @param documentReference the reference to the document being saved
+     * @return {@code true} if the document is located directly in the application's top-level {@code AntiSpam} space
+     *         (e.g. {@code AntiSpam.Keywords}), {@code false} otherwise (e.g. for {@code Sandbox.AntiSpam.Page})
+     */
+    private boolean isInAntiSpamSpace(DocumentReference documentReference)
+    {
+        EntityReference spaceReference = documentReference.getParent();
+        return ANTISPAM_SPACE.equals(spaceReference.getName())
+            && spaceReference.getParent().getType() == EntityType.WIKI;
+    }
+}

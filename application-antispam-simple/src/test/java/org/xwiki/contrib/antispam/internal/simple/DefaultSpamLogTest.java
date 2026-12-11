@@ -56,6 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -194,6 +195,21 @@ class DefaultSpamLogTest
         assertEquals("203.0.113.3", guestEntry.getIP());
         assertFalse(guestEntry.isToReview());
         assertEquals(Collections.emptyMap(), guestEntry.getMatchedContent());
+    }
+
+    @Test
+    void hasEntry() throws Exception
+    {
+        Query query = mock(Query.class);
+        when(this.queryManager.createQuery(any(), eq(Query.XWQL))).thenReturn(query);
+        Date since = new Date();
+        when(query.execute()).thenReturn(Collections.singletonList("Log-1"), Collections.emptyList());
+
+        assertTrue(this.spamLog.hasEntry(DOCUMENT_REFERENCE, since));
+        assertFalse(this.spamLog.hasEntry(DOCUMENT_REFERENCE, since));
+
+        verify(query, times(2)).bindValue("document", "xwiki:Space.Page");
+        verify(query, times(2)).bindValue("since", since);
     }
 
     private void mockLogDocument(String name, BaseObject logObject) throws Exception
