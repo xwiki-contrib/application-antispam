@@ -20,6 +20,7 @@
 package org.xwiki.contrib.antispam.internal.simple;
 
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -109,6 +110,14 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
     private int spamCount;
 
     /**
+     * The spam found (when not testing keywords), to notify admins.
+     */
+    private final List<SpamLogEntry> spamFound = new ArrayList<>();
+
+    @Inject
+    private SpamScanNotifier notifier;
+
+    /**
      * The spam keywords to test, or {@code null} when scanning the pages for spam.
      */
     private List<String> keywords;
@@ -140,6 +149,9 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
         try {
             waitForIndexing();
             scan(getFilterQuery(), xcontext);
+            if (this.keywords == null) {
+                this.notifier.notify(this.spamFound);
+            }
         } finally {
             xcontext.setUserReference(userReference);
             xcontext.remove(SimpleSpamCheckerListener.XCONTEXT_MARKER_KEY);
@@ -287,5 +299,6 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
         }
         entry.setUserDisabled(disable);
         this.spamLog.log(entry);
+        this.spamFound.add(entry);
     }
 }
