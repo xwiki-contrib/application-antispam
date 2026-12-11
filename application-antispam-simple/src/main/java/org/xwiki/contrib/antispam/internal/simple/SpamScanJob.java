@@ -199,6 +199,9 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
         if (!this.detector.isChecked(documentReference)) {
             return;
         }
+        // Check the page in its wiki, as when it's saved, since each wiki can have its own spam keywords.
+        String wikiId = xcontext.getWikiId();
+        xcontext.setWikiId(documentReference.getWikiReference().getName());
         try {
             XWikiDocument document = xcontext.getWiki().getDocument(documentReference, xcontext);
             if (document.isNew()) {
@@ -218,6 +221,8 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
             }
         } catch (Exception e) {
             this.logger.error("Failed to scan [{}] for spam.", documentReference, e);
+        } finally {
+            xcontext.setWikiId(wikiId);
         }
     }
 
