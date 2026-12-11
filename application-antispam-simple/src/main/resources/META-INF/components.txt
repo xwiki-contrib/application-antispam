@@ -3,3 +3,5 @@ org.xwiki.contrib.antispam.internal.simple.DefaultSpamCheckerModel
 org.xwiki.contrib.antispam.internal.simple.SimpleSpamCheckerListener
 org.xwiki.contrib.antispam.internal.simple.DefaultSpamCleaner
 org.xwiki.contrib.antispam.internal.simple.DefaultSimpleSpamCheckerProtectionManager
+org.xwiki.contrib.antispam.internal.simple.DefaultUserTrustManager
+org.xwiki.contrib.antispam.internal.simple.DefaultProfileLinkChecker

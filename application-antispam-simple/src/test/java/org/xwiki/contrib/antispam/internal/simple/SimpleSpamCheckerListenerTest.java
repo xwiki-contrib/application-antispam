@@ -22,6 +22,7 @@ package org.xwiki.contrib.antispam.internal.simple;
 import java.io.Reader;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import javax.inject.Named;
@@ -48,6 +49,7 @@ import com.xpn.xwiki.doc.XWikiDocument;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -80,6 +82,9 @@ class SimpleSpamCheckerListenerTest
 
     @MockComponent
     private Container container;
+
+    @MockComponent
+    private ProfileLinkChecker profileLinkChecker;
 
     @Test
     void onEventWhenSpamAndAdminUser() throws Exception
@@ -143,6 +148,54 @@ class SimpleSpamCheckerListenerTest
         this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
 
         verify(this.checker).isSpam(any(Reader.class), any(Map.class));
+    }
+
+    @Test
+    void onEventWhenForbiddenLinksInProfile() throws Exception
+    {
+        XWikiContext xcontext = setUpSave();
+        DocumentReference userReference = new DocumentReference("userwiki", "userspace", "userpage");
+        XWikiDocument profile = createDocument(userReference, xcontext);
+        when(this.profileLinkChecker.getForbiddenLinks(profile, userReference))
+            .thenReturn(Arrays.asList("https://bqplate.in/", "https://www.bet953.com/en/"));
+        DocumentUpdatingEvent event = new DocumentUpdatingEvent();
+
+        this.listener.onEvent(event, profile, xcontext);
+
+        assertTrue(event.isCanceled());
+        assertEquals("The update of [userwiki:userspace.userpage] has been cancelled since it contains spam.",
+            event.getReason());
+        verify(this.model).disableUser(userReference);
+        verify(this.model).logDisabledUser(userReference);
+        Map<String, String> expectedLog = new LinkedHashMap<>();
+        expectedLog.put("https://bqplate.in/", "link added to a user profile by an untrusted user");
+        expectedLog.put("https://www.bet953.com/en/", "link added to a user profile by an untrusted user");
+        verify(this.model).logMatchingSpamKeywords(expectedLog, userReference, userReference);
+    }
+
+    @Test
+    void onEventWhenNoForbiddenLinks() throws Exception
+    {
+        XWikiContext xcontext = setUpSave();
+        DocumentUpdatingEvent event = new DocumentUpdatingEvent();
+
+        this.listener.onEvent(event, createDocument(new DocumentReference("wiki", "XWiki", "User"), xcontext),
+            xcontext);
+
+        assertFalse(event.isCanceled());
+        verify(this.model, never()).disableUser(any());
+    }
+
+    @Test
+    void onEventWhenKeywordSpamDoesNotCheckLinks() throws Exception
+    {
+        XWikiContext xcontext = setUpSave();
+        when(this.checker.isSpam(any(Reader.class), any(Map.class))).thenReturn(new SpamCheckerResult(true));
+
+        this.listener.onEvent(new DocumentUpdatingEvent(),
+            createDocument(new DocumentReference("wiki", "XWiki", "User"), xcontext), xcontext);
+
+        verify(this.profileLinkChecker, never()).getForbiddenLinks(any(), any());
     }
 
     private XWikiContext setUpSave() throws Exception

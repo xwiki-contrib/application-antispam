@@ -121,6 +121,10 @@
               <type>customizable</type>
             </entry>
             <entry>
+              <document>AntiSpam.AllowedDomains</document>
+              <type>customizable</type>
+            </entry>
+            <entry>
               <document>AntiSpam.KnownUsers</document>
               <type>customizable</type>
             </entry>
@@ -144,6 +148,7 @@
           <visibleTechnicalPages>
             <visibleTechnicalPage>.*/AntiSpam/Keywords\.xml</visibleTechnicalPage>
             <visibleTechnicalPage>.*/AntiSpam/Excludes\.xml</visibleTechnicalPage>
+            <visibleTechnicalPage>.*/AntiSpam/AllowedDomains\.xml</visibleTechnicalPage>
             <visibleTechnicalPage>.*/AntiSpam/KnownUsers\.xml</visibleTechnicalPage>
             <visibleTechnicalPage>.*/AntiSpam/KnownGroups\.xml</visibleTechnicalPage>
             <visibleTechnicalPage>.*/AntiSpam/IPAddresses\.xml</visibleTechnicalPage>

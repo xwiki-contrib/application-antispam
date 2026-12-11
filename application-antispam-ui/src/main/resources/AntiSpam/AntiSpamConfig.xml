@@ -78,9 +78,42 @@
         <validationRegExp/>
         <classType>com.xpn.xwiki.objects.classes.NumberClass</classType>
       </xffHeaderIPPosition>
+      <checkProfileLinks>
+        <customDisplay/>
+        <defaultValue>1</defaultValue>
+        <disabled>0</disabled>
+        <displayFormType>checkbox</displayFormType>
+        <displayType/>
+        <name>checkProfileLinks</name>
+        <number>3</number>
+        <prettyName>Block and disable untrusted users who add links to their profile (except to the allowed domains)?</prettyName>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.BooleanClass</classType>
+      </checkProfileLinks>
+      <trustedUserMinimumContributions>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <name>trustedUserMinimumContributions</name>
+        <number>5</number>
+        <numberType>integer</numberType>
+        <prettyName>Number of changes to pages other than their profile after which a user is trusted</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.NumberClass</classType>
+      </trustedUserMinimumContributions>
     </class>
     <property>
       <active>1</active>
+    </property>
+    <property>
+      <checkProfileLinks>1</checkProfileLinks>
+    </property>
+    <property>
+      <trustedUserMinimumContributions>1</trustedUserMinimumContributions>
     </property>
   </object>
   <object>

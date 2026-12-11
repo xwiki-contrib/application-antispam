@@ -51,4 +51,24 @@ public interface SpamCheckerModel
 
     void logMatchingSpamKeywords(Map<String, String> matchedContent, DocumentReference authorReference,
         DocumentReference documentReference) throws AntiSpamException;
+
+    /**
+     * @return the domains to which untrusted users can link from their profile (e.g. {@code github.com}, which also
+     *         allows its subdomains, such as {@code www.github.com})
+     * @since 1.14
+     */
+    List<String> getAllowedDomains();
+
+    /**
+     * @return {@code true} if saving a user profile containing external links (to domains that are not allowed) by an
+     *         untrusted user is considered as spam, {@code false} otherwise
+     * @since 1.14
+     */
+    boolean isProfileLinkCheckActive();
+
+    /**
+     * @return the number of changes a user must have made to pages other than their own profile to be trusted
+     * @since 1.14
+     */
+    int getTrustedUserMinimumContributions();
 }

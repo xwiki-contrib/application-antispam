@@ -31,9 +31,11 @@ import org.xwiki.antispam.test.po.AntiSpamAdministrationSectionPage;
 import org.xwiki.antispam.test.po.AntiSpamHomePage;
 import org.xwiki.antispam.test.po.AntiSpamInactiveUsersPage;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.ObjectReference;
 import org.xwiki.model.reference.SpaceReference;
 import org.xwiki.panels.test.po.ApplicationsPanel;
 import org.xwiki.rest.model.jaxb.Page;
+import org.xwiki.rest.model.jaxb.Property;
 import org.xwiki.test.docker.junit5.TestReference;
 import org.xwiki.test.docker.junit5.UITest;
 import org.xwiki.test.ui.TestUtils;
@@ -64,6 +66,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 )
 class AntiSpamIT
 {
+    private static final String USER_CLASS = "XWiki.XWikiUsers";
+
     @Test
     @Order(1)
     void verifyHomePageFeatures(TestUtils setup, TestReference testReference, XWikiWebDriver driver) throws Exception
@@ -398,6 +402,52 @@ class AntiSpamIT
         // TODO: Wait for the job to finish. We cannot ATM since the job UI doesn't display correctly. This needs to
         // be fixed. Once it is, wait for the job to finish and go to the AntiSpamInactiveUsersPage page again and
         // verify there's the message that no inactive user is found.
+    }
+
+    @Test
+    @Order(3)
+    void verifyProfileLinksOfUntrustedUsers(TestUtils setup) throws Exception
+    {
+        setup.loginAsSuperAdmin();
+        setSpamCheckingActive(true);
+        setup.deletePage("XWiki", "linkspammer");
+        setup.createUserAndLogin("linkspammer", "password");
+        DocumentReference profileReference = new DocumentReference("xwiki", "XWiki", "linkspammer");
+
+        // A link to an allowed domain can be added to the profile of a new user.
+        setup.updateObject(profileReference, USER_CLASS, 0, "comment", "See https://github.com/linkspammer");
+        assertEquals("See https://github.com/linkspammer", getUserProperty(setup, profileReference, "comment"));
+
+        // A link to any other domain is considered as spam, since the user hasn't contributed anything else yet.
+        setup.updateObject(profileReference, USER_CLASS, 0, "comment", "[[Casino>>https://casino.example/]]");
+        assertTrue(new ViewPage().getErrorContent().contains("The update of [" + profileReference + "] has been "
+            + "cancelled since it contains spam."), "Got: [" + new ViewPage().getErrorContent() + "]");
+
+        setup.loginAsSuperAdmin();
+        assertEquals("See https://github.com/linkspammer", getUserProperty(setup, profileReference, "comment"));
+        assertEquals("0", getUserProperty(setup, profileReference, "active"));
+
+        // Clean up so that the IP address of the test doesn't make the saves of the following tests fail.
+        setup.deletePage("AntiSpam", "IPAddresses");
+        setSpamCheckingActive(false);
+    }
+
+    private void setSpamCheckingActive(boolean active)
+    {
+        AdministrationPage administrationPage = AdministrationPage.gotoPage();
+        administrationPage.clickSection("Other", "AntiSpam");
+        AntiSpamAdministrationSectionPage asasp = new AntiSpamAdministrationSectionPage();
+        asasp.setSpamCheckingActive(active);
+        asasp.clickSave();
+    }
+
+    private String getUserProperty(TestUtils setup, DocumentReference profileReference, String propertyName)
+        throws Exception
+    {
+        org.xwiki.rest.model.jaxb.Object userObject =
+            setup.rest().get(new ObjectReference(USER_CLASS + "[0]", profileReference));
+        return userObject.getProperties().stream().filter(property -> propertyName.equals(property.getName()))
+            .map(Property::getValue).findFirst().orElse(null);
     }
 
     private String getErrorMessage(XWikiWebDriver driver)

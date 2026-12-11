@@ -93,6 +93,11 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     private static final DocumentReference KNOWN_GROUP_REFERENCES =
         new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "KnownGroups");
 
+    private static final DocumentReference ALLOWED_DOMAINS_DOCUMENT_REFERENCE =
+        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "AllowedDomains");
+
+    private static final int DEFAULT_TRUSTED_USER_MINIMUM_CONTRIBUTIONS = 1;
+
     @Inject
     private Logger logger;
 
@@ -233,6 +238,43 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     public List<String> getExcludedSpaces()
     {
         return getDocumentContent(EXCLUDES_DOCUMENT_REFERENCE);
+    }
+
+    @Override
+    public List<String> getAllowedDomains()
+    {
+        return getDocumentContent(ALLOWED_DOMAINS_DOCUMENT_REFERENCE);
+    }
+
+    @Override
+    public boolean isProfileLinkCheckActive()
+    {
+        return getConfigIntValue("checkProfileLinks", 1) != 0;
+    }
+
+    @Override
+    public int getTrustedUserMinimumContributions()
+    {
+        return getConfigIntValue("trustedUserMinimumContributions", DEFAULT_TRUSTED_USER_MINIMUM_CONTRIBUTIONS);
+    }
+
+    /**
+     * @param propertyName the name of the configuration xproperty to read
+     * @param defaultValue the value to return when the configuration or the xproperty doesn't exist (e.g. when the
+     *        configuration page was created by a version of the application that didn't have this xproperty)
+     * @return the value of the configuration xproperty
+     */
+    private int getConfigIntValue(String propertyName, int defaultValue)
+    {
+        int value;
+        try {
+            BaseObject configObject = getConfigOject();
+            value = configObject == null ? defaultValue : configObject.getIntValue(propertyName, defaultValue);
+        } catch (Exception e) {
+            this.logger.error("Failed to get the AntiSpam configuration property [{}]", propertyName, e);
+            value = defaultValue;
+        }
+        return value;
     }
 
     @Override
