@@ -105,4 +105,23 @@ class DefaultSpamCheckerModelTest
         assertEquals(Arrays.asList("casino", "hot(line)?"),
             this.model.parseKeywords("# Spam keywords\n\ncasino\n  \nhot(line)?\n"));
     }
+
+    @Test
+    void getScanNotificationEmails() throws Exception
+    {
+        XWikiDocument configDocument = mock(XWikiDocument.class);
+        BaseObject configObject = new BaseObject();
+        configObject.setStringValue("scanNotificationEmails",
+            " admin@example.org,  spam@example.org other@example.org ");
+        when(configDocument.getXObject(new DocumentReference("xwiki", "AntiSpam", "AntiSpamConfigClass")))
+            .thenReturn(configObject);
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", "AntiSpam", "AntiSpamConfig"),
+            this.xcontext)).thenReturn(configDocument);
+
+        assertEquals(Arrays.asList("admin@example.org", "spam@example.org", "other@example.org"),
+            this.model.getScanNotificationEmails());
+
+        configObject.setStringValue("scanNotificationEmails", "");
+        assertEquals(Arrays.asList(), this.model.getScanNotificationEmails());
+    }
 }

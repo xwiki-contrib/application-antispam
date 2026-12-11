@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -283,6 +284,21 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
      *        configuration page was created by a version of the application that didn't have this xproperty)
      * @return the value of the configuration xproperty
      */
+    @Override
+    public List<String> getScanNotificationEmails()
+    {
+        String propertyName = "scanNotificationEmails";
+        String value;
+        try {
+            BaseObject configObject = getConfigOject();
+            value = configObject == null ? null : configObject.getStringValue(propertyName);
+        } catch (Exception e) {
+            this.logger.error("Failed to get the AntiSpam configuration property [{}]", propertyName, e);
+            value = null;
+        }
+        return Arrays.asList(StringUtils.split(StringUtils.defaultString(value), ", \t\n"));
+    }
+
     private int getConfigIntValue(String propertyName, int defaultValue)
     {
         int value;

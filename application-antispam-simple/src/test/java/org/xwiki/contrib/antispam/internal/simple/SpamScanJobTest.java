@@ -105,6 +105,9 @@ class SpamScanJobTest
     @MockComponent
     private Provider<XWikiContext> contextProvider;
 
+    @MockComponent
+    private SpamScanNotifier notifier;
+
     private XWikiContext xcontext;
 
     private XWiki xwiki;
@@ -152,6 +155,7 @@ class SpamScanJobTest
         assertTrue(entry.isUserDisabled());
         assertLogs("Found spam in [xwiki:Space.Page]: user [xwiki:XWiki.Author] has been disabled.",
             "Scanned [1] pages, found spam in [1] of them.");
+        verify(this.notifier).notify(List.of(entry));
     }
 
     @Test
@@ -294,7 +298,7 @@ class SpamScanJobTest
 
         // Nothing is disabled nor logged.
         verify(this.detector, never()).detect(any(), any(), any(), any());
-        verifyNoInteractions(this.spamLog);
+        verifyNoInteractions(this.spamLog, this.notifier);
         verify(this.model, never()).disableUser(any());
         assertLogs("The keywords match [xwiki:Space.Page], last modified by [xwiki:XWiki.Author]: "
             + "[casino = [...best<NL>casino...]]", "Scanned [2] pages, the keywords match [1] of them.");

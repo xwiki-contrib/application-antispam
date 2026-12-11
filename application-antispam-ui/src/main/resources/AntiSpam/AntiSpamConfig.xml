@@ -133,6 +133,20 @@
         <validationRegExp/>
         <classType>com.xpn.xwiki.objects.classes.BooleanClass</classType>
       </matchWholeWords>
+      <scanNotificationEmails>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <hint>Separated with commas. Leave empty to not send any email.</hint>
+        <name>scanNotificationEmails</name>
+        <number>7</number>
+        <picker>0</picker>
+        <prettyName>Email addresses to which the spam found by the scans is sent</prettyName>
+        <size>60</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </scanNotificationEmails>
     </class>
     <property>
       <active>1</active>
@@ -145,6 +159,9 @@
     </property>
     <property>
       <preventUntrustedProfileIndexing>1</preventUntrustedProfileIndexing>
+    </property>
+    <property>
+      <scanNotificationEmails/>
     </property>
     <property>
       <trustedUserMinimumContributions>1</trustedUserMinimumContributions>

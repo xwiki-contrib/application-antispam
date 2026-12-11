@@ -89,4 +89,10 @@ public interface SpamCheckerModel
      * @since 1.14
      */
     boolean isKeywordWholeWordMatching();
+
+    /**
+     * @return the email addresses to which the spam found by the scans is sent, empty to not send any email
+     * @since 1.14
+     */
+    List<String> getScanNotificationEmails();
 }
