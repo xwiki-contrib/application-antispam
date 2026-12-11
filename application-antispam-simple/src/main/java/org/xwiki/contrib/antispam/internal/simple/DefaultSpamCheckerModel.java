@@ -97,6 +97,8 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
 
     private static final int DEFAULT_DISABLED_USER_DELETION_DELAY = 30;
 
+    private static final int DEFAULT_INACTIVE_USER_DELETION_DELAY = 30;
+
     @Inject
     private Logger logger;
 
@@ -296,6 +298,12 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     public int getDisabledUserDeletionDelay()
     {
         return getConfigIntValue("disabledUserDeletionDelay", DEFAULT_DISABLED_USER_DELETION_DELAY);
+    }
+
+    @Override
+    public int getInactiveUserDeletionDelay()
+    {
+        return getConfigIntValue("inactiveUserDeletionDelay", DEFAULT_INACTIVE_USER_DELETION_DELAY);
     }
 
     @Override

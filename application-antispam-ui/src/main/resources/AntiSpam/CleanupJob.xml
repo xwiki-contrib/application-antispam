@@ -143,7 +143,7 @@
       <jobClass>com.xpn.xwiki.plugin.scheduler.GroovyJob</jobClass>
     </property>
     <property>
-      <jobDescription>Deletes, to the recycle bin, the users disabled as spammers for longer than configured, see AntiSpam.Cleanup.</jobDescription>
+      <jobDescription>Deletes, to the recycle bin, the users disabled as spammers and the users who haven't contributed, for longer than configured, see AntiSpam.Cleanup.</jobDescription>
     </property>
     <property>
       <jobName>Clean Up Users</jobName>

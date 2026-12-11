@@ -46,7 +46,12 @@
   #set ($jobStatus = $job.status)
   #set ($jobRunning = true)
 #end
-The users disabled because they contributed spam (listed in [[Disabled Users&gt;&gt;DisabledUsers]]) are deleted once they've been disabled for the number of days set in the AntiSpam configuration, unless they've been enabled again or they're protected. They're moved to the recycle bin, from where they can be restored.
+The following users are deleted, unless they're protected, once the number of days set for them in the AntiSpam configuration has passed:
+
+* the users disabled because they contributed spam (listed in [[Disabled Users&gt;&gt;DisabledUsers]]), unless they've been enabled again
+* the users who haven't contributed, as listed by [[Find Inactive Users&gt;&gt;CleanInactiveUsers]]
+
+They're moved to the recycle bin, from where they can be restored.
 
 This is done every day by the scheduler job [[Clean Up Users&gt;&gt;CleanupJob]].
 

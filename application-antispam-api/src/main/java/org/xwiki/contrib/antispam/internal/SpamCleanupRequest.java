@@ -22,7 +22,8 @@ package org.xwiki.contrib.antispam.internal;
 import java.util.Collections;
 
 /**
- * The request of the job deleting, to the recycle bin, the users disabled as spammers for longer than configured.
+ * The request of the job deleting, to the recycle bin, the users disabled as spammers and the users who haven't
+ * contributed, for longer than configured.
  *
  * @version $Id$
  * @since 1.14

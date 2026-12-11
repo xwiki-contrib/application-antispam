@@ -447,8 +447,8 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
-     * Delete, to the recycle bin, the users disabled as spammers for longer than configured. This is done every day by
-     * a scheduler job.
+     * Delete, to the recycle bin, the users disabled as spammers and the users who haven't contributed, for longer
+     * than configured. This is done every day by a scheduler job.
      *
      * @return the cleanup job
      * @throws AntiSpamException when the current author doesn't have Programming Rights or the job cannot be started
