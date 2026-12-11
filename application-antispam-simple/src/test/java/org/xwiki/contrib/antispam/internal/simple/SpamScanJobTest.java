@@ -57,6 +57,7 @@ import com.xpn.xwiki.objects.BaseObject;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -150,6 +151,27 @@ class SpamScanJobTest
         assertTrue(entry.isUserDisabled());
         assertEquals("Found spam in [xwiki:Space.Page]: user [xwiki:XWiki.Author] has been disabled.",
             this.logCapture.getMessage(0));
+    }
+
+    @Test
+    void scanChecksThePagesInTheirWiki() throws Exception
+    {
+        DocumentReference subwikiPageReference = new DocumentReference("subwiki", "Space", "Page");
+        XWikiDocument subwikiPage = mockPage(subwikiPageReference);
+        mockSearchResults(subwikiPageReference);
+        when(this.xcontext.getWikiId()).thenReturn("xwiki");
+        List<String> wikiIds = new ArrayList<>();
+        when(this.detector.detect(subwikiPage, AUTHOR_REFERENCE, null, SpamLogEntry.Source.SCAN)).then(invocation -> {
+            wikiIds.add(this.xcontext.getWikiId());
+            return null;
+        });
+        doAnswer(invocation -> when(this.xcontext.getWikiId()).thenReturn(invocation.getArgument(0))).when(
+            this.xcontext).setWikiId(any());
+
+        runScan(null, false);
+
+        assertEquals(List.of("subwiki"), wikiIds);
+        assertEquals("xwiki", this.xcontext.getWikiId());
     }
 
     @Test
