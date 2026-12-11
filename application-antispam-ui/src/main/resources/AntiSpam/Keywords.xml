@@ -37,6 +37,9 @@
   <syntaxId>xwiki/2.1</syntaxId>
   <hidden>false</hidden>
   <content># Add keywords/sentences that should be considered as spam content (one per line).
+# Keywords ignore case (use (?-i) at the start of a keyword to make it case-sensitive) and, unless disabled in the
+# AntiSpam administration section, only match whole words: "tefl" doesn't match "deleteFlamingo". To also match
+# inside words, use for example \w*casino\w*
 # You can use regexes, for example:
 #   avast.*phone support
 </content>

@@ -259,6 +259,12 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     }
 
     @Override
+    public boolean isKeywordWholeWordMatching()
+    {
+        return getConfigIntValue("matchWholeWords", 1) != 0;
+    }
+
+    @Override
     public int getTrustedUserMinimumContributions()
     {
         return getConfigIntValue("trustedUserMinimumContributions", DEFAULT_TRUSTED_USER_MINIMUM_CONTRIBUTIONS);

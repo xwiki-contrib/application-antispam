@@ -114,5 +114,19 @@
       <validationRegExp/>
       <classType>com.xpn.xwiki.objects.classes.NumberClass</classType>
     </trustedUserMinimumContributions>
+    <matchWholeWords>
+      <customDisplay/>
+      <defaultValue>1</defaultValue>
+      <disabled>0</disabled>
+      <displayFormType>checkbox</displayFormType>
+      <displayType/>
+      <name>matchWholeWords</name>
+      <number>6</number>
+      <prettyName>Only match spam keywords as whole words (e.g. "tefl" does not match "deleteFlamingo")?</prettyName>
+      <unmodifiable>0</unmodifiable>
+      <validationMessage/>
+      <validationRegExp/>
+      <classType>com.xpn.xwiki.objects.classes.BooleanClass</classType>
+    </matchWholeWords>
   </class>
 </xwikidoc>

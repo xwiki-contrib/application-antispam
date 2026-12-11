@@ -78,4 +78,11 @@ public interface SpamCheckerModel
      * @since 1.14
      */
     int getTrustedUserMinimumContributions();
+
+    /**
+     * @return {@code true} if spam keywords only match whole words (e.g. {@code tefl} doesn't match
+     *         {@code deleteFlamingo}), {@code false} if they also match inside words
+     * @since 1.14
+     */
+    boolean isKeywordWholeWordMatching();
 }

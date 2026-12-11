@@ -21,6 +21,7 @@ package org.xwiki.contrib.antispam.internal.simple;
 
 import java.io.StringReader;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -87,6 +88,43 @@ class SimpleSpamCheckerTest
         assertEquals("xxxxxxxxxxxxxxxxxxxxxxxxxxxxx spammer2", result.getMatchedContent().get("spammer2"));
 
         verify(this.model).logMatchingSpamKeywords(result.getMatchedContent(), authorReference, documentReference);
+    }
+
+    @Test
+    void isSpamWithWholeWordsIgnoresKeywordsInsideWords() throws Exception
+    {
+        when(this.model.isKeywordWholeWordMatching()).thenReturn(true);
+        when(this.model.getSpamKeywords()).thenReturn(Arrays.asList("player ru", "tefl"));
+
+        SpamCheckerResult result = this.spamChecker.isSpam(
+            new StringReader("the displayer runs with the rights of the page, see deleteFlamingo"), new HashMap<>());
+
+        assertFalse(result.isSpam());
+    }
+
+    @Test
+    void isSpamWithWholeWords() throws Exception
+    {
+        when(this.model.isKeywordWholeWordMatching()).thenReturn(true);
+        when(this.model.getSpamKeywords()).thenReturn(Arrays.asList("online casino", "hotlin.*", "<script", "\\w*bet"));
+
+        SpamCheckerResult result = this.spamChecker.isSpam(new StringReader("Best ONLINE Casino!\n"
+            + "x<script> fun88bet\n<name>spam-hotline</name>"), new HashMap<>());
+
+        assertTrue(result.isSpam());
+        assertEquals(Arrays.asList("ONLINE Casino", "<script", "fun88bet", "hotline</name>"),
+            new ArrayList<>(result.getMatchedContent().keySet()));
+    }
+
+    @Test
+    void isSpamWithoutWholeWordsMatchesInsideWords() throws Exception
+    {
+        when(this.model.getSpamKeywords()).thenReturn(Arrays.asList("player ru"));
+
+        SpamCheckerResult result =
+            this.spamChecker.isSpam(new StringReader("the displayer runs"), new HashMap<>());
+
+        assertEquals(Arrays.asList("player ru"), new ArrayList<>(result.getMatchedContent().keySet()));
     }
 
     @Test
