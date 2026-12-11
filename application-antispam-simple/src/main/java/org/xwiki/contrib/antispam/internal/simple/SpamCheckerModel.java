@@ -32,6 +32,14 @@ public interface SpamCheckerModel
 
     List<String> getSpamKeywords();
 
+    /**
+     * @param content spam keywords written as in the spam keywords page: one regular expression per line, the empty
+     *        lines and the lines starting with {@code #} being ignored
+     * @return the spam keywords
+     * @since 1.14
+     */
+    List<String> parseKeywords(String content);
+
     List<String> getKnownUsers();
 
     List<String> getKnownGroups();

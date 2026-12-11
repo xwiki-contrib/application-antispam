@@ -61,6 +61,7 @@ import org.xwiki.eventstream.EventStreamException;
 import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.job.Job;
 import org.xwiki.job.JobExecutor;
+import org.xwiki.job.JobStatusStore;
 import org.xwiki.job.event.status.JobStatus;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.EntityReferenceSerializer;
@@ -108,6 +109,9 @@ public class AntiSpamScriptService implements ScriptService
 
     @Inject
     private SpamLog spamLog;
+
+    @Inject
+    private JobStatusStore jobStatusStore;
 
     /**
      * See {@link SpamCleaner#getMatchingDocuments(String, int, int)}.
@@ -388,10 +392,20 @@ public class AntiSpamScriptService implements ScriptService
     public Job scan(Date since, boolean profilesOnly) throws AntiSpamException
     {
         checkForProgrammingRights();
+        return executeScan(createScanRequest(since, profilesOnly));
+    }
+
+    private SpamScanRequest createScanRequest(Date since, boolean profilesOnly)
+    {
         SpamScanRequest request = new SpamScanRequest();
         request.setSince(since);
         request.setProfilesOnly(profilesOnly);
         request.setVerbose(true);
+        return request;
+    }
+
+    private Job executeScan(SpamScanRequest request) throws AntiSpamException
+    {
         try {
             return this.jobExecutor.execute(SpamScanRequest.JOB_TYPE, request);
         } catch (Exception e) {
@@ -400,7 +414,28 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
-     * @return the status of the current or last spam scan job, or {@code null} if none or if the current author
+     * Test spam keywords in a job: list the pages matching them in the job log, without disabling nor logging
+     * anything, so that the keywords matching legitimate content can be fixed before being used.
+     *
+     * @param keywords the spam keywords to test, written as in the spam keywords page (one regular expression per line,
+     *        the empty lines and the lines starting with {@code #} being ignored)
+     * @param since the date since when the pages to check have been modified, {@code null} to check all pages
+     * @param profilesOnly {@code true} to only check the user profiles
+     * @return the job testing the keywords
+     * @throws AntiSpamException if the current author doesn't have Programming Rights or the job cannot be started
+     * @since 1.14
+     */
+    @Programming
+    public Job testKeywords(String keywords, Date since, boolean profilesOnly) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        SpamScanRequest request = createScanRequest(since, profilesOnly);
+        request.setTestedKeywords(keywords == null ? "" : keywords);
+        return executeScan(request);
+    }
+
+    /**
+     * @return the status of the current or last spam scan job (or keywords test), or {@code null} if none or if the current author
      *         doesn't have Programming Rights
      * @since 1.14
      */
@@ -410,8 +445,10 @@ public class AntiSpamScriptService implements ScriptService
         if (!hasProgrammingRights()) {
             return null;
         }
-        Job job = this.jobExecutor.getJob(Collections.singletonList(SpamScanRequest.JOB_TYPE));
-        return job == null ? null : job.getStatus();
+        List<String> jobId = Collections.singletonList(SpamScanRequest.JOB_TYPE);
+        Job job = this.jobExecutor.getJob(jobId);
+        // The executor only knows the running jobs, the status of the last one being stored once it's finished.
+        return job == null ? this.jobStatusStore.getJobStatus(jobId) : job.getStatus();
     }
 
     private void checkForProgrammingRights() throws AntiSpamException

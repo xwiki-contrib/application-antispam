@@ -19,6 +19,8 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.util.Arrays;
+
 import javax.inject.Provider;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -95,5 +97,12 @@ class DefaultSpamCheckerModelTest
         assertEquals(userUserReference, authors.getEffectiveMetadataAuthor());
         assertEquals(contentAuthorReference, authors.getContentAuthor());
         assertEquals(SuperAdminUserReference.INSTANCE, authors.getOriginalMetadataAuthor());
+    }
+
+    @Test
+    void parseKeywords()
+    {
+        assertEquals(Arrays.asList("casino", "hot(line)?"),
+            this.model.parseKeywords("# Spam keywords\n\ncasino\n  \nhot(line)?\n"));
     }
 }

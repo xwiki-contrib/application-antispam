@@ -19,6 +19,9 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.util.List;
+import java.util.Map;
+
 import org.xwiki.component.annotation.Role;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.SpamLogEntry;
@@ -54,4 +57,14 @@ public interface DocumentSpamDetector
      */
     SpamLogEntry detect(XWikiDocument document, DocumentReference authorReference, String ip,
         SpamLogEntry.Source source) throws AntiSpamException;
+
+    /**
+     * Look for the passed spam keywords in a page, as when checking it for spam.
+     *
+     * @param document the page to check
+     * @param keywords the spam keywords to look for, instead of the configured ones
+     * @return the text matching the keywords, with the content around it, empty if none
+     * @throws AntiSpamException if the page cannot be checked
+     */
+    Map<String, String> matchKeywords(XWikiDocument document, List<String> keywords) throws AntiSpamException;
 }

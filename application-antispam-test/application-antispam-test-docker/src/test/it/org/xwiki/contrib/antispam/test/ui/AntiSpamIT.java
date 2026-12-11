@@ -474,6 +474,14 @@ class AntiSpamIT
         AntiSpamScanPage.gotoPage().scanRecentChanges(1);
         assertEquals(entryCount, AntiSpamLogPage.gotoPage().getEntries().size());
 
+        // Test a keyword: the pages matching it are listed, without logging nor disabling anything. The pages of
+        // disabled users are not listed since their spam has already been handled.
+        String messages =
+            String.join("\n", AntiSpamScanPage.gotoPage().testKeywords("hotline", 1).getLastScanMessages());
+        assertTrue(messages.contains("The keywords match [" + adminSpamReference + "]"), messages);
+        assertFalse(messages.contains(userSpamReference.toString()), messages);
+        assertEquals(entryCount, AntiSpamLogPage.gotoPage().getEntries().size());
+
         setSpamCheckingActive(false);
         setup.deletePage(adminSpamReference);
         setup.deletePage(userSpamReference);

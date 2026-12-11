@@ -115,6 +115,20 @@ class SimpleSpamCheckerTest
     }
 
     @Test
+    void isSpamWithKeywordsToTest() throws Exception
+    {
+        when(this.model.getSpamKeywords()).thenReturn(Arrays.asList("casino"));
+        when(this.model.isKeywordWholeWordMatching()).thenReturn(true);
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("keywords", Arrays.asList("hotline"));
+
+        SpamCheckerResult result = this.spamChecker.isSpam(new StringReader("casino hotline"), parameters);
+
+        // The keywords to test replace the configured ones.
+        assertEquals(Arrays.asList("hotline"), new ArrayList<>(result.getMatchedContent().keySet()));
+    }
+
+    @Test
     void isSpamWithoutWholeWordsMatchesInsideWords() throws Exception
     {
         when(this.model.getSpamKeywords()).thenReturn(Arrays.asList("player ru"));

@@ -20,6 +20,7 @@
 package org.xwiki.contrib.antispam;
 
 import java.util.Date;
+import java.util.List;
 
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +30,7 @@ import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.job.Job;
 import org.xwiki.job.event.status.JobStatus;
+import org.xwiki.logging.LogQueue;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.script.service.ScriptService;
 import org.xwiki.test.page.HTML50ComponentList;
@@ -140,6 +142,55 @@ class ScanPageTest extends PageTest
         renderHTMLPage(SCAN_REFERENCE);
 
         verify(this.antiSpamScriptService).scan(null, false);
+    }
+
+    @Test
+    void testKeywordsInAllProfiles() throws Exception
+    {
+        this.request.put("testKeywords", "Test Keywords");
+        this.request.put("scope", "profiles");
+        this.request.put("keywords", "casino\nbet");
+        this.request.put("form_token", "token");
+
+        renderHTMLPage(SCAN_REFERENCE);
+
+        verify(this.antiSpamScriptService).testKeywords("casino\nbet", null, true);
+        verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
+    }
+
+    @Test
+    void displayFormWithSpecialCharactersInKeywords() throws Exception
+    {
+        String keywords = "</textarea>{{/html}}{{info}}x{{/info}}<b>y</b>";
+        this.request.put("keywords", keywords);
+
+        Document html = renderHTMLPage(SCAN_REFERENCE);
+
+        assertTrue(html.select("b").isEmpty(), html.html());
+        assertEquals(keywords, html.select("#scan textarea[name=keywords]").val());
+    }
+
+    @Test
+    void displayLastScanMessages() throws Exception
+    {
+        String special = "{{/html}}{{info}}x{{/info}}<b>y</b>";
+        LogQueue log = new LogQueue();
+        log.info("The keywords match [{}], last modified by [{}]", special, "xwiki:XWiki.Author");
+        log.warn("Found spam");
+        JobStatus jobStatus = mock(JobStatus.class);
+        when(jobStatus.getState()).thenReturn(JobStatus.State.FINISHED);
+        when(jobStatus.getEndDate()).thenReturn(new Date());
+        when(jobStatus.getLogTail()).thenReturn(log);
+        when(this.antiSpamScriptService.getCurrentScanJobStatus()).thenReturn(jobStatus);
+
+        Document html = renderHTMLPage(SCAN_REFERENCE);
+
+        assertTrue(html.select("b").isEmpty(), html.html());
+        assertEquals(List.of("The keywords match [" + special + "], last modified by [xwiki:XWiki.Author]",
+            "Found spam"), html.select("#scanResult li").eachText());
+        assertEquals("log-item log-item-warn", html.select("#scanResult li").get(1).className());
+        // The form is displayed to start another scan.
+        assertFalse(html.select("#scan").isEmpty(), html.html());
     }
 
     @Test
