@@ -95,4 +95,16 @@ public interface SpamCheckerModel
      * @since 1.14
      */
     List<String> getScanNotificationEmails();
+
+    /**
+     * @return the references of the users disabled because they contributed spam, as listed in the disabled users page
+     * @since 1.14
+     */
+    List<String> getDisabledUsers();
+
+    /**
+     * @return the number of days after which the users disabled as spammers are deleted, 0 to never delete them
+     * @since 1.14
+     */
+    int getDisabledUserDeletionDelay();
 }

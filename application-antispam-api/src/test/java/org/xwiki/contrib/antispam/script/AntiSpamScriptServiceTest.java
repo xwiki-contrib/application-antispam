@@ -35,6 +35,7 @@ import org.xwiki.contrib.antispam.SpamCheckerResult;
 import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
+import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.job.Job;
 import org.xwiki.job.JobExecutor;
@@ -296,5 +297,41 @@ class AntiSpamScriptServiceTest
     {
         assertNull(this.scriptService.getCurrentScanJobStatus());
         verifyNoInteractions(this.jobExecutor, this.jobStatusStore);
+    }
+
+    @Test
+    void cleanUp() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job job = mock(Job.class);
+        when(this.jobExecutor.execute(eq(SpamCleanupRequest.JOB_TYPE), any())).thenReturn(job);
+
+        assertSame(job, this.scriptService.cleanUp());
+
+        ArgumentCaptor<SpamCleanupRequest> requestCaptor = ArgumentCaptor.forClass(SpamCleanupRequest.class);
+        verify(this.jobExecutor).execute(eq(SpamCleanupRequest.JOB_TYPE), requestCaptor.capture());
+        assertEquals(List.of(SpamCleanupRequest.JOB_TYPE), requestCaptor.getValue().getId());
+        // The users can be restored, and their deletion doesn't swamp the activity stream.
+        assertTrue(requestCaptor.getValue().isToRecycleBin());
+        assertTrue(requestCaptor.getValue().skipEventStreamRecording());
+    }
+
+    @Test
+    void cleanUpWhenNoProgrammingRights()
+    {
+        AntiSpamException exception = assertThrows(AntiSpamException.class, () -> this.scriptService.cleanUp());
+
+        assertEquals("You need Programming Rights to access this api", exception.getMessage());
+        verifyNoInteractions(this.jobExecutor);
+    }
+
+    @Test
+    void getCurrentCleanupJobStatus()
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        JobStatus lastJobStatus = mock(JobStatus.class);
+        when(this.jobStatusStore.getJobStatus(List.of(SpamCleanupRequest.JOB_TYPE))).thenReturn(lastJobStatus);
+
+        assertSame(lastJobStatus, this.scriptService.getCurrentCleanupJobStatus());
     }
 }

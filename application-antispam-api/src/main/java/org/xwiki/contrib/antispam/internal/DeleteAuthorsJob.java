@@ -89,7 +89,7 @@ public class DeleteAuthorsJob extends AbstractJob<DeleteAuthorRequest, DefaultJo
                 XWikiContext xcontext = this.contextProvider.get();
                 XWiki xwiki = xcontext.getWiki();
                 if (this.request.isVerbose()) {
-                    this.logger.info("Starting removal of [{}] inactive users...", filteredAuthorReferences.size());
+                    this.logger.info("Starting removal of [{}] users...", filteredAuthorReferences.size());
                 }
                 for (DocumentReference authorReference : filteredAuthorReferences) {
                     this.progressManager.startStep(this);
@@ -116,7 +116,7 @@ public class DeleteAuthorsJob extends AbstractJob<DeleteAuthorRequest, DefaultJo
         try {
             XWikiDocument userDocument = xwiki.getDocument(authorReference, xcontext);
             if (!userDocument.isNew()) {
-                xwiki.deleteAllDocuments(userDocument, false, xcontext);
+                xwiki.deleteAllDocuments(userDocument, this.request.isToRecycleBin(), xcontext);
             }
         } catch (Exception e) {
             throw new AntiSpamException(String.format("Failed to delete user [%s]", authorReference), e);
