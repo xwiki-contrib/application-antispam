@@ -38,6 +38,7 @@ import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.job.Job;
 import org.xwiki.job.JobExecutor;
+import org.xwiki.job.JobStatusStore;
 import org.xwiki.job.event.status.JobStatus;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.security.authorization.ContextualAuthorizationManager;
@@ -97,6 +98,9 @@ class AntiSpamScriptServiceTest
 
     @MockComponent
     private SpamLog spamLog;
+
+    @MockComponent
+    private JobStatusStore jobStatusStore;
 
     private SpamChecker spamChecker;
 
@@ -243,5 +247,54 @@ class AntiSpamScriptServiceTest
 
         assertEquals("You need Programming Rights to access this api", exception.getMessage());
         verifyNoInteractions(this.jobExecutor);
+    }
+
+    @Test
+    void testKeywords() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job job = mock(Job.class);
+        when(this.jobExecutor.execute(eq(SpamScanRequest.JOB_TYPE), any())).thenReturn(job);
+
+        assertSame(job, this.scriptService.testKeywords("casino", null, false));
+
+        ArgumentCaptor<SpamScanRequest> requestCaptor = ArgumentCaptor.forClass(SpamScanRequest.class);
+        verify(this.jobExecutor).execute(eq(SpamScanRequest.JOB_TYPE), requestCaptor.capture());
+        assertEquals("casino", requestCaptor.getValue().getTestedKeywords());
+        assertNull(requestCaptor.getValue().getSince());
+        assertFalse(requestCaptor.getValue().isProfilesOnly());
+    }
+
+    @Test
+    void testKeywordsWhenNoProgrammingRights()
+    {
+        AntiSpamException exception =
+            assertThrows(AntiSpamException.class, () -> this.scriptService.testKeywords("casino", null, false));
+
+        assertEquals("You need Programming Rights to access this api", exception.getMessage());
+        verifyNoInteractions(this.jobExecutor);
+    }
+
+    @Test
+    void getCurrentScanJobStatus()
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job job = mock(Job.class);
+        JobStatus runningJobStatus = mock(JobStatus.class);
+        when(job.getStatus()).thenReturn(runningJobStatus);
+        when(this.jobExecutor.getJob(List.of(SpamScanRequest.JOB_TYPE))).thenReturn(job, (Job) null);
+        JobStatus lastJobStatus = mock(JobStatus.class);
+        when(this.jobStatusStore.getJobStatus(List.of(SpamScanRequest.JOB_TYPE))).thenReturn(lastJobStatus);
+
+        assertSame(runningJobStatus, this.scriptService.getCurrentScanJobStatus());
+        // Once finished, the status of the job comes from the store.
+        assertSame(lastJobStatus, this.scriptService.getCurrentScanJobStatus());
+    }
+
+    @Test
+    void getCurrentScanJobStatusWhenNoProgrammingRights()
+    {
+        assertNull(this.scriptService.getCurrentScanJobStatus());
+        verifyNoInteractions(this.jobExecutor, this.jobStatusStore);
     }
 }

@@ -56,6 +56,8 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
 {
     private static final String ANTISPAM_SPACE = "AntiSpam";
 
+    private static final String DOCUMENT_PARAMETER = "documentReference";
+
     private static final String PROFILE_LINK_CONTEXT = "link added to a user profile by an untrusted user";
 
     @Inject
@@ -93,7 +95,7 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
         // The author is needed to decide whether the IP address of a spammer is enough to consider content as spam, and
         // the document is used in the messages logged.
         parameters.put("authorReference", authorReference);
-        parameters.put("documentReference", document.getDocumentReference());
+        parameters.put(DOCUMENT_PARAMETER, document.getDocumentReference());
 
         // Note: we serialize the document to XML to have its full content including xobjects, xclass definition,
         // title, name, etc.
@@ -112,6 +114,15 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
                 .setMatchedContent(result.getMatchedContent()).setIP(ip);
         }
         return entry;
+    }
+
+    @Override
+    public Map<String, String> matchKeywords(XWikiDocument document, List<String> keywords) throws AntiSpamException
+    {
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put(DOCUMENT_PARAMETER, document.getDocumentReference());
+        parameters.put("keywords", keywords);
+        return this.checker.isSpam(new StringReader(toXML(document)), parameters).getMatchedContent();
     }
 
     private String toXML(XWikiDocument document) throws AntiSpamException

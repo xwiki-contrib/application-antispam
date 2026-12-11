@@ -21,6 +21,7 @@ package org.xwiki.contrib.antispam.internal.simple;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -129,6 +130,17 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
             keywords = Collections.emptyList();
         }
         return keywords;
+    }
+
+    @Override
+    public List<String> parseKeywords(String content)
+    {
+        try {
+            return parseContentByLine(content);
+        } catch (IOException e) {
+            // Cannot happen since the content is read from a string.
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Override

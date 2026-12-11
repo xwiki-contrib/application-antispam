@@ -43,6 +43,8 @@ public class SpamScanRequest extends AbstractRequest
 
     private static final String PROFILES_ONLY = "profilesOnly";
 
+    private static final String TESTED_KEYWORDS = "testedKeywords";
+
     /**
      * Creates a request with the scan job id.
      */
@@ -81,5 +83,22 @@ public class SpamScanRequest extends AbstractRequest
     public boolean isProfilesOnly()
     {
         return getProperty(PROFILES_ONLY, false);
+    }
+
+    /**
+     * @param testedKeywords spam keywords to test, written as in the spam keywords page, to only list the pages
+     *        matching them (nothing is disabled nor logged), or {@code null} to scan the pages for spam
+     */
+    public void setTestedKeywords(String testedKeywords)
+    {
+        setProperty(TESTED_KEYWORDS, testedKeywords);
+    }
+
+    /**
+     * @return the spam keywords to test, or {@code null} to scan the pages for spam
+     */
+    public String getTestedKeywords()
+    {
+        return getProperty(TESTED_KEYWORDS);
     }
 }

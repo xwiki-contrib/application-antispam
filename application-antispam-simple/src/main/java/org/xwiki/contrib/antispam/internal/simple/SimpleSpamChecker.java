@@ -50,6 +50,12 @@ public class SimpleSpamChecker implements SpamChecker
 
     private static final String DOCUMENT_PARAMETER = "documentReference";
 
+    /**
+     * The parameter holding the spam keywords to look for instead of the configured ones (a list of regular
+     * expressions), e.g. to test new keywords.
+     */
+    private static final String KEYWORDS_PARAMETER = "keywords";
+
     private static final int CONTEXT_SIZE = 30;
 
     private static final String WORD_CHARACTER = "[\\p{L}\\p{N}_]";
@@ -90,7 +96,9 @@ public class SimpleSpamChecker implements SpamChecker
         // Step 2: Check for known spam keywords in the passed content (which should include page name and page title)
         try {
             String contentAsString = IOUtils.toString(content);
-            List<String> keywords = this.model.getSpamKeywords();
+            @SuppressWarnings("unchecked")
+            List<String> keywords = parameters.containsKey(KEYWORDS_PARAMETER)
+                ? (List<String>) parameters.get(KEYWORDS_PARAMETER) : this.model.getSpamKeywords();
             if (!keywords.isEmpty()) {
                 Pattern pattern = compileKeywords(keywords, this.model.isKeywordWholeWordMatching());
                 // Bound the time spent matching since some keyword regexes can take a very long time to evaluate

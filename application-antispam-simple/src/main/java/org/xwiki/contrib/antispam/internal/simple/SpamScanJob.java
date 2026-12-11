@@ -21,11 +21,14 @@ package org.xwiki.contrib.antispam.internal.simple;
 
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 
 import javax.inject.Inject;
 import javax.inject.Named;
 import javax.inject.Provider;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
@@ -57,6 +60,9 @@ import com.xpn.xwiki.objects.BaseObject;
  * <p>
  * Scanning a page again doesn't log its spam again: the pages of disabled users are skipped, as well as the pages
  * whose spam has been logged since they were last modified. This allows scans to overlap.
+ * <p>
+ * The scan can also test spam keywords: it then only lists the pages matching them in its log, without disabling nor
+ * logging anything, so that the keywords matching legitimate content can be fixed before being used.
  *
  * @version $Id$
  * @since 1.14
@@ -102,6 +108,11 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
 
     private int spamCount;
 
+    /**
+     * The spam keywords to test, or {@code null} when scanning the pages for spam.
+     */
+    private List<String> keywords;
+
     @Override
     public String getType()
     {
@@ -111,7 +122,10 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
     @Override
     protected void runInternal() throws Exception
     {
-        if (!this.model.iSpamCheckingActive()) {
+        String testedKeywords = this.request.getTestedKeywords();
+        if (testedKeywords != null) {
+            this.keywords = this.model.parseKeywords(testedKeywords);
+        } else if (!this.model.iSpamCheckingActive()) {
             this.logger.info("Spam checking is not active, the pages are not scanned.");
             return;
         }
@@ -179,7 +193,11 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
             }
         } finally {
             this.progressManager.popLevelProgress(this);
-            this.logger.info("Scanned [{}] pages, found spam in [{}] of them.", offset, this.spamCount);
+            if (this.keywords != null) {
+                this.logger.info("Scanned [{}] pages, the keywords match [{}] of them.", offset, this.spamCount);
+            } else {
+                this.logger.info("Scanned [{}] pages, found spam in [{}] of them.", offset, this.spamCount);
+            }
         }
     }
 
@@ -209,20 +227,40 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
             }
             DocumentReference authorReference = document.getAuthorReference();
             BaseObject userObject = getUserObject(authorReference, xcontext);
-            // The spam of disabled users has already been handled, and spam already logged has to be logged once.
-            if (userObject != null && userObject.getIntValue("active") == 0
-                || this.spamLog.hasEntry(documentReference, document.getDate()))
-            {
+            // The spam of disabled users has already been handled.
+            if (userObject != null && userObject.getIntValue("active") == 0) {
                 return;
             }
-            SpamLogEntry entry = this.detector.detect(document, authorReference, null, SpamLogEntry.Source.SCAN);
-            if (entry != null) {
-                handleSpam(entry, userObject != null);
+            if (this.keywords != null) {
+                testKeywords(documentReference, document, authorReference);
+            } else if (!this.spamLog.hasEntry(documentReference, document.getDate())) {
+                // Spam already logged is logged once.
+                SpamLogEntry entry =
+                    this.detector.detect(document, authorReference, null, SpamLogEntry.Source.SCAN);
+                if (entry != null) {
+                    handleSpam(entry, userObject != null);
+                }
             }
         } catch (Exception e) {
             this.logger.error("Failed to scan [{}] for spam.", documentReference, e);
         } finally {
             xcontext.setWikiId(wikiId);
+        }
+    }
+
+    private void testKeywords(DocumentReference documentReference, XWikiDocument document,
+        DocumentReference authorReference) throws AntiSpamException
+    {
+        Map<String, String> matchedContent = this.detector.matchKeywords(document, this.keywords);
+        if (!matchedContent.isEmpty()) {
+            this.spamCount++;
+            StringBuilder matches = new StringBuilder();
+            for (Map.Entry<String, String> match : matchedContent.entrySet()) {
+                matches.append(" [").append(match.getKey()).append(" = [...")
+                    .append(StringUtils.replace(match.getValue(), "\n", "<NL>")).append("...]]");
+            }
+            this.logger.info("The keywords match [{}], last modified by [{}]:{}", documentReference, authorReference,
+                matches);
         }
     }
 

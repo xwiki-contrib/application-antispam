@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import javax.inject.Provider;
 
@@ -78,7 +79,7 @@ class SpamScanJobTest
     private static final DocumentReference PAGE_REFERENCE = new DocumentReference("xwiki", "Space", "Page");
 
     @RegisterExtension
-    private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
+    private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.INFO);
 
     @InjectMockComponents
     private SpamScanJob job;
@@ -149,8 +150,8 @@ class SpamScanJobTest
         verify(this.model).logDisabledUser(AUTHOR_REFERENCE);
         verify(this.spamLog).log(entry);
         assertTrue(entry.isUserDisabled());
-        assertEquals("Found spam in [xwiki:Space.Page]: user [xwiki:XWiki.Author] has been disabled.",
-            this.logCapture.getMessage(0));
+        assertLogs("Found spam in [xwiki:Space.Page]: user [xwiki:XWiki.Author] has been disabled.",
+            "Scanned [1] pages, found spam in [1] of them.");
     }
 
     @Test
@@ -172,6 +173,7 @@ class SpamScanJobTest
 
         assertEquals(List.of("subwiki"), wikiIds);
         assertEquals("xwiki", this.xcontext.getWikiId());
+        assertLogs("Scanned [1] pages, found spam in [0] of them.");
     }
 
     @Test
@@ -186,8 +188,8 @@ class SpamScanJobTest
         verify(this.model, never()).disableUser(any());
         verify(this.spamLog).log(entry);
         assertTrue(entry.isToReview());
-        assertEquals("Found spam in [xwiki:Space.Page], which needs a review since user [xwiki:XWiki.Author] cannot "
-            + "be disabled.", this.logCapture.getMessage(0));
+        assertLogs("Found spam in [xwiki:Space.Page], which needs a review since user [xwiki:XWiki.Author] cannot "
+            + "be disabled.", "Scanned [1] pages, found spam in [1] of them.");
     }
 
     @Test
@@ -201,8 +203,8 @@ class SpamScanJobTest
 
         verify(this.model, never()).disableUser(any());
         assertTrue(entry.isToReview());
-        assertEquals("Found spam in [xwiki:Space.Page], which needs a review since user [xwiki:XWiki.Author] cannot "
-            + "be disabled.", this.logCapture.getMessage(0));
+        assertLogs("Found spam in [xwiki:Space.Page], which needs a review since user [xwiki:XWiki.Author] cannot "
+            + "be disabled.", "Scanned [1] pages, found spam in [1] of them.");
     }
 
     @Test
@@ -214,6 +216,7 @@ class SpamScanJobTest
         runScan(null, false);
 
         verify(this.detector, never()).detect(any(), any(), any(), any());
+        assertLogs("Scanned [1] pages, found spam in [0] of them.");
     }
 
     @Test
@@ -227,6 +230,7 @@ class SpamScanJobTest
         runScan(null, false);
 
         verify(this.detector, never()).detect(any(), any(), any(), any());
+        assertLogs("Scanned [1] pages, found spam in [0] of them.");
     }
 
     @Test
@@ -238,6 +242,7 @@ class SpamScanJobTest
         runScan(null, false);
 
         verify(this.xwiki, never()).getDocument(PAGE_REFERENCE, this.xcontext);
+        assertLogs("Scanned [1] pages, found spam in [0] of them.");
     }
 
     @Test
@@ -256,8 +261,8 @@ class SpamScanJobTest
         verify(this.query).setOffset(2);
         verify(this.detector).detect(this.page, AUTHOR_REFERENCE, null, SpamLogEntry.Source.SCAN);
         verify(this.model).disableUser(AUTHOR_REFERENCE);
-        assertEquals("Found spam in [xwiki:Space.Page]: user [xwiki:XWiki.Author] has been disabled.",
-            this.logCapture.getMessage(0));
+        assertLogs("Found spam in [xwiki:Space.Page]: user [xwiki:XWiki.Author] has been disabled.",
+            "Scanned [2] pages, found spam in [1] of them.");
         verify(this.xcontext).remove(SimpleSpamCheckerListener.XCONTEXT_MARKER_KEY);
         verify(this.xcontext).setUserReference(new DocumentReference("xwiki", "XWiki", "superadmin"));
     }
@@ -270,15 +275,60 @@ class SpamScanJobTest
         runScan(null, false);
 
         verifyNoInteractions(this.queryManager);
+        assertLogs("Spam checking is not active, the pages are not scanned.");
+    }
+
+    @Test
+    void testKeywords() throws Exception
+    {
+        DocumentReference otherPageReference = new DocumentReference("xwiki", "Space", "Other");
+        mockPage(otherPageReference);
+        mockSearchResults(PAGE_REFERENCE, otherPageReference);
+        // Keywords can be tested before activating spam checking.
+        when(this.model.iSpamCheckingActive()).thenReturn(false);
+        List<String> keywords = List.of("casino");
+        when(this.model.parseKeywords("# Test\ncasino")).thenReturn(keywords);
+        when(this.detector.matchKeywords(this.page, keywords)).thenReturn(Map.of("casino", "best\ncasino"));
+
+        runScan(null, false, "# Test\ncasino");
+
+        // Nothing is disabled nor logged.
+        verify(this.detector, never()).detect(any(), any(), any(), any());
+        verifyNoInteractions(this.spamLog);
+        verify(this.model, never()).disableUser(any());
+        assertLogs("The keywords match [xwiki:Space.Page], last modified by [xwiki:XWiki.Author]: "
+            + "[casino = [...best<NL>casino...]]", "Scanned [2] pages, the keywords match [1] of them.");
     }
 
     private void runScan(Date since, boolean profilesOnly)
     {
+        runScan(since, profilesOnly, null);
+    }
+
+    private void runScan(Date since, boolean profilesOnly, String testedKeywords)
+    {
         SpamScanRequest request = new SpamScanRequest();
+        request.setTestedKeywords(testedKeywords);
         request.setSince(since);
         request.setProfilesOnly(profilesOnly);
         this.job.initialize(request);
         this.job.run();
+    }
+
+    /**
+     * Assert the messages logged by the scan, between the ones of the job framework.
+     */
+    private void assertLogs(String... messages)
+    {
+        List<String> expected = new ArrayList<>();
+        expected.add("Starting job of type [antispamScan] with identifier [[antispamScan]]");
+        expected.addAll(Arrays.asList(messages));
+        expected.add("Finished job of type [antispamScan] with identifier [[antispamScan]]");
+        List<String> actual = new ArrayList<>();
+        for (int i = 0; i < this.logCapture.size(); i++) {
+            actual.add(this.logCapture.getMessage(i));
+        }
+        assertEquals(expected, actual);
     }
 
     private XWikiDocument mockPage(DocumentReference reference) throws Exception
