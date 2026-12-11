@@ -20,7 +20,6 @@
 package org.xwiki.contrib.antispam.internal.simple;
 
 import java.util.List;
-import java.util.Map;
 
 import org.xwiki.component.annotation.Role;
 import org.xwiki.contrib.antispam.AntiSpamException;
@@ -48,9 +47,6 @@ public interface SpamCheckerModel
     List<String> getExcludedSpaces();
 
     int getXFFHeaderIPPosition();
-
-    void logMatchingSpamKeywords(Map<String, String> matchedContent, DocumentReference authorReference,
-        DocumentReference documentReference) throws AntiSpamException;
 
     /**
      * @return the domains to which untrusted users can link from their profile (e.g. {@code github.com}, which also

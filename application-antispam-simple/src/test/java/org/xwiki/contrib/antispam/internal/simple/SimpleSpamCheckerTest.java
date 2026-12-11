@@ -42,7 +42,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -87,7 +86,6 @@ class SimpleSpamCheckerTest
         assertEquals("test spam1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxx", result.getMatchedContent().get("spam1"));
         assertEquals("xxxxxxxxxxxxxxxxxxxxxxxxxxxxx spammer2", result.getMatchedContent().get("spammer2"));
 
-        verify(this.model).logMatchingSpamKeywords(result.getMatchedContent(), authorReference, documentReference);
     }
 
     @Test
@@ -164,7 +162,6 @@ class SimpleSpamCheckerTest
         assertTrue(result.isSpam());
         assertEquals(1, result.getMatchedContent().size());
         assertEquals("spam1 " + StringUtils.repeat('a', 29), result.getMatchedContent().get("spam1"));
-        verify(this.model).logMatchingSpamKeywords(result.getMatchedContent(), authorReference, documentReference);
         assertEquals(1, this.logCapture.size());
         assertTrue(this.logCapture.getMessage(0).startsWith("Stopped looking for spam keywords"));
     }

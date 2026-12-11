@@ -6,3 +6,4 @@ org.xwiki.contrib.antispam.internal.simple.DefaultSimpleSpamCheckerProtectionMan
 org.xwiki.contrib.antispam.internal.simple.DefaultUserTrustManager
 org.xwiki.contrib.antispam.internal.simple.DefaultProfileLinkChecker
 org.xwiki.contrib.antispam.internal.simple.UntrustedProfileIndexingListener
+org.xwiki.contrib.antispam.internal.simple.DefaultSpamLog

@@ -40,6 +40,8 @@ import org.xwiki.container.Container;
 import org.xwiki.container.Request;
 import org.xwiki.container.servlet.ServletRequest;
 import org.xwiki.contrib.antispam.AntiSpamException;
+import org.xwiki.contrib.antispam.SpamLog;
+import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamChecker;
 import org.xwiki.contrib.antispam.SpamCheckerResult;
@@ -90,6 +92,9 @@ public class SimpleSpamCheckerListener implements EventListener
     @Inject
     private ProfileLinkChecker profileLinkChecker;
 
+    @Inject
+    private SpamLog spamLog;
+
     @Override
     public String getName()
     {
@@ -139,9 +144,10 @@ public class SimpleSpamCheckerListener implements EventListener
             parameters.put("ip", ip);
         }
 
-        // Add the document and author references to the parameters so that the spam checker can log matching keywords
-        // when spam is found.
-        parameters.put("authorReference", xcontext.getUserReference());
+        // The author is needed to decide whether the IP address of a spammer is enough to consider content as spam, and
+        // the document is used in the messages logged.
+        DocumentReference currentUserReference = xcontext.getUserReference();
+        parameters.put("authorReference", currentUserReference);
         parameters.put("documentReference", document.getDocumentReference());
 
         try {
@@ -149,8 +155,11 @@ public class SimpleSpamCheckerListener implements EventListener
             // title, name, etc.
             SpamCheckerResult result =
                 this.checker.isSpam(new StringReader(document.toXML(true, false, false, false, xcontext)), parameters);
+            SpamLogEntry.Reason reason =
+                result.getMatchedContent().isEmpty() ? SpamLogEntry.Reason.IP_ADDRESS : SpamLogEntry.Reason.KEYWORDS;
             if (!result.isSpam()) {
-                result = checkProfileLinks(document, xcontext.getUserReference());
+                result = checkProfileLinks(document, currentUserReference);
+                reason = SpamLogEntry.Reason.PROFILE_LINKS;
             }
             if (result.isSpam()) {
                 // Mark that we're handling some spam so that when we save documents in the process they're not
@@ -158,8 +167,11 @@ public class SimpleSpamCheckerListener implements EventListener
                 xcontext.put(XCONTEXT_MARKER_KEY, true);
 
                 // Disable the user
-                DocumentReference currentUserReference = xcontext.getUserReference();
-                disableUser(currentUserReference, ip, document.getDocumentReference());
+                boolean userDisabled = disableUser(currentUserReference, ip, document.getDocumentReference());
+
+                log(new SpamLogEntry(currentUserReference, document.getDocumentReference(), reason,
+                    SpamLogEntry.Source.SAVE).setMatchedContent(result.getMatchedContent()).setIP(ip)
+                    .setUserDisabled(userDisabled));
 
                 // Cancel the event
                 String message = getSpamMessage(result, document.getDocumentReference(), currentUserReference);
@@ -180,8 +192,19 @@ public class SimpleSpamCheckerListener implements EventListener
     }
 
     /**
-     * Consider as spam a user profile in which an untrusted user adds links to domains that are not allowed, and log
-     * these links in the same way as matching spam keywords.
+     * Log the spam found, without failing since the save must be cancelled even when the log cannot be written.
+     */
+    private void log(SpamLogEntry entry)
+    {
+        try {
+            this.spamLog.log(entry);
+        } catch (AntiSpamException e) {
+            this.logger.error("Failed to log the spam found in [{}]", entry.getDocumentReference(), e);
+        }
+    }
+
+    /**
+     * Consider as spam a user profile in which an untrusted user adds links to domains that are not allowed.
      */
     private SpamCheckerResult checkProfileLinks(XWikiDocument document, DocumentReference authorReference)
         throws AntiSpamException
@@ -194,8 +217,6 @@ public class SimpleSpamCheckerListener implements EventListener
         for (String forbiddenLink : forbiddenLinks) {
             matchedContent.put(forbiddenLink, PROFILE_LINK_CONTEXT);
         }
-        // The author cannot be null here, since the guest user is always trusted.
-        this.model.logMatchingSpamKeywords(matchedContent, authorReference, document.getDocumentReference());
         return new SpamCheckerResult(true, matchedContent);
     }
 
@@ -248,12 +269,14 @@ public class SimpleSpamCheckerListener implements EventListener
      * @param userReference the reference to the user to disable
      * @param ip the user IP address
      * @param documentReference the reference to the document containing spam
+     * @return {@code true} if the user has been disabled, {@code false} if it's a protected user
      * @throws AntiSpamException if there's an error disabling the user
      */
-    private void disableUser(DocumentReference userReference, String ip, DocumentReference documentReference)
+    private boolean disableUser(DocumentReference userReference, String ip, DocumentReference documentReference)
         throws AntiSpamException
     {
-        if (!this.protectionManager.isProtectedUser(userReference, documentReference)) {
+        boolean disabled = !this.protectionManager.isProtectedUser(userReference, documentReference);
+        if (disabled) {
             // Disable the user
             this.model.disableUser(userReference);
 
@@ -268,6 +291,7 @@ public class SimpleSpamCheckerListener implements EventListener
             this.logger.warn("User [{}] tried to save document [{}] which contains spam. Since that user is protected,"
                 + " it has not been disabled.", userReference, documentReference);
         }
+        return disabled;
     }
 
     private String extractIP()
