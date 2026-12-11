@@ -155,5 +155,18 @@
       <validationRegExp/>
       <classType>com.xpn.xwiki.objects.classes.NumberClass</classType>
     </disabledUserDeletionDelay>
+    <inactiveUserDeletionDelay>
+      <customDisplay/>
+      <disabled>0</disabled>
+      <name>inactiveUserDeletionDelay</name>
+      <number>9</number>
+      <numberType>integer</numberType>
+      <prettyName>Number of days after which the users who haven't contributed are deleted, to the recycle bin (0 to never delete them)</prettyName>
+      <size>30</size>
+      <unmodifiable>0</unmodifiable>
+      <validationMessage/>
+      <validationRegExp/>
+      <classType>com.xpn.xwiki.objects.classes.NumberClass</classType>
+    </inactiveUserDeletionDelay>
   </class>
 </xwikidoc>

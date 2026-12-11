@@ -126,7 +126,7 @@ class DefaultSpamCheckerModelTest
     }
 
     @Test
-    void getDisabledUserDeletionDelay() throws Exception
+    void getUserDeletionDelays() throws Exception
     {
         XWikiDocument configDocument = mock(XWikiDocument.class);
         BaseObject configObject = new BaseObject();
@@ -140,5 +140,8 @@ class DefaultSpamCheckerModelTest
 
         configObject.setIntValue("disabledUserDeletionDelay", 0);
         assertEquals(0, this.model.getDisabledUserDeletionDelay());
+        assertEquals(30, this.model.getInactiveUserDeletionDelay());
+        configObject.setIntValue("inactiveUserDeletionDelay", 0);
+        assertEquals(0, this.model.getInactiveUserDeletionDelay());
     }
 }

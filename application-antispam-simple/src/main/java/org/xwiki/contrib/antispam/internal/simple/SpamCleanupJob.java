@@ -30,6 +30,7 @@ import javax.inject.Named;
 import javax.inject.Provider;
 
 import org.xwiki.component.annotation.Component;
+import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorsJob;
 import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.model.reference.DocumentReference;
@@ -40,8 +41,9 @@ import org.xwiki.query.QueryManager;
 import com.xpn.xwiki.XWikiContext;
 
 /**
- * Delete, to the recycle bin, the users disabled as spammers for longer than configured, so that their profiles (and
- * the spam they contain) don't stay in the wiki while leaving some time to re-enable the users wrongly disabled.
+ * Delete, to the recycle bin, the users disabled as spammers and the users who haven't contributed, for longer than
+ * configured, so that their profiles (and the spam they contain) don't stay in the wiki while leaving some time to
+ * re-enable the users wrongly disabled.
  *
  * @version $Id$
  * @since 1.14
@@ -51,6 +53,11 @@ import com.xpn.xwiki.XWikiContext;
 public class SpamCleanupJob extends DeleteAuthorsJob
 {
     private static final long DAY = 24L * 60 * 60 * 1000;
+
+    /**
+     * The maximum number of inactive users deleted at once, the next ones being deleted by the next cleanups.
+     */
+    private static final int MAX_INACTIVE_USERS = 1000;
 
     /**
      * The users still disabled whose profile hasn't been modified since the given date, i.e. since they've been
@@ -64,6 +71,9 @@ public class SpamCleanupJob extends DeleteAuthorsJob
 
     @Inject
     private QueryManager queryManager;
+
+    @Inject
+    private SpamCleaner cleaner;
 
     @Inject
     @Named("user")
@@ -88,6 +98,11 @@ public class SpamCleanupJob extends DeleteAuthorsJob
         xcontext.setUserReference(new DocumentReference(xcontext.getMainXWiki(), "XWiki", "superadmin"));
         try {
             List<DocumentReference> authorReferences = getDisabledAuthors(xcontext);
+            for (DocumentReference inactiveAuthorReference : getInactiveAuthors()) {
+                if (!authorReferences.contains(inactiveAuthorReference)) {
+                    authorReferences.add(inactiveAuthorReference);
+                }
+            }
             if (authorReferences.isEmpty()) {
                 this.logger.info("No user to delete.");
             } else {
@@ -98,6 +113,19 @@ public class SpamCleanupJob extends DeleteAuthorsJob
         } finally {
             xcontext.setUserReference(userReference);
         }
+    }
+
+    private List<DocumentReference> getInactiveAuthors() throws Exception
+    {
+        List<DocumentReference> authorReferences = new ArrayList<>();
+        int delay = this.model.getInactiveUserDeletionDelay();
+        if (delay > 0) {
+            // Same users as the ones listed by the "Find Inactive Users" page, which excludes the protected users.
+            authorReferences.addAll(this.cleaner.getInactiveAuthors(delay, true, MAX_INACTIVE_USERS));
+            this.logger.info("Found [{}] users who haven't contributed for more than [{}] days.",
+                authorReferences.size(), delay);
+        }
+        return authorReferences;
     }
 
     private List<DocumentReference> getDisabledAuthors(XWikiContext xcontext) throws Exception

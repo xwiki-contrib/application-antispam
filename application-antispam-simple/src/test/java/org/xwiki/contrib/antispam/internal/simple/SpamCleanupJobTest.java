@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.ArgumentCaptor;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
+import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
@@ -90,6 +91,9 @@ class SpamCleanupJobTest
 
     @MockComponent
     private SpamCheckerProtectionManager protectionManager;
+
+    @MockComponent
+    private SpamCleaner cleaner;
 
     @MockComponent
     private Provider<XWikiContext> contextProvider;
@@ -170,6 +174,26 @@ class SpamCleanupJobTest
         verifyNoInteractions(this.queryManager);
         verify(this.xwiki, never()).deleteAllDocuments(any(), anyBoolean(), any());
         assertLogs("No user to delete.");
+    }
+
+    @Test
+    void cleanUpDeletesTheInactiveUsers() throws Exception
+    {
+        when(this.query.execute()).thenReturn(List.of("XWiki.Spammer"));
+        when(this.model.getInactiveUserDeletionDelay()).thenReturn(60);
+        XWikiDocument inactiveDocument = mock(XWikiDocument.class);
+        when(this.xwiki.getDocument(USER_REFERENCE, this.xcontext)).thenReturn(inactiveDocument);
+        // A spammer who hasn't contributed is deleted once.
+        when(this.cleaner.getInactiveAuthors(60, true, 1000)).thenReturn(List.of(USER_REFERENCE, SPAMMER_REFERENCE));
+
+        runCleanup();
+
+        verify(this.xwiki).deleteAllDocuments(this.spammerDocument, true, this.xcontext);
+        verify(this.xwiki).deleteAllDocuments(inactiveDocument, true, this.xcontext);
+        assertLogs("Found [1] users disabled as spammers more than [30] days ago.",
+            "Found [2] users who haven't contributed for more than [60] days.", "Starting removal of [2] users...",
+            "User [xwiki:XWiki.Spammer] is being removed...", "User [xwiki:XWiki.Spammer] has been removed.",
+            "User [xwiki:XWiki.User] is being removed...", "User [xwiki:XWiki.User] has been removed.");
     }
 
     private void runCleanup()
