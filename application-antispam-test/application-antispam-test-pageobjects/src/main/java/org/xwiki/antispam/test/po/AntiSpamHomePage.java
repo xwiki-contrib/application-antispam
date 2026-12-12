@@ -105,7 +105,7 @@ public class AntiSpamHomePage extends ViewPage
      */
     public AntiSpamHomePage markAllAsReviewed()
     {
-        return submitEventsForm(By.cssSelector("#reviewState button[name='reviewedUpTo']"));
+        return submitEventsForm(By.id("antispamMarkAllAsReviewed"));
     }
 
     /**

@@ -195,19 +195,19 @@ class WebHomePageTest extends PageTest
         // The only rendering error is the one of the template macro, which isn't available in page tests.
         assertEquals(List.of("Unknown macro: template. Click on this message for details."),
             html.select(".xwikirenderingerror").eachText(), html.html());
-        assertEquals(List.of("Spam Log (3 to review)", "Banned IP Addresses", "Disabled Spam Users"),
-            html.select(".floatinginfobox").get(0).select("li").eachText());
-        assertEquals("Scan Recent Changes for Spam: off", html.select(".floatinginfobox").get(1).select("li").get(0)
-            .text());
+        assertEquals(List.of("Spam Log 3 to review", "Disabled Spam Users", "Banned IP Addresses",
+            "Find Inactive Users"), html.select("#antispamResults li").eachText());
+        assertEquals("Scan Recent Changes for Spam: off", html.select("#antispamAutomation li").get(0).text());
+        assertEquals("Spam checking: off", html.select("#antispamStatus .antispam-pill-off").get(0).text());
         // The AntiSpam configuration doesn't exist, so spam checking is off.
-        assertTrue(html.select("#antispamAttention .errormessage").text().startsWith("Spam checking is off"),
+        assertTrue(html.select("#antispamCheckingOff").text().contains("Spam checking is off"),
             html.html());
-        assertTrue(html.select("#antispamAttention .warningmessage").text().startsWith("3 spam log entries"),
+        assertTrue(html.select("#antispamToReview").text().startsWith("3 spam log entries"),
             html.html());
         assertTrue(html.select("#antispamSpammersToDelete").text().startsWith("1 users disabled as spammers for "
             + "more than 30 days"), html.html());
         assertEquals(Arrays.asList("7", "2", "3"),
-            html.select("#antispamStatistics .h3").stream().map(Element::text).collect(Collectors.toList()));
+            html.select("#antispamStatistics .antispam-card-value").stream().map(Element::text).collect(Collectors.toList()));
         // The changes not reviewed yet are displayed by default.
         assertTrue(html.select("#onlyNotReviewed").hasAttr("checked"), html.html());
         assertTrue(html.select("#reviewState").text().contains("never been marked as reviewed"), html.html());
