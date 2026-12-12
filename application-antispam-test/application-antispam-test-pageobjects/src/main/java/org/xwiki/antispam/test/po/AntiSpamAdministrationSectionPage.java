@@ -19,6 +19,10 @@
  */
 package org.xwiki.antispam.test.po;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.FindBy;
 import org.xwiki.administration.test.po.AdministrationSectionPage;
@@ -48,5 +52,14 @@ public class AntiSpamAdministrationSectionPage extends AdministrationSectionPage
         if ((isActive && !this.isActiveCheckbox.isSelected()) || (!isActive && this.isActiveCheckbox.isSelected())) {
             this.isActiveCheckbox.click();
         }
+    }
+
+    /**
+     * @return the hints displayed below the fields of the section, in their order
+     */
+    public List<String> getHints()
+    {
+        return getDriver().findElements(By.cssSelector("#admin-page-content .xHint")).stream()
+            .map(WebElement::getText).collect(Collectors.toList());
     }
 }

@@ -80,6 +80,10 @@ class AntiSpamIT
         AdministrationPage administrationPage = AdministrationPage.gotoPage();
         administrationPage.clickSection("Other", "AntiSpam");
         AntiSpamAdministrationSectionPage asasp = new AntiSpamAdministrationSectionPage();
+        // Every field has a hint.
+        List<String> hints = asasp.getHints();
+        assertEquals(9, hints.size(), hints.toString());
+        assertTrue(hints.get(0).startsWith("Checks every saved page for spam keywords"), hints.get(0));
         asasp.setSpamCheckingActive(true);
         asasp.clickSave();
 

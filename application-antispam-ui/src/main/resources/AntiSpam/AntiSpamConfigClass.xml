@@ -54,7 +54,7 @@
       <displayType/>
       <name>active</name>
       <number>1</number>
-      <prettyName>Is Spam Checking Active?</prettyName>
+      <prettyName>Spam checking active</prettyName>
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
       <validationRegExp/>
@@ -66,7 +66,7 @@
       <name>xffHeaderIPPosition</name>
       <number>2</number>
       <numberType>integer</numberType>
-      <prettyName>Position of the IP address in the XFF header</prettyName>
+      <prettyName>Position of the client IP in the X-Forwarded-For header</prettyName>
       <size>30</size>
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
@@ -81,7 +81,7 @@
       <displayType/>
       <name>checkProfileLinks</name>
       <number>3</number>
-      <prettyName>Block and disable untrusted users who add links to their profile (except to the allowed domains)?</prettyName>
+      <prettyName>Block links in the profiles of untrusted users</prettyName>
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
       <validationRegExp/>
@@ -95,7 +95,7 @@
       <displayType/>
       <name>preventUntrustedProfileIndexing</name>
       <number>4</number>
-      <prettyName>Ask search engines not to index the profiles of untrusted users?</prettyName>
+      <prettyName>Hide the profiles of untrusted users from search engines</prettyName>
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
       <validationRegExp/>
@@ -107,7 +107,7 @@
       <name>trustedUserMinimumContributions</name>
       <number>5</number>
       <numberType>integer</numberType>
-      <prettyName>Number of changes to pages other than their profile after which a user is trusted</prettyName>
+      <prettyName>Changes needed to become trusted</prettyName>
       <size>30</size>
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
@@ -122,7 +122,7 @@
       <displayType/>
       <name>matchWholeWords</name>
       <number>6</number>
-      <prettyName>Only match spam keywords as whole words (e.g. "tefl" does not match "deleteFlamingo")?</prettyName>
+      <prettyName>Match spam keywords as whole words only</prettyName>
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
       <validationRegExp/>
@@ -131,11 +131,10 @@
     <scanNotificationEmails>
       <customDisplay/>
       <disabled>0</disabled>
-      <hint>Separated with commas. Leave empty to not send any email.</hint>
       <name>scanNotificationEmails</name>
       <number>7</number>
       <picker>0</picker>
-      <prettyName>Email addresses to which the spam found by the scans is sent</prettyName>
+      <prettyName>Email addresses notified of the spam found by the scans</prettyName>
       <size>60</size>
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
@@ -148,7 +147,7 @@
       <name>disabledUserDeletionDelay</name>
       <number>8</number>
       <numberType>integer</numberType>
-      <prettyName>Number of days after which the users disabled as spammers are deleted, to the recycle bin (0 to never delete them)</prettyName>
+      <prettyName>Days before deleting the users disabled as spammers</prettyName>
       <size>30</size>
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
@@ -161,7 +160,7 @@
       <name>inactiveUserDeletionDelay</name>
       <number>9</number>
       <numberType>integer</numberType>
-      <prettyName>Number of days after which the users who haven't contributed are deleted, to the recycle bin (0 to never delete them)</prettyName>
+      <prettyName>Days before deleting the users who haven't contributed</prettyName>
       <size>30</size>
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
