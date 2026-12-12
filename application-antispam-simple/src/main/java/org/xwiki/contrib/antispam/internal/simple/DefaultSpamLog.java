@@ -52,9 +52,9 @@ import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 
 /**
- * Stores each entry of the spam log in its own hidden page of the top-level {@code AntiSpam} space of the main wiki,
- * holding an {@code AntiSpam.LogEntryClass} xobject. Pages of this space are never checked for spam, so logging spam
- * cannot be considered as spam itself.
+ * Stores each entry of the spam log in its own hidden page under the {@code AntiSpam.SpamLog.WebHome} page of the main
+ * wiki, which lists them, holding an {@code AntiSpam.LogEntryClass} xobject. Pages of the {@code AntiSpam.SpamLog}
+ * space are never checked for spam, so logging spam cannot be considered as spam itself.
  *
  * @version $Id$
  * @since 1.14
@@ -67,6 +67,11 @@ public class DefaultSpamLog implements SpamLog
 
     private static final SpaceReference ANTISPAM_SPACE_REFERENCE =
         new SpaceReference("AntiSpam", new WikiReference(MAIN_WIKI));
+
+    private static final SpaceReference SPAM_LOG_SPACE_REFERENCE =
+        new SpaceReference("SpamLog", ANTISPAM_SPACE_REFERENCE);
+
+    private static final String SPAM_LOG_SPACE_CONDITION = "doc.space = 'AntiSpam.SpamLog'";
 
     private static final DocumentReference LOG_ENTRY_XCLASS_REFERENCE =
         new DocumentReference("LogEntryClass", ANTISPAM_SPACE_REFERENCE);
@@ -141,7 +146,7 @@ public class DefaultSpamLog implements SpamLog
     public List<SpamLogEntry> getEntries(int offset, int limit, boolean toReviewOnly) throws AntiSpamException
     {
         StringBuilder statement = new StringBuilder("select doc.name from Document doc, "
-            + "doc.object(AntiSpam.LogEntryClass) as entry where doc.space = 'AntiSpam'");
+            + "doc.object(AntiSpam.LogEntryClass) as entry where " + SPAM_LOG_SPACE_CONDITION);
         if (toReviewOnly) {
             statement.append(" and entry.source = 'scan' and entry.userDisabled = 0");
         }
@@ -155,7 +160,7 @@ public class DefaultSpamLog implements SpamLog
             List<SpamLogEntry> entries = new ArrayList<>();
             for (Object documentName : query.execute()) {
                 XWikiDocument logDocument = xcontext.getWiki().getDocument(
-                    new DocumentReference((String) documentName, ANTISPAM_SPACE_REFERENCE), xcontext);
+                    new DocumentReference((String) documentName, SPAM_LOG_SPACE_REFERENCE), xcontext);
                 BaseObject logObject = logDocument.getXObject(LOG_ENTRY_XCLASS_REFERENCE);
                 if (logObject != null) {
                     entries.add(toEntry(logObject));
@@ -172,8 +177,8 @@ public class DefaultSpamLog implements SpamLog
     {
         try {
             Query query = this.queryManager.createQuery("select doc.name from Document doc, "
-                + "doc.object(AntiSpam.LogEntryClass) as entry where doc.space = 'AntiSpam' "
-                + "and entry.document = :document and entry.date >= :since", Query.XWQL);
+                + "doc.object(AntiSpam.LogEntryClass) as entry where " + SPAM_LOG_SPACE_CONDITION
+                + " and entry.document = :document and entry.date >= :since", Query.XWQL);
             query.setWiki(MAIN_WIKI);
             query.bindValue(DOCUMENT, this.entityReferenceSerializer.serialize(documentReference));
             query.bindValue("since", since);
@@ -204,13 +209,13 @@ public class DefaultSpamLog implements SpamLog
      */
     private XWikiDocument getNewLogDocument(Date date, XWikiContext xcontext) throws Exception
     {
-        String baseName = String.format("Log-%s", new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT)
+        String baseName = String.format("Entry-%s", new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT)
             .format(date));
-        XWikiDocument logDocument = getDocument(new DocumentReference(baseName, ANTISPAM_SPACE_REFERENCE), xcontext);
+        XWikiDocument logDocument = getDocument(new DocumentReference(baseName, SPAM_LOG_SPACE_REFERENCE), xcontext);
         // Several entries can be logged in the same millisecond, e.g. by a scan.
         for (int counter = 1; !logDocument.isNew(); counter++) {
             logDocument = getDocument(new DocumentReference(String.format("%s-%d", baseName, counter),
-                ANTISPAM_SPACE_REFERENCE), xcontext);
+                SPAM_LOG_SPACE_REFERENCE), xcontext);
         }
         return logDocument;
     }

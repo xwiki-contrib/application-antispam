@@ -19,11 +19,13 @@
  */
 package org.xwiki.antispam.test.po;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
+import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
@@ -34,6 +36,9 @@ import org.xwiki.test.ui.po.ViewPage;
  */
 public class AntiSpamLogPage extends ViewPage
 {
+    private static final LocalDocumentReference SPAM_LOG_REFERENCE =
+        new LocalDocumentReference(Arrays.asList("AntiSpam", "SpamLog"), "WebHome");
+
     /**
      * An entry of the spam log, as displayed.
      */
@@ -92,7 +97,7 @@ public class AntiSpamLogPage extends ViewPage
      */
     public static AntiSpamLogPage gotoPage()
     {
-        getUtil().gotoPage("AntiSpam", "SpamLog");
+        getUtil().gotoPage(SPAM_LOG_REFERENCE);
         return new AntiSpamLogPage();
     }
 
@@ -101,7 +106,7 @@ public class AntiSpamLogPage extends ViewPage
      */
     public static AntiSpamLogPage gotoPageToReview()
     {
-        getUtil().gotoPage("AntiSpam", "SpamLog", "view", "toReview=true");
+        getUtil().gotoPage(SPAM_LOG_REFERENCE, "view", "toReview=true");
         return new AntiSpamLogPage();
     }
 

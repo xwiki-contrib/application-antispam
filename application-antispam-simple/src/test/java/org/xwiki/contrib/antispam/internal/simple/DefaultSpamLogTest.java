@@ -75,6 +75,8 @@ class DefaultSpamLogTest
     private static final DocumentReference LOG_ENTRY_CLASS_REFERENCE =
         new DocumentReference("xwiki", "AntiSpam", "LogEntryClass");
 
+    private static final List<String> SPAM_LOG_SPACES = Arrays.asList("AntiSpam", "SpamLog");
+
     @InjectMockComponents
     private DefaultSpamLog spamLog;
 
@@ -115,19 +117,19 @@ class DefaultSpamLogTest
         matches.put("bet", "bet now");
         SpamLogEntry entry = new SpamLogEntry(AUTHOR_REFERENCE, DOCUMENT_REFERENCE, SpamLogEntry.Reason.KEYWORDS,
             SpamLogEntry.Source.SAVE).setMatchedContent(matches).setIP("203.0.113.3").setUserDisabled(true);
-        String baseName = "Log-" + new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT).format(entry.getDate());
+        String baseName = "Entry-" + new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT).format(entry.getDate());
 
         // An entry has already been logged in the same millisecond.
         XWikiDocument existingDocument = mock(XWikiDocument.class);
-        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", "AntiSpam", baseName),
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", SPAM_LOG_SPACES, baseName),
             this.xcontext)).thenReturn(existingDocument);
         XWikiDocument logDocument = mock(XWikiDocument.class);
         when(logDocument.isNew()).thenReturn(true);
         when(logDocument.getAuthors()).thenReturn(new DefaultDocumentAuthors(logDocument));
         BaseObject logObject = new BaseObject();
         when(logDocument.newXObject(LOG_ENTRY_CLASS_REFERENCE, this.xcontext)).thenReturn(logObject);
-        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", "AntiSpam", baseName + "-1"),
-            this.xcontext)).thenReturn(logDocument);
+        DocumentReference logReference = new DocumentReference("xwiki", SPAM_LOG_SPACES, baseName + "-1");
+        when(this.xwiki.getDocument((EntityReference) logReference, this.xcontext)).thenReturn(logDocument);
 
         this.spamLog.log(entry);
 
@@ -149,7 +151,7 @@ class DefaultSpamLogTest
     {
         Query query = mock(Query.class);
         when(this.queryManager.createQuery(any(), eq(Query.XWQL))).thenReturn(query);
-        when(query.execute()).thenReturn(Arrays.asList("Log-2", "Log-1"));
+        when(query.execute()).thenReturn(Arrays.asList("Entry-2", "Entry-1"));
 
         Date date = new Date();
         BaseObject scanObject = new BaseObject();
@@ -161,7 +163,7 @@ class DefaultSpamLogTest
         scanObject.setStringValue("source", "scan");
         scanObject.setIntValue("userDisabled", 0);
         scanObject.setLargeStringValue("matches", "https://spam.example = [...link...]\ncasino = [...a<NL>b...]");
-        mockLogDocument("Log-2", scanObject);
+        mockLogDocument("Entry-2", scanObject);
         BaseObject guestObject = new BaseObject();
         guestObject.setDateValue("date", date);
         guestObject.setStringValue("author", "");
@@ -169,12 +171,12 @@ class DefaultSpamLogTest
         guestObject.setStringValue("ip", "203.0.113.3");
         guestObject.setStringValue("reason", "ip_address");
         guestObject.setStringValue("source", "save");
-        mockLogDocument("Log-1", guestObject);
+        mockLogDocument("Entry-1", guestObject);
 
         List<SpamLogEntry> entries = this.spamLog.getEntries(10, 5, true);
 
         verify(this.queryManager).createQuery("select doc.name from Document doc, doc.object(AntiSpam.LogEntryClass) "
-            + "as entry where doc.space = 'AntiSpam' and entry.source = 'scan' and entry.userDisabled = 0 "
+            + "as entry where doc.space = 'AntiSpam.SpamLog' and entry.source = 'scan' and entry.userDisabled = 0 "
             + "order by entry.date desc, doc.name desc", Query.XWQL);
         verify(query).setOffset(10);
         verify(query).setLimit(5);
@@ -203,7 +205,7 @@ class DefaultSpamLogTest
         Query query = mock(Query.class);
         when(this.queryManager.createQuery(any(), eq(Query.XWQL))).thenReturn(query);
         Date since = new Date();
-        when(query.execute()).thenReturn(Collections.singletonList("Log-1"), Collections.emptyList());
+        when(query.execute()).thenReturn(Collections.singletonList("Entry-1"), Collections.emptyList());
 
         assertTrue(this.spamLog.hasEntry(DOCUMENT_REFERENCE, since));
         assertFalse(this.spamLog.hasEntry(DOCUMENT_REFERENCE, since));
@@ -216,7 +218,7 @@ class DefaultSpamLogTest
     {
         XWikiDocument logDocument = mock(XWikiDocument.class);
         when(logDocument.getXObject(LOG_ENTRY_CLASS_REFERENCE)).thenReturn(logObject);
-        when(this.xwiki.getDocument(new DocumentReference("xwiki", "AntiSpam", name), this.xcontext))
+        when(this.xwiki.getDocument(new DocumentReference("xwiki", SPAM_LOG_SPACES, name), this.xcontext))
             .thenReturn(logDocument);
     }
 }

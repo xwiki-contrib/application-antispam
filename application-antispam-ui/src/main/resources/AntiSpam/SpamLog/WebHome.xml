@@ -20,9 +20,9 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3">
-  <web>AntiSpam</web>
-  <name>SpamLog</name>
+<xwikidoc version="1.3" reference="AntiSpam.SpamLog.WebHome" locale="">
+  <web>AntiSpam.SpamLog</web>
+  <name>WebHome</name>
   <language/>
   <defaultLanguage/>
   <translation>0</translation>
