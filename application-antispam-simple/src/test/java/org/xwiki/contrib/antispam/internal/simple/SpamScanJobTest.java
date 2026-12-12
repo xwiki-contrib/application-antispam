@@ -34,7 +34,6 @@ import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.mockito.ArgumentCaptor;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
@@ -201,7 +200,8 @@ class SpamScanJobTest
     {
         mockSearchResults(PAGE_REFERENCE);
         SpamLogEntry entry = mockSpam(this.page);
-        when(this.xwiki.getDocument(AUTHOR_REFERENCE, this.xcontext)).thenReturn(mock(XWikiDocument.class));
+        XWikiDocument authorDocument = mock(XWikiDocument.class);
+        when(this.xwiki.getDocument(AUTHOR_REFERENCE, this.xcontext)).thenReturn(authorDocument);
 
         runScan(null, false);
 
@@ -272,7 +272,7 @@ class SpamScanJobTest
     }
 
     @Test
-    void scanWhenSpamCheckingIsNotActive() throws Exception
+    void scanWhenSpamCheckingIsNotActive()
     {
         when(this.model.iSpamCheckingActive()).thenReturn(false);
 

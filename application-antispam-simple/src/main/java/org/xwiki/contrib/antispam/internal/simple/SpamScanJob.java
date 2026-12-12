@@ -46,10 +46,12 @@ import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.model.reference.EntityReference;
 import org.xwiki.query.Query;
+import org.xwiki.query.QueryException;
 import org.xwiki.query.QueryManager;
 import org.xwiki.search.solr.internal.api.SolrIndexer;
 
 import com.xpn.xwiki.XWikiContext;
+import com.xpn.xwiki.XWikiException;
 import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 
@@ -186,7 +188,7 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
         return filterQuery.toString();
     }
 
-    private void scan(String filterQuery, XWikiContext xcontext) throws Exception
+    private void scan(String filterQuery, XWikiContext xcontext) throws QueryException
     {
         int offset = 0;
         SolrDocumentList results = search(filterQuery, offset);
@@ -213,7 +215,7 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
         }
     }
 
-    private SolrDocumentList search(String filterQuery, int offset) throws Exception
+    private SolrDocumentList search(String filterQuery, int offset) throws QueryException
     {
         Query query = this.queryManager.createQuery("*:*", "solr");
         query.bindValue("fq", filterQuery);
@@ -276,7 +278,8 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
         }
     }
 
-    private BaseObject getUserObject(DocumentReference userReference, XWikiContext xcontext) throws Exception
+    private BaseObject getUserObject(DocumentReference userReference, XWikiContext xcontext)
+        throws XWikiException
     {
         return userReference == null ? null
             : xcontext.getWiki().getDocument(userReference, xcontext).getXObject(USER_XCLASS_REFERENCE);
