@@ -109,7 +109,8 @@ public interface SpamCheckerModel
     int getDisabledUserDeletionDelay();
 
     /**
-     * @return the number of days after which the users who haven't contributed are deleted, 0 to never delete them
+     * @return the number of days after which the users who haven't contributed are deleted, 0 (the default) to never
+     *         delete them
      * @since 1.14
      */
     int getInactiveUserDeletionDelay();

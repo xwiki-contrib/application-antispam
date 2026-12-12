@@ -183,8 +183,8 @@ class SpamCleanupJobTest
         when(this.model.getInactiveUserDeletionDelay()).thenReturn(60);
         XWikiDocument inactiveDocument = mock(XWikiDocument.class);
         when(this.xwiki.getDocument(USER_REFERENCE, this.xcontext)).thenReturn(inactiveDocument);
-        // A spammer who hasn't contributed is deleted once.
-        when(this.cleaner.getInactiveAuthors(60, true, 1000)).thenReturn(List.of(USER_REFERENCE, SPAMMER_REFERENCE));
+        // A spammer who hasn't contributed is deleted once, and the users with an avatar are kept.
+        when(this.cleaner.getInactiveAuthors(60, false, 1000)).thenReturn(List.of(USER_REFERENCE, SPAMMER_REFERENCE));
 
         runCleanup();
 

@@ -49,7 +49,7 @@
 The following users are deleted, unless they're protected, once the number of days set for them in the AntiSpam configuration has passed:
 
 * the users disabled because they contributed spam (listed in [[Disabled Users&gt;&gt;DisabledUsers]]), unless they've been enabled again
-* the users who haven't contributed, as listed by [[Find Inactive Users&gt;&gt;CleanInactiveUsers]]
+* if enabled in the AntiSpam configuration (it's not by default), the users who haven't contributed, as listed by [[Find Inactive Users&gt;&gt;CleanInactiveUsers]], except the ones with an avatar
 
 They're moved to the recycle bin, from where they can be restored.
 
