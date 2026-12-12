@@ -140,8 +140,9 @@ class DefaultSpamCheckerModelTest
 
         configObject.setIntValue("disabledUserDeletionDelay", 0);
         assertEquals(0, this.model.getDisabledUserDeletionDelay());
-        assertEquals(30, this.model.getInactiveUserDeletionDelay());
-        configObject.setIntValue("inactiveUserDeletionDelay", 0);
+        // Inactive users are never deleted when the configuration doesn't say otherwise.
         assertEquals(0, this.model.getInactiveUserDeletionDelay());
+        configObject.setIntValue("inactiveUserDeletionDelay", 365);
+        assertEquals(365, this.model.getInactiveUserDeletionDelay());
     }
 }

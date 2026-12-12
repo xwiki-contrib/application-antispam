@@ -122,8 +122,9 @@ public class SpamCleanupJob extends DeleteAuthorsJob
         List<DocumentReference> authorReferences = new ArrayList<>();
         int delay = this.model.getInactiveUserDeletionDelay();
         if (delay > 0) {
-            // Same users as the ones listed by the "Find Inactive Users" page, which excludes the protected users.
-            authorReferences.addAll(this.cleaner.getInactiveAuthors(delay, true, MAX_INACTIVE_USERS));
+            // The users listed by the "Find Inactive Users" page (which excludes the protected users), except the ones
+            // with an avatar, which is a sign of a real person who may just not edit pages.
+            authorReferences.addAll(this.cleaner.getInactiveAuthors(delay, false, MAX_INACTIVE_USERS));
             this.logger.info("Found [{}] users who haven't contributed for more than [{}] days.",
                 authorReferences.size(), delay);
         }

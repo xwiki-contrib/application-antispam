@@ -193,7 +193,7 @@
       <disabledUserDeletionDelay>30</disabledUserDeletionDelay>
     </property>
     <property>
-      <inactiveUserDeletionDelay>30</inactiveUserDeletionDelay>
+      <inactiveUserDeletionDelay>0</inactiveUserDeletionDelay>
     </property>
     <property>
       <trustedUserMinimumContributions>1</trustedUserMinimumContributions>
