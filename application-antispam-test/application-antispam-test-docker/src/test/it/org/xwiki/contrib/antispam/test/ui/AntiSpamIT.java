@@ -101,7 +101,7 @@ class AntiSpamIT
         wep.setContent("hotlin.*");
         vp = wep.clickSaveAndView();
         // Click the breadcrumbs to go back to the home page
-        vp.clickBreadcrumbLink("Delete Spam User and Pages");
+        vp.clickBreadcrumbLink("AntiSpam");
 
         // Test that we can navigate to the IPAddresses page from the AntiSpam home page and that its parent is set ok.
         // Note: since we delete this page later in the test, make sure it exists so that we can execute this test
@@ -110,7 +110,7 @@ class AntiSpamIT
         home = AntiSpamHomePage.gotoPage();
         vp = home.clickBannedIPAddresses();
         // Click the breadcrumbs to go back to the home page
-        vp.clickBreadcrumbLink("Delete Spam User and Pages");
+        vp.clickBreadcrumbLink("AntiSpam");
         home = new AntiSpamHomePage();
 
         // Make sure that the Disabled Users page is empty
@@ -120,7 +120,7 @@ class AntiSpamIT
         wep.setContent("");
         vp = wep.clickSaveAndView();
         // Click the breadcrumbs to go back to the home page
-        vp.clickBreadcrumbLink("Delete Spam User and Pages");
+        vp.clickBreadcrumbLink("AntiSpam");
 
         // Try creating spam pages (we should not be able to do that!) as the spam user
 
@@ -364,6 +364,14 @@ class AntiSpamIT
             home.getMatchedAuthorsText());
         assertNull(home.getMatchedRelatedPagesText());
         assertNull(home.getMatchedActivityStreamText());
+
+        // Mark the recent changes as reviewed: they're no longer listed, unless asked.
+        home = AntiSpamHomePage.gotoPage();
+        assertTrue(home.getRecentChangesCount() > 0);
+        home = home.markAllAsReviewed();
+        assertTrue(home.getReviewState().startsWith("Reviewed up to"), home.getReviewState());
+        assertEquals(0, home.getRecentChangesCount());
+        assertTrue(home.setOnlyNotReviewed(false).getRecentChangesCount() > 0);
     }
 
     @Test
@@ -455,7 +463,7 @@ class AntiSpamIT
 
         setup.loginAsSuperAdmin();
         setSpamCheckingActive(true);
-        AntiSpamHomePage.gotoPage().clickScanForSpam().scanRecentChanges(1);
+        AntiSpamHomePage.gotoPage().openScanTab().scanRecentChanges(1);
 
         DocumentReference spammerReference = new DocumentReference("xwiki", "XWiki", "scanspammer");
         assertEquals("0", getUserProperty(setup, spammerReference, "active"));

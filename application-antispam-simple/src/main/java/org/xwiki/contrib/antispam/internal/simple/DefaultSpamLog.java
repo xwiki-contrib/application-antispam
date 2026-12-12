@@ -72,7 +72,11 @@ public class DefaultSpamLog implements SpamLog
     private static final SpaceReference SPAM_LOG_SPACE_REFERENCE =
         new SpaceReference("SpamLog", ANTISPAM_SPACE_REFERENCE);
 
-    private static final String SPAM_LOG_SPACE_CONDITION = "doc.space = 'AntiSpam.SpamLog'";
+    /**
+     * The entries of the spam log, to complete with the selected columns before and the conditions after.
+     */
+    private static final String FROM_ENTRIES = " from Document doc, doc.object(AntiSpam.LogEntryClass) as entry "
+        + "where doc.space = 'AntiSpam.SpamLog'";
 
     private static final DocumentReference LOG_ENTRY_XCLASS_REFERENCE =
         new DocumentReference("LogEntryClass", ANTISPAM_SPACE_REFERENCE);
@@ -94,6 +98,8 @@ public class DefaultSpamLog implements SpamLog
     private static final String MATCHES = "matches";
 
     private static final String STATUS = "status";
+
+    private static final String SINCE = "since";
 
     private static final String MATCH_SEPARATOR = " = [...";
 
@@ -149,8 +155,7 @@ public class DefaultSpamLog implements SpamLog
     @Override
     public List<SpamLogEntry> getEntries(int offset, int limit, boolean toReviewOnly) throws AntiSpamException
     {
-        StringBuilder statement = new StringBuilder("select doc.name from Document doc, "
-            + "doc.object(AntiSpam.LogEntryClass) as entry where " + SPAM_LOG_SPACE_CONDITION);
+        StringBuilder statement = new StringBuilder("select doc.name" + FROM_ENTRIES);
         if (toReviewOnly) {
             statement.append(" and entry.status = 'to_review'");
         }
@@ -177,15 +182,43 @@ public class DefaultSpamLog implements SpamLog
     }
 
     @Override
+    public long countEntries(Date since, SpamLogEntry.Source source, SpamLogEntry.Status status)
+        throws AntiSpamException
+    {
+        StringBuilder statement = new StringBuilder("select count(doc.name)" + FROM_ENTRIES);
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        if (since != null) {
+            statement.append(" and entry.date >= :since");
+            parameters.put(SINCE, since);
+        }
+        if (source != null) {
+            statement.append(" and entry.source = :source");
+            parameters.put(SOURCE, source.name().toLowerCase(Locale.ROOT));
+        }
+        if (status != null) {
+            statement.append(" and entry.status = :status");
+            parameters.put(STATUS, status.name().toLowerCase(Locale.ROOT));
+        }
+        try {
+            Query query = this.queryManager.createQuery(statement.toString(), Query.XWQL);
+            query.setWiki(MAIN_WIKI);
+            parameters.forEach(query::bindValue);
+            List<Object> results = query.execute();
+            return results.isEmpty() ? 0 : ((Number) results.get(0)).longValue();
+        } catch (Exception e) {
+            throw new AntiSpamException("Failed to count the entries of the spam log", e);
+        }
+    }
+
+    @Override
     public boolean hasEntry(DocumentReference documentReference, Date since) throws AntiSpamException
     {
         try {
-            Query query = this.queryManager.createQuery("select doc.name from Document doc, "
-                + "doc.object(AntiSpam.LogEntryClass) as entry where " + SPAM_LOG_SPACE_CONDITION
+            Query query = this.queryManager.createQuery("select doc.name" + FROM_ENTRIES
                 + " and entry.document = :document and entry.date >= :since", Query.XWQL);
             query.setWiki(MAIN_WIKI);
             query.bindValue(DOCUMENT, this.entityReferenceSerializer.serialize(documentReference));
-            query.bindValue("since", since);
+            query.bindValue(SINCE, since);
             query.setLimit(1);
             return !query.execute().isEmpty();
         } catch (Exception e) {

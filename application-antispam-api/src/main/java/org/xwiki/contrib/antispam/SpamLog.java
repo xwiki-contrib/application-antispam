@@ -55,6 +55,15 @@ public interface SpamLog
     List<SpamLogEntry> getEntries(int offset, int limit, boolean toReviewOnly) throws AntiSpamException;
 
     /**
+     * @param since the date from which to count the entries, {@code null} to count all of them
+     * @param source the source of the entries to count, {@code null} for any source
+     * @param status the status of the entries to count, {@code null} for any status
+     * @return the number of matching entries
+     * @throws AntiSpamException if the entries cannot be counted
+     */
+    long countEntries(Date since, SpamLogEntry.Source source, SpamLogEntry.Status status) throws AntiSpamException;
+
+    /**
      * @param documentReference the reference to a page
      * @param since the date from which to look for entries
      * @return {@code true} if spam found in the passed page has been logged since the passed date

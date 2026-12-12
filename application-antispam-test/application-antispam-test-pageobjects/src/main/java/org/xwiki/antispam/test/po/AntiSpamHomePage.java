@@ -39,14 +39,14 @@ public class AntiSpamHomePage extends ViewPage
     @FindBy(xpath = "//input[@name = 'searchSpam']")
     private WebElement searchSubmit;
 
-    @FindBy(xpath = "//input[@name = 'findInactiveUsers']")
-    private WebElement findInactiveUsersSubmit;
+    @FindBy(id = "antispamFindInactiveUsers")
+    private WebElement findInactiveUsersLink;
 
-    @FindBy(xpath = "//input[@name = 'scanForSpam']")
-    private WebElement scanForSpamSubmit;
+    @FindBy(id = "antispamScanForSpam")
+    private WebElement scanTab;
 
-    @FindBy(xpath = "//input[@name = 'cleanUpUsers']")
-    private WebElement cleanUpUsersSubmit;
+    @FindBy(id = "antispamCleanUpUsers")
+    private WebElement cleanUpUsersLink;
 
     @FindBy(xpath = "//input[@name = 'delete']")
     private WebElement deleteSubmit;
@@ -69,13 +69,67 @@ public class AntiSpamHomePage extends ViewPage
         return new AntiSpamHomePage();
     }
 
-    public AntiSpamScanPage clickScanForSpam()
+    /**
+     * Open the tab used to scan the pages for spam and to test spam keywords.
+     *
+     * @return the scan tab
+     */
+    public AntiSpamScanPage openScanTab()
     {
-        scrollIntoView(this.scanForSpamSubmit);
-        getDriver().addPageNotYetReloadedMarker();
-        this.scanForSpamSubmit.click();
-        getDriver().waitUntilPageIsReloaded();
+        scrollIntoView(this.scanTab);
+        this.scanTab.click();
+        getDriver().waitUntilElementIsVisible(By.id("scan"));
         return new AntiSpamScanPage();
+    }
+
+    /**
+     * @return the number of recent changes listed for review
+     */
+    public int getRecentChangesCount()
+    {
+        return getDriver().findElementsWithoutWaiting(By.cssSelector("#events input[name^='event-']")).size();
+    }
+
+    /**
+     * @return the text saying until when the recent changes have been reviewed
+     */
+    public String getReviewState()
+    {
+        return getDriver().findElementWithoutWaiting(By.id("reviewState")).getText();
+    }
+
+    /**
+     * Mark all the listed recent changes as reviewed.
+     *
+     * @return the home page, once reloaded
+     */
+    public AntiSpamHomePage markAllAsReviewed()
+    {
+        return submitEventsForm(By.cssSelector("#reviewState button[name='reviewedUpTo']"));
+    }
+
+    /**
+     * @param onlyNotReviewed {@code true} to only list the recent changes that haven't been reviewed yet
+     * @return the home page, once reloaded with the filter applied
+     */
+    public AntiSpamHomePage setOnlyNotReviewed(boolean onlyNotReviewed)
+    {
+        WebElement checkbox = getDriver().findElementWithoutWaiting(By.id("onlyNotReviewed"));
+        if (checkbox.isSelected() == onlyNotReviewed) {
+            return this;
+        }
+        // The filters are applied as soon as they are changed.
+        return submitEventsForm(By.id("onlyNotReviewed"));
+    }
+
+    private AntiSpamHomePage submitEventsForm(By button)
+    {
+        WebElement element = getDriver().findElementWithoutWaiting(button);
+        scrollIntoView(element);
+        getDriver().addPageNotYetReloadedMarker();
+        element.click();
+        getDriver().waitUntilPageIsReloaded();
+        return new AntiSpamHomePage();
     }
 
     /**
@@ -84,9 +138,9 @@ public class AntiSpamHomePage extends ViewPage
      */
     public AntiSpamCleanupPage clickCleanUpUsers()
     {
-        scrollIntoView(this.cleanUpUsersSubmit);
+        scrollIntoView(this.cleanUpUsersLink);
         getDriver().addPageNotYetReloadedMarker();
-        this.cleanUpUsersSubmit.click();
+        this.cleanUpUsersLink.click();
         getDriver().waitUntilPageIsReloaded();
         return new AntiSpamCleanupPage();
     }
@@ -176,7 +230,7 @@ public class AntiSpamHomePage extends ViewPage
 
     public AntiSpamInactiveUsersPage clickFindInactiveUsers()
     {
-        this.findInactiveUsersSubmit.click();
+        this.findInactiveUsersLink.click();
         return new AntiSpamInactiveUsersPage();
     }
 

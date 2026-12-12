@@ -214,6 +214,24 @@ class AntiSpamScriptServiceTest
     }
 
     @Test
+    void getDisabledSpammersWhenNoProgrammingRights()
+    {
+        assertThrows(AntiSpamException.class, () -> this.scriptService.getDisabledSpammers(30));
+
+        verifyNoInteractions(this.cleaner);
+    }
+
+    @Test
+    void countLogEntriesWhenNoProgrammingRights()
+    {
+        AntiSpamException exception = assertThrows(AntiSpamException.class,
+            () -> this.scriptService.countLogEntries(null, null, SpamLogEntry.Status.TO_REVIEW));
+
+        assertEquals("You need Programming Rights to access this api", exception.getMessage());
+        verifyNoInteractions(this.spamLog);
+    }
+
+    @Test
     void getLogEntriesWhenNoProgrammingRights()
     {
         AntiSpamException exception =

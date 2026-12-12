@@ -76,6 +76,15 @@ import com.xpn.xwiki.doc.rcs.XWikiRCSNodeInfo;
 @Singleton
 public class DefaultSpamCleaner implements SpamCleaner
 {
+    private static final long DAY = 24L * 60 * 60 * 1000;
+
+    /**
+     * The users still disabled whose profile hasn't been modified since the given date, i.e. since they've been
+     * disabled (re-enabling a user modifies its profile, and a disabled user cannot modify it).
+     */
+    private static final String DISABLED_USERS_QUERY = "select doc.fullName from Document doc, "
+        + "doc.object(XWiki.XWikiUsers) as user where user.active = 0 and doc.date < :date";
+
     @Inject
     private QueryManager queryManager;
 
@@ -220,6 +229,35 @@ public class DefaultSpamCleaner implements SpamCleaner
         } catch (Exception e) {
             throw new AntiSpamException("Failed to find inactive users", e);
         }
+    }
+
+    @Override
+    public List<DocumentReference> getDisabledSpammers(int elapsedDays) throws AntiSpamException
+    {
+        List<DocumentReference> spammerReferences = new ArrayList<>();
+        try {
+            // Only the users disabled by the spam checker, not the ones disabled by admins.
+            Set<DocumentReference> disabledSpammerReferences = new HashSet<>();
+            for (String spammer : this.model.getDisabledUsers()) {
+                disabledSpammerReferences.add(this.userDocumentReferenceResolver.resolve(spammer));
+            }
+            if (!disabledSpammerReferences.isEmpty()) {
+                Query query = this.queryManager.createQuery(DISABLED_USERS_QUERY, Query.XWQL);
+                query.setWiki(this.contextProvider.get().getMainXWiki());
+                query.bindValue("date", new Date(System.currentTimeMillis() - elapsedDays * DAY));
+                for (String user : query.<String>execute()) {
+                    DocumentReference userReference = this.userDocumentReferenceResolver.resolve(user);
+                    if (disabledSpammerReferences.contains(userReference)
+                        && !this.protectionManager.isProtectedUser(userReference, null))
+                    {
+                        spammerReferences.add(userReference);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            throw new AntiSpamException("Failed to find the users disabled as spammers", e);
+        }
+        return spammerReferences;
     }
 
     @Override

@@ -382,6 +382,38 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
+     * @param elapsedDays the minimum number of days since the users have been disabled
+     * @return the users disabled as spammers for more than the passed number of days, except the protected users,
+     *         i.e. the users that the cleanup deletes when configured with this delay
+     * @throws AntiSpamException if the current author doesn't have Programming Rights or the users cannot be found
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public List<DocumentReference> getDisabledSpammers(int elapsedDays) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        return this.cleaner.getDisabledSpammers(elapsedDays);
+    }
+
+    /**
+     * @param since the date from which to count the entries, {@code null} to count all of them
+     * @param source the source of the entries to count, {@code null} for any source
+     * @param status the status of the entries to count, {@code null} for any status
+     * @return the number of matching entries of the spam log
+     * @throws AntiSpamException if the current author doesn't have Programming Rights or the log cannot be read
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public long countLogEntries(Date since, SpamLogEntry.Source source, SpamLogEntry.Status status)
+        throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        return this.spamLog.countEntries(since, source, status);
+    }
+
+    /**
      * Scan pages for the spam that went through the checks done when saving them, in a job. The authors of the spam
      * found are disabled unless they're protected, and the spam is logged.
      *

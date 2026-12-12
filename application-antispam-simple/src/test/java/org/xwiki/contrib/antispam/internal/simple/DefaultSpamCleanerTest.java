@@ -23,6 +23,7 @@ import java.util.Date;
 import java.util.List;
 
 import javax.inject.Named;
+import javax.inject.Provider;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,11 +39,14 @@ import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.wiki.descriptor.WikiDescriptor;
 import org.xwiki.wiki.descriptor.WikiDescriptorManager;
 
+import com.xpn.xwiki.XWikiContext;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -83,6 +87,12 @@ class DefaultSpamCleanerTest
 
     @MockComponent
     private WikiDescriptorManager wikiDescriptorManager;
+
+    @MockComponent
+    private SpamCheckerModel model;
+
+    @MockComponent
+    private Provider<XWikiContext> contextProvider;
 
     private Query query;
 
@@ -129,5 +139,35 @@ class DefaultSpamCleanerTest
         when(this.userTrustManager.hasContributed(CONTRIBUTOR_REFERENCE, 1)).thenReturn(false);
 
         assertEquals(List.of(INACTIVE_REFERENCE, PROTECTED_REFERENCE), this.cleaner.getInactiveAuthors(30, true, 2));
+    }
+
+    @Test
+    void getDisabledSpammers() throws Exception
+    {
+        XWikiContext xcontext = mock(XWikiContext.class);
+        when(this.contextProvider.get()).thenReturn(xcontext);
+        when(xcontext.getMainXWiki()).thenReturn("xwiki");
+        when(this.model.getDisabledUsers()).thenReturn(List.of("XWiki.Inactive", "XWiki.Protected"));
+        // A user disabled by an admin, i.e. not listed as spammer, and a protected user are not returned.
+        when(this.query.execute()).thenReturn(List.of("XWiki.Inactive", "XWiki.Contributor", "XWiki.Protected"));
+        long before = System.currentTimeMillis();
+
+        assertEquals(List.of(INACTIVE_REFERENCE), this.cleaner.getDisabledSpammers(30));
+
+        // The users still disabled whose profile hasn't been modified for 30 days.
+        ArgumentCaptor<Date> dateCaptor = ArgumentCaptor.forClass(Date.class);
+        verify(this.query).bindValue(eq("date"), dateCaptor.capture());
+        long date = dateCaptor.getValue().getTime();
+        assertTrue(date >= before - 30 * DAY && date <= System.currentTimeMillis() - 30 * DAY,
+            dateCaptor.getValue().toString());
+        verify(this.query).setWiki("xwiki");
+    }
+
+    @Test
+    void getDisabledSpammersWhenNoSpammerIsDisabled() throws Exception
+    {
+        assertTrue(this.cleaner.getDisabledSpammers(30).isEmpty());
+
+        verify(this.queryManager, never()).createQuery(any(), any());
     }
 }
