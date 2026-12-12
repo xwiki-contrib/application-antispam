@@ -24,6 +24,7 @@ import java.util.List;
 
 import org.xwiki.component.annotation.Role;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.stability.Unstable;
 
 /**
  * The log of the spam found, when pages are saved or scanned.
@@ -32,6 +33,7 @@ import org.xwiki.model.reference.DocumentReference;
  * @since 1.14
  */
 @Role
+@Unstable
 public interface SpamLog
 {
     /**

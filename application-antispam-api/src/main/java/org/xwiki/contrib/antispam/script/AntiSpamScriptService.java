@@ -69,6 +69,7 @@ import org.xwiki.model.reference.EntityReferenceSerializer;
 import org.xwiki.script.service.ScriptService;
 import org.xwiki.security.authorization.ContextualAuthorizationManager;
 import org.xwiki.security.authorization.Right;
+import org.xwiki.stability.Unstable;
 
 import com.xpn.xwiki.api.Document;
 import com.xpn.xwiki.util.Programming;
@@ -372,6 +373,7 @@ public class AntiSpamScriptService implements ScriptService
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the log cannot be read
      * @since 1.14
      */
+    @Unstable
     @Programming
     public List<SpamLogEntry> getLogEntries(int offset, int limit, boolean toReviewOnly) throws AntiSpamException
     {
@@ -389,6 +391,7 @@ public class AntiSpamScriptService implements ScriptService
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the job cannot be started
      * @since 1.14
      */
+    @Unstable
     @Programming
     public Job scan(Date since, boolean profilesOnly) throws AntiSpamException
     {
@@ -426,6 +429,7 @@ public class AntiSpamScriptService implements ScriptService
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the job cannot be started
      * @since 1.14
      */
+    @Unstable
     @Programming
     public Job testKeywords(String keywords, Date since, boolean profilesOnly) throws AntiSpamException
     {
@@ -440,6 +444,7 @@ public class AntiSpamScriptService implements ScriptService
      *         current author doesn't have Programming Rights
      * @since 1.14
      */
+    @Unstable
     @Programming
     public JobStatus getCurrentScanJobStatus()
     {
@@ -454,6 +459,7 @@ public class AntiSpamScriptService implements ScriptService
      * @throws AntiSpamException when the current author doesn't have Programming Rights or the job cannot be started
      * @since 1.14
      */
+    @Unstable
     @Programming
     public Job cleanUp() throws AntiSpamException
     {
@@ -470,6 +476,7 @@ public class AntiSpamScriptService implements ScriptService
      *     current author doesn't have Programming Rights
      * @since 1.14
      */
+    @Unstable
     @Programming
     public JobStatus getCurrentCleanupJobStatus()
     {

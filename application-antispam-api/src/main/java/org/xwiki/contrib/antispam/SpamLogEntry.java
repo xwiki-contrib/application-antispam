@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.stability.Unstable;
 
 /**
  * An entry of the spam log: spam found when a page was saved or when pages were scanned.
@@ -32,6 +33,7 @@ import org.xwiki.model.reference.DocumentReference;
  * @version $Id$
  * @since 1.14
  */
+@Unstable
 public class SpamLogEntry
 {
     /**
