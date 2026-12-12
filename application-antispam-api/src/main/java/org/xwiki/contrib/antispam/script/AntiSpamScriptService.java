@@ -54,6 +54,7 @@ import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
+import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.eventstream.Event;
 import org.xwiki.eventstream.EventQuery;
 import org.xwiki.eventstream.EventSearchResult;
@@ -111,6 +112,9 @@ public class AntiSpamScriptService implements ScriptService
 
     @Inject
     private SpamLog spamLog;
+
+    @Inject
+    private UserTrustManager userTrustManager;
 
     @Inject
     private JobStatusStore jobStatusStore;
@@ -362,6 +366,22 @@ public class AntiSpamScriptService implements ScriptService
     public boolean isProtectedUser(DocumentReference authorReference, DocumentReference documentReference)
     {
         return hasProgrammingRights() && this.protectionManager.isProtectedUser(authorReference, documentReference);
+    }
+
+    /**
+     * @param userReference the reference to the user to check
+     * @return {@code true} if the user is protected or has already contributed enough to the wiki (see
+     *         {@link UserTrustManager}), {@code false} otherwise
+     * @throws AntiSpamException if the current author doesn't have Programming Rights or the changes of the user
+     *         cannot be counted
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public boolean isTrustedUser(DocumentReference userReference) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        return this.userTrustManager.isTrustedUser(userReference, null);
     }
 
     /**

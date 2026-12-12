@@ -58,6 +58,32 @@
     Guest##
   #end
 #end
+## ------------------------------------------------------------------------------------------------------------
+## Displays whether a user is disabled or not trusted yet (see UserTrustManager), remembering it for the next
+## changes of the same user.
+## ------------------------------------------------------------------------------------------------------------
+#macro(displayUserBadge $userReference)
+  #if ("$!userReference" != '')
+    #set ($userKey = "$userReference")
+    #if (!$userBadges.containsKey($userKey))
+      #set ($userBadge = '')
+      #set ($userObject = $xwiki.getDocument($userReference).getObject('XWiki.XWikiUsers'))
+      #if ("$!userObject" == '')
+        ## Not a user, e.g. a deleted one.
+      #elseif ("$!userObject.getValue('active')" == '0')
+        #set ($userBadge = 'disabled')
+      #elseif (!$services.antispam.isTrustedUser($userReference))
+        #set ($userBadge = 'untrusted')
+      #end
+      #set ($discard = $userBadges.put($userKey, $userBadge))
+    #end
+    #if ($userBadges.get($userKey) == 'disabled')
+      &lt;span class="antispam-badge antispam-badge-danger"&gt;Disabled&lt;/span&gt;
+    #elseif ($userBadges.get($userKey) == 'untrusted')
+      &lt;span class="antispam-badge antispam-badge-warning"&gt;Untrusted&lt;/span&gt;
+    #end
+  #end
+#end
 ## --------------------------------------------
 ## Displays a document reference as a list item
 ## --------------------------------------------
@@ -142,7 +168,7 @@
       &lt;td&gt;&lt;input type="checkbox" id="$event.id" name="event-${event.id}" aria-label="Select this change"/&gt;&lt;/td&gt;
       &lt;td class="antispam-nowrap"&gt;$escapetool.xml($xwiki.formatDate($event.date))&lt;/td&gt;
       &lt;td&gt;$!documentCell&lt;/td&gt;
-      &lt;td&gt;#displayUser($event.user, true)&lt;/td&gt;
+      &lt;td&gt;#displayUser($event.user, true) #displayUserBadge($event.user)&lt;/td&gt;
       &lt;td class="antispam-nowrap"&gt;$escapetool.xml($event.type)$!diffCell&lt;/td&gt;
       &lt;td class="antispam-nowrap"&gt;
         #if ($reviewButtons)
@@ -202,6 +228,7 @@
 ## Displays an EventStream with checkboxes to remove entries
 ## ---------------------------------------------------------
 #macro(displayEventStream $query $filterFeature $filterKnownUsers $filterUserPages $filterPlayground $filterAntispamPages $filterCreateEvents $offset $limit)
+  #set ($userBadges = {})
   ## Note: Requires Programming Rights
   #set ($events = $services.antispam.searchEvents($query))
 
@@ -404,6 +431,15 @@
     #set ($jobState = "$!xwiki.scheduler.getJobStatus($jobObject).value")
   #end
 #end
+## The number of entries of a list page (e.g. the spam keywords), one per line, ignoring the comments.
+#macro (antispamCountLines $documentName)
+  #set ($lineCount = 0)
+  #foreach ($line in $xwiki.getDocument($documentName).content.split('\r?\n'))
+    #if ($line.trim() != '' &amp;&amp; !$line.startsWith('#'))
+      #set ($lineCount = $lineCount + 1)
+    #end
+  #end
+#end
 #macro (antispamStatusLabel $label $isOn)
   &lt;span class="label #if ($isOn)label-success#{else}label-default#end"&gt;$escapetool.xml($label):
     #if ($isOn)on#{else}off#end&lt;/span&gt;
@@ -411,9 +447,14 @@
 #set ($config = $xwiki.getDocument('AntiSpam.AntiSpamConfig').getObject('AntiSpam.AntiSpamConfigClass'))
 #set ($checkingActive = "$!config.getValue('active')" == '1')
 #set ($jobStates = {})
+#set ($jobRuns = {})
 #foreach ($jobName in ['ScanJob', 'ProfileScanJob', 'CleanupJob'])
   #antispamJobState($jobName)
   #set ($discard = $jobStates.put($jobName, $jobState == 'Normal'))
+  #if ($jobState == 'Normal')
+    #set ($discard = $jobRuns.put($jobName, [$xwiki.scheduler.getPreviousFireTime($jobObject),
+      $xwiki.scheduler.getNextFireTime($jobObject)]))
+  #end
 #end
 #set ($sinceCalendar = $datetool.calendar)
 #set ($discard = $sinceCalendar.add(5, -30))
@@ -430,6 +471,11 @@
 #end
 #set ($blockedCount = $services.antispam.countLogEntries($since, 'SAVE', $NULL))
 #set ($scannedCount = $services.antispam.countLogEntries($since, 'SCAN', $NULL))
+## The previous 30 days, to compare with.
+#set ($discard = $sinceCalendar.add(5, -30))
+#set ($previousSince = $sinceCalendar.time)
+#set ($previousBlockedCount = $services.antispam.countLogEntries($previousSince, 'SAVE', $NULL) - $blockedCount)
+#set ($previousScannedCount = $services.antispam.countLogEntries($previousSince, 'SCAN', $NULL) - $scannedCount)
 #set ($spamLogURL = $xwiki.getURL('AntiSpam.SpamLog.WebHome'))
 #set ($adminURL = $xwiki.getURL('XWiki.XWikiPreferences', 'admin', 'editor=globaladmin&amp;section=AntiSpam'))
 #set ($enabledJobCount = 0)
@@ -491,12 +537,15 @@
 {{html}}
 &lt;div id="antispamStatistics" class="antispam-cards"&gt;
   #set ($toReviewURL = $xwiki.getURL('AntiSpam.SpamLog.WebHome', 'view', 'toReview=true'))
-  #foreach ($statistic in [[$blockedCount, 'saves of spam blocked', $spamLogURL],
-      [$scannedCount, 'spam found by the scans', $spamLogURL],
+  #foreach ($statistic in [[$blockedCount, 'saves of spam blocked', $spamLogURL, $previousBlockedCount],
+      [$scannedCount, 'spam found by the scans', $spamLogURL, $previousScannedCount],
       [$toReviewCount, 'spam log entries to review', $toReviewURL]])
     &lt;a class="antispam-card antispam-stat" href="$escapetool.xml($statistic.get(2))"&gt;
       &lt;span class="antispam-card-value"&gt;$!statistic.get(0)&lt;/span&gt;
       &lt;span&gt;$statistic.get(1)&lt;/span&gt;
+      #if ($statistic.size() &gt; 3)
+        &lt;span class="antispam-stat-trend"&gt;$!statistic.get(3) during the previous 30 days&lt;/span&gt;
+      #end
     &lt;/a&gt;
   #end
 &lt;/div&gt;
@@ -680,8 +729,10 @@
     &lt;li&gt;&lt;a href="$escapetool.xml($spamLogURL)"&gt;Spam Log&lt;/a&gt;
       #if ($toReviewCount &gt; 0)&lt;span class="antispam-badge antispam-badge-warning"&gt;$toReviewCount to review&lt;/span&gt;#end
     &lt;/li&gt;
-    &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.DisabledUsers'))"&gt;Disabled Spam Users&lt;/a&gt;&lt;/li&gt;
-    &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.IPAddresses'))"&gt;Banned IP Addresses&lt;/a&gt;&lt;/li&gt;
+    #antispamCountLines('AntiSpam.DisabledUsers')
+    &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.DisabledUsers'))"&gt;Disabled Spam Users&lt;/a&gt; ($lineCount)&lt;/li&gt;
+    #antispamCountLines('AntiSpam.IPAddresses')
+    &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.IPAddresses'))"&gt;Banned IP Addresses&lt;/a&gt; ($lineCount)&lt;/li&gt;
     &lt;li&gt;&lt;a id="antispamFindInactiveUsers" href="$escapetool.xml($xwiki.getURL('AntiSpam.CleanInactiveUsers'))"&gt;Find
       Inactive Users&lt;/a&gt;&lt;/li&gt;
   &lt;/ul&gt;
@@ -694,6 +745,13 @@
       &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL("AntiSpam.$job.get(0)"))"&gt;$job.get(1)&lt;/a&gt;:
         #if ($jobStates.get($job.get(0)))on#{else}off#end#if ($job.get(0) == 'CleanupJob') (&lt;a
           id="antispamCleanUpUsers" href="$escapetool.xml($xwiki.getURL('AntiSpam.Cleanup'))"&gt;clean up now&lt;/a&gt;)#end
+        #set ($jobRun = $jobRuns.get($job.get(0)))
+        #if ($jobRun)
+          &lt;div class="antispam-job-runs"&gt;
+            #if ($jobRun.get(0))Last run: $escapetool.xml($xwiki.formatDate($jobRun.get(0)))&lt;br/&gt;#end
+            #if ($jobRun.get(1))Next run: $escapetool.xml($xwiki.formatDate($jobRun.get(1)))#end
+          &lt;/div&gt;
+        #end
       &lt;/li&gt;
     #end
   &lt;/ul&gt;
@@ -718,7 +776,12 @@ Links
     #foreach ($link in [['AntiSpam.Keywords', 'Spam Keywords'], ['AntiSpam.AllowedDomains', 'Allowed Link Domains'],
         ['AntiSpam.Excludes', 'Space Excludes'], ['AntiSpam.KnownUsers', 'Known Users'],
         ['AntiSpam.KnownGroups', 'Known Groups'], ['AntiSpam.HomeLinks', 'Links of this page']])
-      &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($link.get(0)))"&gt;$link.get(1)&lt;/a&gt;&lt;/li&gt;
+      &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($link.get(0)))"&gt;$link.get(1)&lt;/a&gt;
+        #if ($link.get(0) == 'AntiSpam.Keywords' || $link.get(0) == 'AntiSpam.AllowedDomains')
+          #antispamCountLines($link.get(0))
+          ($lineCount)
+        #end
+      &lt;/li&gt;
     #end
     &lt;li&gt;&lt;a href="$escapetool.xml($adminURL)"&gt;Settings&lt;/a&gt; (administration)&lt;/li&gt;
   &lt;/ul&gt;
@@ -1149,6 +1212,15 @@ a.antispam-card:focus {
 .antispam-badge {
   border-radius: 10px;
   padding: 0 7px;
+  font-size: 12px;
+}
+.antispam-badge-danger {
+  background-color: @brand-danger;
+  color: #fff;
+}
+.antispam-stat-trend,
+.antispam-job-runs {
+  color: @text-muted;
   font-size: 12px;
 }
 .antispam-badge-warning {
