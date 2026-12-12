@@ -73,6 +73,33 @@ public class SpamLogEntry
         SCAN
     }
 
+    /**
+     * Where the handling of the spam stands.
+     */
+    public enum Status
+    {
+        /**
+         * The spam is still in the page and its author hasn't been disabled (because they're protected): someone has
+         * to review the page.
+         */
+        TO_REVIEW,
+
+        /**
+         * The spam has been handled automatically: the save has been cancelled or the author has been disabled.
+         */
+        HANDLED,
+
+        /**
+         * Someone has reviewed the entry and confirmed that it's spam, which they've handled.
+         */
+        SPAM,
+
+        /**
+         * Someone has reviewed the entry and found that it's not spam.
+         */
+        NOT_SPAM
+    }
+
     private final Date date;
 
     private final DocumentReference authorReference;
@@ -88,6 +115,8 @@ public class SpamLogEntry
     private String ip;
 
     private boolean userDisabled;
+
+    private Status status;
 
     /**
      * @param authorReference the reference to the author of the spam, {@code null} for the guest user
@@ -195,12 +224,34 @@ public class SpamLogEntry
     }
 
     /**
-     * @return {@code true} if the spam is still in the page and its author hasn't been disabled (because they're
-     *         protected), meaning that someone has to review the page
+     * @return {@code true} if someone has to review the page (see {@link Status#TO_REVIEW})
      */
     public boolean isToReview()
     {
-        return this.source == Source.SCAN && !this.userDisabled;
+        return getStatus() == Status.TO_REVIEW;
+    }
+
+    /**
+     * @return where the handling of the spam stands: the status set, or when none is set, {@link Status#TO_REVIEW}
+     *         for spam found by a scan whose author hasn't been disabled and {@link Status#HANDLED} otherwise
+     */
+    public Status getStatus()
+    {
+        if (this.status != null) {
+            return this.status;
+        }
+        return this.source == Source.SCAN && !this.userDisabled ? Status.TO_REVIEW : Status.HANDLED;
+    }
+
+    /**
+     * @param status where the handling of the spam stands, {@code null} to compute it from the source and from
+     *            whether the author has been disabled
+     * @return this entry
+     */
+    public SpamLogEntry setStatus(Status status)
+    {
+        this.status = status;
+        return this;
     }
 
     /**

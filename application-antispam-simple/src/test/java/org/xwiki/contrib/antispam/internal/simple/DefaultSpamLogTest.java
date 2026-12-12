@@ -142,6 +142,7 @@ class DefaultSpamLogTest
         assertEquals("keywords", logObject.getStringValue("reason"));
         assertEquals("save", logObject.getStringValue("source"));
         assertEquals(1, logObject.getIntValue("userDisabled"));
+        assertEquals("handled", logObject.getStringValue("status"));
         assertEquals("casino = [...best<NL>casino...]\nbet = [...bet now...]",
             logObject.getLargeStringValue("matches"));
     }
@@ -171,12 +172,14 @@ class DefaultSpamLogTest
         guestObject.setStringValue("ip", "203.0.113.3");
         guestObject.setStringValue("reason", "ip_address");
         guestObject.setStringValue("source", "save");
+        // A status set by a reviewer wins over the one computed from the source.
+        guestObject.setStringValue("status", "not_spam");
         mockLogDocument("Entry-1", guestObject);
 
         List<SpamLogEntry> entries = this.spamLog.getEntries(10, 5, true);
 
         verify(this.queryManager).createQuery("select doc.name from Document doc, doc.object(AntiSpam.LogEntryClass) "
-            + "as entry where doc.space = 'AntiSpam.SpamLog' and entry.source = 'scan' and entry.userDisabled = 0 "
+            + "as entry where doc.space = 'AntiSpam.SpamLog' and entry.status = 'to_review' "
             + "order by entry.date desc, doc.name desc", Query.XWQL);
         verify(query).setOffset(10);
         verify(query).setLimit(5);
@@ -187,7 +190,7 @@ class DefaultSpamLogTest
         assertEquals(DOCUMENT_REFERENCE, scanEntry.getDocumentReference());
         assertNull(scanEntry.getIP());
         assertEquals(SpamLogEntry.Reason.PROFILE_LINKS, scanEntry.getReason());
-        assertTrue(scanEntry.isToReview());
+        assertEquals(SpamLogEntry.Status.TO_REVIEW, scanEntry.getStatus());
         Map<String, String> expectedMatches = new LinkedHashMap<>();
         expectedMatches.put("https://spam.example", "link");
         expectedMatches.put("casino", "a<NL>b");
@@ -195,7 +198,7 @@ class DefaultSpamLogTest
         SpamLogEntry guestEntry = entries.get(1);
         assertNull(guestEntry.getAuthorReference());
         assertEquals("203.0.113.3", guestEntry.getIP());
-        assertFalse(guestEntry.isToReview());
+        assertEquals(SpamLogEntry.Status.NOT_SPAM, guestEntry.getStatus());
         assertEquals(Collections.emptyMap(), guestEntry.getMatchedContent());
     }
 

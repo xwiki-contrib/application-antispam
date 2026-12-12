@@ -93,6 +93,8 @@ public class DefaultSpamLog implements SpamLog
 
     private static final String MATCHES = "matches";
 
+    private static final String STATUS = "status";
+
     private static final String MATCH_SEPARATOR = " = [...";
 
     private static final String MATCH_END = "...]";
@@ -131,6 +133,7 @@ public class DefaultSpamLog implements SpamLog
             logObject.setStringValue(REASON, entry.getReason().name().toLowerCase(Locale.ROOT));
             logObject.setStringValue(SOURCE, entry.getSource().name().toLowerCase(Locale.ROOT));
             logObject.setIntValue(USER_DISABLED, entry.isUserDisabled() ? 1 : 0);
+            logObject.setStringValue(STATUS, entry.getStatus().name().toLowerCase(Locale.ROOT));
             logObject.setLargeStringValue(MATCHES, serializeMatchedContent(entry.getMatchedContent()));
             // Set the author to be superadmin, so that the log can be written whatever the rights of the current user
             // (e.g. a spammer), and so that it's displayed as the author.
@@ -149,7 +152,7 @@ public class DefaultSpamLog implements SpamLog
         StringBuilder statement = new StringBuilder("select doc.name from Document doc, "
             + "doc.object(AntiSpam.LogEntryClass) as entry where " + SPAM_LOG_SPACE_CONDITION);
         if (toReviewOnly) {
-            statement.append(" and entry.source = 'scan' and entry.userDisabled = 0");
+            statement.append(" and entry.status = 'to_review'");
         }
         statement.append(" order by entry.date desc, doc.name desc");
         try {
@@ -202,6 +205,10 @@ public class DefaultSpamLog implements SpamLog
         entry.setIP(StringUtils.defaultIfEmpty(logObject.getStringValue(IP), null));
         entry.setUserDisabled(logObject.getIntValue(USER_DISABLED) != 0);
         entry.setMatchedContent(parseMatchedContent(logObject.getLargeStringValue(MATCHES)));
+        String status = logObject.getStringValue(STATUS);
+        if (StringUtils.isNotEmpty(status)) {
+            entry.setStatus(SpamLogEntry.Status.valueOf(status.toUpperCase(Locale.ROOT)));
+        }
         return entry;
     }
 

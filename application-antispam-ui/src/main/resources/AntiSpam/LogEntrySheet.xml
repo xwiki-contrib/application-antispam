@@ -1,0 +1,113 @@
+<?xml version="1.1" encoding="UTF-8"?>
+
+<!--
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+-->
+
+<xwikidoc version="1.3">
+  <web>AntiSpam</web>
+  <name>LogEntrySheet</name>
+  <language/>
+  <defaultLanguage/>
+  <translation>0</translation>
+  <creator>xwiki:XWiki.Admin</creator>
+  <parent>AntiSpam.LogEntryClass</parent>
+  <author>xwiki:XWiki.Admin</author>
+  <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
+  <version>1.1</version>
+  <title>#if ($doc.documentReference.name == 'LogEntrySheet')Spam Log Entry Sheet#{else}Spam Log Entry of $!xwiki.formatDate($doc.getValue('date'))#end</title>
+  <comment/>
+  <minorEdit>false</minorEdit>
+  <syntaxId>xwiki/2.1</syntaxId>
+  <hidden>true</hidden>
+  <content>{{velocity}}
+#set ($entry = $doc.getObject('AntiSpam.LogEntryClass'))
+#if (!$entry)
+  {{info}}This page doesn't hold any spam log entry.{{/info}}
+#else
+  #set ($canReview = $xwiki.hasAccessLevel('edit'))
+  #if ("$!request.review" != '' &amp;&amp; $canReview)
+    #set ($status = "$!request.status")
+    #if (!$services.csrf.isTokenValid($request.form_token))
+      {{error}}The review hasn't been saved since the request has expired. Please try again.{{/error}}
+
+    #elseif ($status != 'to_review' &amp;&amp; $status != 'spam' &amp;&amp; $status != 'not_spam')
+      {{error}}Please choose a status.{{/error}}
+
+    #else
+      #set ($discard = $entry.set('status', $status))
+      #set ($discard = $entry.set('reviewer', $services.model.serialize($xcontext.userReference, 'default')))
+      #set ($discard = $entry.set('reviewDate', $datetool.date))
+      #set ($discard = $entry.set('reviewNote', "$!request.note"))
+      #set ($discard = $doc.save('Reviewed the spam log entry'))
+      {{success}}The review has been saved.{{/success}}
+
+    #end
+  #end
+  #set ($entry = $doc.getObject('AntiSpam.LogEntryClass'))
+  #set ($pageReference = "$!entry.getValue('document')")
+  (% class="xform" %)
+  (((
+  #foreach ($property in ['date', 'status', 'author', 'document', 'reason', 'matches', 'ip', 'source', 'userDisabled',
+      'reviewer', 'reviewDate', 'reviewNote'])
+    ; $doc.displayPrettyName($property, false, false, $entry)
+    : $doc.display($property, 'view', $entry)
+  #end
+  )))
+
+  {{html}}
+  &lt;p&gt;
+    #if ($pageReference != '' &amp;&amp; $xwiki.exists($pageReference))
+      &lt;a href="$escapetool.xml($xwiki.getURL($pageReference))"&gt;View the page&lt;/a&gt; |
+      &lt;a href="$escapetool.xml($xwiki.getURL($pageReference, 'view', 'viewer=history'))"&gt;Page history&lt;/a&gt; |
+    #end
+    &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.Keywords'))"&gt;Spam keywords&lt;/a&gt; |
+    &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.AllowedDomains'))"&gt;Allowed profile link domains&lt;/a&gt; |
+    &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.SpamLog.WebHome'))"&gt;Spam log&lt;/a&gt;
+  &lt;/p&gt;
+  #if ($canReview)
+    #set ($currentStatus = "$!entry.getValue('status')")
+    &lt;h2&gt;Review&lt;/h2&gt;
+    &lt;form id="spamLogEntryReview" class="xform" method="post" action="$escapetool.xml($doc.getURL())"&gt;
+      &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
+      &lt;dl&gt;
+        &lt;dt&gt;
+          &lt;label&gt;Status&lt;/label&gt;
+          &lt;span class="xHint"&gt;Remove the spam from the page (or delete the page) before confirming it, and adjust
+            the spam keywords or the allowed domains when it's not spam.&lt;/span&gt;
+        &lt;/dt&gt;
+        &lt;dd&gt;
+          #foreach ($option in [['spam', 'Confirmed spam, handled'], ['not_spam', 'Not spam'],
+              ['to_review', 'To review']])
+            &lt;label&gt;&lt;input type="radio" name="status" value="$option.get(0)"
+              #if ($option.get(0) == $currentStatus)checked="checked"#end/&gt; $option.get(1)&lt;/label&gt;&lt;br/&gt;
+          #end
+        &lt;/dd&gt;
+        &lt;dt&gt;&lt;label for="spamLogEntryNote"&gt;Note&lt;/label&gt;&lt;/dt&gt;
+        &lt;dd&gt;
+          &lt;textarea id="spamLogEntryNote" name="note" rows="3"&gt;$!escapetool.xml($entry.getValue('reviewNote'))&lt;/textarea&gt;
+        &lt;/dd&gt;
+      &lt;/dl&gt;
+      &lt;p&gt;&lt;input type="submit" class="button" name="review" value="Save the review"/&gt;&lt;/p&gt;
+    &lt;/form&gt;
+  #end
+  {{/html}}
+#end
+{{/velocity}}</content>
+</xwikidoc>

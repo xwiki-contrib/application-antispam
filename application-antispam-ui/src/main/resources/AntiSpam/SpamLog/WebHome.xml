@@ -37,99 +37,27 @@
   <syntaxId>xwiki/2.1</syntaxId>
   <hidden>true</hidden>
   <content>{{velocity}}
-#macro (displayLogReference $reference)
-  #if ("$!reference" == '')
-    Guest##
-  #elseif ($xwiki.exists($reference))
-    &lt;a href="$escapetool.xml($xwiki.getURL($reference))"&gt;$escapetool.xml($reference)&lt;/a&gt;##
-  #else
-    $escapetool.xml($reference)##
-  #end
+The spam found when pages are saved, which is blocked, and by the scans of the existing pages. The entries
+//To review// are spam left in pages of protected users: open the entry to record how it was handled.
+#if ($xwiki.exists('AntiSpam.Logs'))
+The spam found before version 1.14 of the AntiSpam application is in the [[old spam log&gt;&gt;AntiSpam.Logs]].
 #end
-#set ($limit = 50)
-#set ($offset = $numbertool.toNumber($request.offset))
-#if ("$!offset" == '' || $offset &lt; 0)
-  #set ($offset = 0)
-#else
-  #set ($offset = $offset.intValue())
-#end
-#set ($toReviewOnly = "$!request.toReview" == 'true')
-#set ($entries = $services.antispam.getLogEntries($offset, $limit, $toReviewOnly))
-#set ($reasons = {
-  'KEYWORDS': 'Spam keywords',
-  'IP_ADDRESS': 'Spammer IP address',
-  'PROFILE_LINKS': 'Links in the profile of an untrusted user'
-})
 
-{{html}}
-&lt;p&gt;
-#if ($toReviewOnly)
-  Showing the spam left in pages by protected users, which needs a review.
-  &lt;a href="$escapetool.xml($doc.getURL())"&gt;Show all the entries&lt;/a&gt;
-#else
-  &lt;a href="$escapetool.xml($doc.getURL('view', 'toReview=true'))"&gt;Only show the spam to review&lt;/a&gt;
-  (spam found by a scan in pages of protected users, who haven't been disabled)
+#set ($filters = '')
+#if ("$!request.toReview" == 'true')
+  #set ($filters = 'status=to_review')
 #end
-&lt;/p&gt;
-#if ($entries.isEmpty())
-  &lt;p&gt;No entries&lt;/p&gt;
-#else
-  &lt;table id="spamLog" class="table table-condensed"&gt;
-    &lt;thead&gt;
-      &lt;tr&gt;
-        &lt;th&gt;Date&lt;/th&gt;&lt;th&gt;Author&lt;/th&gt;&lt;th&gt;Page&lt;/th&gt;&lt;th&gt;Reason&lt;/th&gt;&lt;th&gt;Matches&lt;/th&gt;
-        &lt;th&gt;IP Address&lt;/th&gt;&lt;th&gt;Outcome&lt;/th&gt;
-      &lt;/tr&gt;
-    &lt;/thead&gt;
-    &lt;tbody&gt;
-    #foreach ($entry in $entries)
-      &lt;tr#if ($entry.toReview) class="warning"#end&gt;
-        &lt;td&gt;$escapetool.xml($xwiki.formatDate($entry.date))&lt;/td&gt;
-        &lt;td&gt;#displayLogReference($entry.authorReference)&lt;/td&gt;
-        &lt;td&gt;#displayLogReference($entry.documentReference)&lt;/td&gt;
-        &lt;td&gt;$escapetool.xml($reasons.get("$entry.reason"))&lt;/td&gt;
-        &lt;td&gt;
-          #foreach ($match in $entry.matchedContent.entrySet())
-            &lt;div&gt;&lt;strong&gt;$escapetool.xml($match.key)&lt;/strong&gt; [...$escapetool.xml($match.value)...]&lt;/div&gt;
-          #end
-        &lt;/td&gt;
-        &lt;td&gt;$!escapetool.xml($entry.IP)&lt;/td&gt;
-        &lt;td&gt;
-          #if ("$entry.source" == 'SAVE')
-            Save cancelled,
-          #else
-            Found by a scan,
-          #end
-          #if ($entry.userDisabled)
-            user disabled
-          #elseif ("$entry.source" == 'SAVE')
-            protected user not disabled
-          #else
-            to review
-          #end
-        &lt;/td&gt;
-      &lt;/tr&gt;
-    #end
-    &lt;/tbody&gt;
-  &lt;/table&gt;
-#end
-&lt;div&gt;
-  #set ($parameters = {})
-  #if ($toReviewOnly)
-    #set ($discard = $parameters.put('toReview', 'true'))
-  #end
-  #if ($offset &gt; 0)
-    #set ($discard = $parameters.put('offset', $mathtool.max(0, $offset - $limit)))
-    &lt;span class="buttonwrapper"&gt;&lt;a class="button" href="$escapetool.xml($doc.getURL('view',
-      $escapetool.url($parameters)))"&gt;Newer Entries&lt;/a&gt;&lt;/span&gt;
-  #end
-  #if ($entries.size() == $limit)
-    #set ($discard = $parameters.put('offset', $offset + $limit))
-    &lt;span class="buttonwrapper"&gt;&lt;a class="button" href="$escapetool.xml($doc.getURL('view',
-      $escapetool.url($parameters)))"&gt;Older Entries&lt;/a&gt;&lt;/span&gt;
-  #end
-&lt;/div&gt;
-{{/html}}
-
+{{liveData id="spamLog" properties="date,status,author,document,reason,matches,ip,source,userDisabled,reviewer,reviewNote" source="liveTable" sourceParameters="className=AntiSpam.LogEntryClass&amp;queryFilters=currentlanguage&amp;translationPrefix=antispam.spamLog." sort="date:desc" filters="$filters" limit="25"}}
+{
+  "meta": {
+    "propertyDescriptors": [
+      {"id": "date", "displayer": {"id": "link", "propertyHref": "doc.url"}},
+      {"id": "ip", "visible": false},
+      {"id": "reviewer", "visible": false},
+      {"id": "reviewNote", "visible": false}
+    ]
+  }
+}
+{{/liveData}}
 {{/velocity}}</content>
 </xwikidoc>
