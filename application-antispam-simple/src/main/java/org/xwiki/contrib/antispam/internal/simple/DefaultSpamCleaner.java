@@ -45,6 +45,7 @@ import org.xwiki.contrib.antispam.MatchingReference;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.AntiSpamException;
+import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.contrib.antispam.internal.AntiSpamBeginFoldEvent;
 import org.xwiki.contrib.antispam.internal.AntiSpamEndFoldEvent;
 import org.xwiki.model.reference.DocumentReference;

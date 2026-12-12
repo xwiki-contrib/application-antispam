@@ -17,21 +17,22 @@
  * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
  */
-package org.xwiki.contrib.antispam.internal.simple;
+package org.xwiki.contrib.antispam;
 
 import org.xwiki.component.annotation.Role;
-import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.stability.Unstable;
 
 /**
  * Decides whether a user can be trusted, i.e. is protected (see
- * {@link org.xwiki.contrib.antispam.SpamCheckerProtectionManager}) or has already contributed to the wiki. Spammers
+ * {@link SpamCheckerProtectionManager}) or has already contributed to the wiki. Spammers
  * usually register only to put links in their profile, without contributing anything else.
  *
  * @version $Id$
  * @since 1.14
  */
 @Role
+@Unstable
 public interface UserTrustManager
 {
     /**

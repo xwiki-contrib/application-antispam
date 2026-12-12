@@ -35,6 +35,7 @@ import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.eventstream.Event;
 import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.script.ModelScriptService;
 import org.xwiki.rendering.configuration.ExtendedRenderingConfiguration;
 import org.xwiki.rendering.internal.macro.box.DefaultBoxMacro;
@@ -61,6 +62,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -145,6 +147,29 @@ class WebHomePageTest extends PageTest
     }
 
     @Test
+    void displayTheBadgesOfTheAuthors() throws Exception
+    {
+        this.xwiki.getUserClass(this.context);
+        DocumentReference disabledUserReference = createUser("Disabled", 0);
+        DocumentReference newUserReference = createUser("NewUser", 1);
+        DocumentReference trustedUserReference = createUser("Trusted", 1);
+        when(this.antiSpamScriptService.isTrustedUser(trustedUserReference)).thenReturn(true);
+        DocumentReference documentReference = createDocument("Sandbox", "Page");
+        List<Event> events = Arrays.asList(mockEvent("1", documentReference, disabledUserReference),
+            mockEvent("2", documentReference, newUserReference), mockEvent("3", documentReference, newUserReference),
+            mockEvent("4", documentReference, trustedUserReference));
+        when(this.antiSpamScriptService.searchEvents(any())).thenReturn(events);
+
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertEquals(Arrays.asList("Disabled", "Untrusted", "Untrusted", ""),
+            html.select("#events tbody tr").stream().map(row -> row.select(".antispam-badge").text())
+                .collect(Collectors.toList()));
+        // The trust of a user is checked once.
+        verify(this.antiSpamScriptService).isTrustedUser(newUserReference);
+    }
+
+    @Test
     void displaySearchResultsWithSpecialCharactersInReferences() throws Exception
     {
         this.request.put("query", "term");
@@ -195,7 +220,7 @@ class WebHomePageTest extends PageTest
         // The only rendering error is the one of the template macro, which isn't available in page tests.
         assertEquals(List.of("Unknown macro: template. Click on this message for details."),
             html.select(".xwikirenderingerror").eachText(), html.html());
-        assertEquals(List.of("Spam Log 3 to review", "Disabled Spam Users", "Banned IP Addresses",
+        assertEquals(List.of("Spam Log 3 to review", "Disabled Spam Users (0)", "Banned IP Addresses (0)",
             "Find Inactive Users"), html.select("#antispamResults li").eachText());
         assertEquals("Scan Recent Changes for Spam: off", html.select("#antispamAutomation li").get(0).text());
         assertEquals("Spam checking: off", html.select("#antispamStatus .antispam-pill-off").get(0).text());
@@ -207,7 +232,10 @@ class WebHomePageTest extends PageTest
         assertTrue(html.select("#antispamSpammersToDelete").text().startsWith("1 users disabled as spammers for "
             + "more than 30 days"), html.html());
         assertEquals(Arrays.asList("7", "2", "3"),
-            html.select("#antispamStatistics .antispam-card-value").stream().map(Element::text).collect(Collectors.toList()));
+            html.select("#antispamStatistics .antispam-card-value").eachText());
+        // The counts include the previous 30 days, which are subtracted.
+        assertEquals(Arrays.asList("0 during the previous 30 days", "0 during the previous 30 days"),
+            html.select("#antispamStatistics .antispam-stat-trend").eachText());
         // The changes not reviewed yet are displayed by default.
         assertTrue(html.select("#onlyNotReviewed").hasAttr("checked"), html.html());
         assertTrue(html.select("#reviewState").text().contains("never been marked as reviewed"), html.html());
@@ -272,6 +300,16 @@ class WebHomePageTest extends PageTest
     {
         DocumentReference reference = new DocumentReference("xwiki", space, name);
         this.xwiki.saveDocument(new XWikiDocument(reference), this.context);
+        return reference;
+    }
+
+    private DocumentReference createUser(String name, int active) throws Exception
+    {
+        DocumentReference reference = new DocumentReference("xwiki", "XWiki", name);
+        XWikiDocument document = new XWikiDocument(reference);
+        document.newXObject(new LocalDocumentReference("XWiki", "XWikiUsers"), this.context).setIntValue("active",
+            active);
+        this.xwiki.saveDocument(document, this.context);
         return reference;
     }
 

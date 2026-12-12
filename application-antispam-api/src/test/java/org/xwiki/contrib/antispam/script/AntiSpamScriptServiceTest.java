@@ -35,6 +35,7 @@ import org.xwiki.contrib.antispam.SpamCheckerResult;
 import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
+import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.job.Job;
@@ -102,6 +103,9 @@ class AntiSpamScriptServiceTest
 
     @MockComponent
     private JobStatusStore jobStatusStore;
+
+    @MockComponent
+    private UserTrustManager userTrustManager;
 
     private SpamChecker spamChecker;
 
@@ -219,6 +223,27 @@ class AntiSpamScriptServiceTest
         assertThrows(AntiSpamException.class, () -> this.scriptService.getDisabledSpammers(30));
 
         verifyNoInteractions(this.cleaner);
+    }
+
+    @Test
+    void isTrustedUser() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        DocumentReference userReference = new DocumentReference("xwiki", "XWiki", "User");
+        when(this.userTrustManager.isTrustedUser(userReference, null)).thenReturn(true);
+
+        assertTrue(this.scriptService.isTrustedUser(userReference));
+        assertFalse(this.scriptService.isTrustedUser(new DocumentReference("xwiki", "XWiki", "Other")));
+    }
+
+    @Test
+    void isTrustedUserWhenNoProgrammingRights()
+    {
+        DocumentReference userReference = new DocumentReference("xwiki", "XWiki", "User");
+
+        assertThrows(AntiSpamException.class, () -> this.scriptService.isTrustedUser(userReference));
+
+        verifyNoInteractions(this.userTrustManager);
     }
 
     @Test
