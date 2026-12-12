@@ -47,7 +47,21 @@ AntiSpam.AntiSpamConfigClass_trustedUserMinimumContributions.hint=Number of chan
 AntiSpam.AntiSpamConfigClass_matchWholeWords.hint=When checked, "tefl" doesn't match "deleteFlamingo". Uncheck it to also match keywords inside words.
 AntiSpam.AntiSpamConfigClass_scanNotificationEmails.hint=Separated with commas. Leave empty to not send any email.
 AntiSpam.AntiSpamConfigClass_disabledUserDeletionDelay.hint=They're moved to the recycle bin by the daily cleanup, unless enabled again meanwhile. 0 never deletes them. Default: 30.
-AntiSpam.AntiSpamConfigClass_inactiveUserDeletionDelay.hint=0 (the default) never deletes them. The users listed by Find Inactive Users are deleted, except those with an avatar.</content>
+AntiSpam.AntiSpamConfigClass_inactiveUserDeletionDelay.hint=0 (the default) never deletes them. The users listed by Find Inactive Users are deleted, except those with an avatar.
+
+# Spam Log
+antispam.spamLog.emptyvalue=
+antispam.spamLog.date=Date
+antispam.spamLog.status=Status
+antispam.spamLog.author=Author
+antispam.spamLog.document=Page
+antispam.spamLog.reason=Reason
+antispam.spamLog.matches=Matches
+antispam.spamLog.ip=IP Address
+antispam.spamLog.source=Source
+antispam.spamLog.userDisabled=User Disabled
+antispam.spamLog.reviewer=Reviewer
+antispam.spamLog.reviewNote=Review Note</content>
   <object>
     <name>AntiSpam.Translations</name>
     <number>0</number>

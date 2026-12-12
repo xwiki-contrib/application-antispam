@@ -47,7 +47,8 @@ public interface SpamLog
     /**
      * @param offset the number of entries to skip
      * @param limit the maximum number of entries to return
-     * @param toReviewOnly {@code true} to only return the entries to review (see {@link SpamLogEntry#isToReview()})
+     * @param toReviewOnly {@code true} to only return the entries still to review (see
+     *            {@link SpamLogEntry.Status#TO_REVIEW})
      * @return the entries, most recent first
      * @throws AntiSpamException if the entries cannot be read
      */

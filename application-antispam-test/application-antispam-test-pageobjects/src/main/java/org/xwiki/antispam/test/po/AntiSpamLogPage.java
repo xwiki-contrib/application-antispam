@@ -19,52 +19,73 @@
  */
 package org.xwiki.antispam.test.po;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import org.openqa.selenium.By;
-import org.openqa.selenium.WebElement;
+import org.xwiki.livedata.test.po.LiveDataElement;
+import org.xwiki.livedata.test.po.TableLayoutElement;
 import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
- * Represents the Spam Log page of the AntiSpam application.
+ * Represents the {@code AntiSpam.SpamLog.WebHome} page, which lists the entries of the spam log.
  *
  * @version $Id$
- * @since 1.14
  */
 public class AntiSpamLogPage extends ViewPage
 {
     private static final LocalDocumentReference SPAM_LOG_REFERENCE =
         new LocalDocumentReference(Arrays.asList("AntiSpam", "SpamLog"), "WebHome");
 
+    private final TableLayoutElement table;
+
     /**
      * An entry of the spam log, as displayed.
      */
     public static class Entry
     {
-        private final List<String> cells;
+        private final String author;
 
-        Entry(List<String> cells)
+        private final String page;
+
+        private final String reason;
+
+        private final String matches;
+
+        private final String source;
+
+        private final String userDisabled;
+
+        private final String status;
+
+        Entry(TableLayoutElement table, int row)
         {
-            this.cells = cells;
+            this.author = table.getCell("Author", row).getText();
+            this.page = table.getCell("Page", row).getText();
+            this.reason = table.getCell("Reason", row).getText();
+            this.matches = table.getCell("Matches", row).getText();
+            this.source = table.getCell("Source", row).getText();
+            this.userDisabled = table.getCell("User Disabled", row).getText();
+            this.status = table.getCell("Status", row).getText();
         }
 
         /**
-         * @return the author of the spam
+         * @return the reference of the author, "Guest" for the guest user
          */
         public String getAuthor()
         {
-            return this.cells.get(1);
+            return this.author;
         }
 
         /**
-         * @return the page containing the spam
+         * @return the reference of the page holding the spam
          */
         public String getPage()
         {
-            return this.cells.get(2);
+            return this.page;
         }
 
         /**
@@ -72,28 +93,52 @@ public class AntiSpamLogPage extends ViewPage
          */
         public String getReason()
         {
-            return this.cells.get(3);
+            return this.reason;
         }
 
         /**
-         * @return the text that matched, with the content around it
+         * @return the matched content
          */
         public String getMatches()
         {
-            return this.cells.get(4);
+            return this.matches;
         }
 
         /**
-         * @return what happened (e.g. "Save cancelled, user disabled")
+         * @return when the spam was found: "Save cancelled" or "Found by a scan"
          */
-        public String getOutcome()
+        public String getSource()
         {
-            return this.cells.get(6);
+            return this.source;
+        }
+
+        /**
+         * @return "Yes" if the author has been disabled, "No" otherwise
+         */
+        public String getUserDisabled()
+        {
+            return this.userDisabled;
+        }
+
+        /**
+         * @return where the handling of the spam stands (e.g. "To review")
+         */
+        public String getStatus()
+        {
+            return this.status;
         }
     }
 
     /**
-     * @return the Spam Log page
+     * Wait for the entries to be displayed.
+     */
+    public AntiSpamLogPage()
+    {
+        this.table = new LiveDataElement("spamLog").getTableLayout();
+    }
+
+    /**
+     * @return the spam log page, after navigating to it
      */
     public static AntiSpamLogPage gotoPage()
     {
@@ -102,7 +147,7 @@ public class AntiSpamLogPage extends ViewPage
     }
 
     /**
-     * @return the Spam Log page, only displaying the spam to review
+     * @return the spam log page showing only the entries to review, after navigating to it
      */
     public static AntiSpamLogPage gotoPageToReview()
     {
@@ -111,7 +156,7 @@ public class AntiSpamLogPage extends ViewPage
     }
 
     /**
-     * @param page the page containing the spam, as displayed
+     * @param page the reference of a page
      * @return the displayed entries for the passed page, most recent first
      */
     public List<Entry> getEntries(String page)
@@ -124,9 +169,31 @@ public class AntiSpamLogPage extends ViewPage
      */
     public List<Entry> getEntries()
     {
-        return getDriver().findElementsWithoutWaiting(By.cssSelector("#spamLog tbody tr")).stream()
-            .map(row -> new Entry(row.findElements(By.tagName("td")).stream().map(WebElement::getText)
-                .collect(Collectors.toList())))
-            .collect(Collectors.toList());
+        List<Entry> entries = new ArrayList<>();
+        for (int row = 1; row <= this.table.countRows(); row++) {
+            entries.add(new Entry(this.table, row));
+        }
+        return entries;
+    }
+
+    /**
+     * @return {@code true} if the page links to the spam log of versions older than 1.14
+     */
+    public boolean hasOldLogLink()
+    {
+        return !getDriver().findElementsWithoutWaiting(
+            By.cssSelector("#xwikicontent a[href*='AntiSpam/Logs']")).isEmpty();
+    }
+
+    /**
+     * @param row the position of the entry in the list, starting at 1
+     * @return the page of the entry, after opening it to review it
+     */
+    public AntiSpamLogEntryPage openEntry(int row)
+    {
+        getDriver().addPageNotYetReloadedMarker();
+        this.table.getCell("Date", row).findElement(By.tagName("a")).click();
+        getDriver().waitUntilPageIsReloaded();
+        return new AntiSpamLogEntryPage();
     }
 }

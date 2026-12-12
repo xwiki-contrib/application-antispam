@@ -62,7 +62,19 @@
       <classType>com.xpn.xwiki.objects.classes.DateClass</classType>
     </date>
     <author>
-      <customDisplay/>
+      <customDisplay>{{velocity}}
+{{html wiki="false" clean="false"}}
+#if ($type == 'edit' || $type == 'search')
+  &lt;input type="text" name="$escapetool.xml($prefix)$escapetool.xml($name)" value="$!escapetool.xml($value)"/&gt;
+#elseif ("$!value" == '')
+  Guest
+#elseif ($xwiki.exists($value))
+  &lt;a href="$escapetool.xml($xwiki.getURL($value))"&gt;$escapetool.xml($value)&lt;/a&gt;
+#else
+  $escapetool.xml($value)
+#end
+{{/html}}
+{{/velocity}}</customDisplay>
       <disabled>0</disabled>
       <name>author</name>
       <number>2</number>
@@ -75,7 +87,19 @@
       <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
     </author>
     <document>
-      <customDisplay/>
+      <customDisplay>{{velocity}}
+{{html wiki="false" clean="false"}}
+#if ($type == 'edit' || $type == 'search')
+  &lt;input type="text" name="$escapetool.xml($prefix)$escapetool.xml($name)" value="$!escapetool.xml($value)"/&gt;
+#elseif ("$!value" == '')
+  
+#elseif ($xwiki.exists($value))
+  &lt;a href="$escapetool.xml($xwiki.getURL($value))"&gt;$escapetool.xml($value)&lt;/a&gt;
+#else
+  $escapetool.xml($value)
+#end
+{{/html}}
+{{/velocity}}</customDisplay>
       <disabled>0</disabled>
       <name>document</name>
       <number>3</number>
@@ -109,9 +133,18 @@
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
       <validationRegExp/>
-      <picker>0</picker>
-      <size>30</size>
-      <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      <cache>0</cache>
+      <displayType>select</displayType>
+      <freeText>forbidden</freeText>
+      <largeStorage>0</largeStorage>
+      <multiSelect>0</multiSelect>
+      <relationalStorage>0</relationalStorage>
+      <separator> </separator>
+      <separators>|</separators>
+      <size>1</size>
+      <sort>none</sort>
+      <values>keywords=Spam keywords|ip_address=Spammer IP address|profile_links=Links in the profile of an untrusted user</values>
+      <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
     </reason>
     <source>
       <customDisplay/>
@@ -122,9 +155,18 @@
       <unmodifiable>0</unmodifiable>
       <validationMessage/>
       <validationRegExp/>
-      <picker>0</picker>
-      <size>30</size>
-      <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      <cache>0</cache>
+      <displayType>select</displayType>
+      <freeText>forbidden</freeText>
+      <largeStorage>0</largeStorage>
+      <multiSelect>0</multiSelect>
+      <relationalStorage>0</relationalStorage>
+      <separator> </separator>
+      <separators>|</separators>
+      <size>1</size>
+      <sort>none</sort>
+      <values>save=Save cancelled|scan=Found by a scan</values>
+      <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
     </source>
     <userDisabled>
       <customDisplay/>
@@ -156,5 +198,115 @@
       <size>80</size>
       <classType>com.xpn.xwiki.objects.classes.TextAreaClass</classType>
     </matches>
+    <status>
+      <cache>0</cache>
+      <customDisplay/>
+      <disabled>0</disabled>
+      <displayType>select</displayType>
+      <freeText>forbidden</freeText>
+      <largeStorage>0</largeStorage>
+      <multiSelect>0</multiSelect>
+      <name>status</name>
+      <number>9</number>
+      <prettyName>Status</prettyName>
+      <relationalStorage>0</relationalStorage>
+      <separator> </separator>
+      <separators>|</separators>
+      <size>1</size>
+      <sort>none</sort>
+      <unmodifiable>0</unmodifiable>
+      <validationMessage/>
+      <validationRegExp/>
+      <values>to_review=To review|handled=Handled automatically|spam=Confirmed spam|not_spam=Not spam</values>
+      <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
+    </status>
+    <reviewer>
+      <customDisplay>{{velocity}}
+{{html wiki="false" clean="false"}}
+#if ($type == 'edit' || $type == 'search')
+  &lt;input type="text" name="$escapetool.xml($prefix)$escapetool.xml($name)" value="$!escapetool.xml($value)"/&gt;
+#elseif ("$!value" == '')
+  
+#elseif ($xwiki.exists($value))
+  &lt;a href="$escapetool.xml($xwiki.getURL($value))"&gt;$escapetool.xml($value)&lt;/a&gt;
+#else
+  $escapetool.xml($value)
+#end
+{{/html}}
+{{/velocity}}</customDisplay>
+      <disabled>0</disabled>
+      <name>reviewer</name>
+      <number>10</number>
+      <prettyName>Reviewer</prettyName>
+      <unmodifiable>0</unmodifiable>
+      <validationMessage/>
+      <validationRegExp/>
+      <picker>0</picker>
+      <size>30</size>
+      <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+    </reviewer>
+    <reviewDate>
+      <customDisplay/>
+      <disabled>0</disabled>
+      <name>reviewDate</name>
+      <number>11</number>
+      <prettyName>Review Date</prettyName>
+      <unmodifiable>0</unmodifiable>
+      <validationMessage/>
+      <validationRegExp/>
+      <dateFormat>yyyy/MM/dd HH:mm:ss</dateFormat>
+      <emptyIsToday>0</emptyIsToday>
+      <picker>0</picker>
+      <size>20</size>
+      <classType>com.xpn.xwiki.objects.classes.DateClass</classType>
+    </reviewDate>
+    <reviewNote>
+      <customDisplay/>
+      <disabled>0</disabled>
+      <name>reviewNote</name>
+      <number>12</number>
+      <prettyName>Review Note</prettyName>
+      <unmodifiable>0</unmodifiable>
+      <validationMessage/>
+      <validationRegExp/>
+      <contenttype>PureText</contenttype>
+      <editor>Text</editor>
+      <restricted>0</restricted>
+      <rows>3</rows>
+      <size>60</size>
+      <classType>com.xpn.xwiki.objects.classes.TextAreaClass</classType>
+    </reviewNote>
   </class>
+  <object>
+    <name>AntiSpam.LogEntryClass</name>
+    <number>0</number>
+    <className>XWiki.ClassSheetBinding</className>
+    <guid>08b27f3c-91b8-46e6-96ba-ce824c9d966d</guid>
+    <class>
+      <name>XWiki.ClassSheetBinding</name>
+      <customClass/>
+      <customMapping/>
+      <defaultViewSheet/>
+      <defaultEditSheet/>
+      <defaultWeb/>
+      <nameField/>
+      <validationScript/>
+      <sheet>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <name>sheet</name>
+        <number>1</number>
+        <picker>0</picker>
+        <prettyName>Sheet</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </sheet>
+    </class>
+    <property>
+      <sheet>AntiSpam.LogEntrySheet</sheet>
+    </property>
+  </object>
 </xwikidoc>

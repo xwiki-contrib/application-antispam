@@ -367,8 +367,8 @@ public class AntiSpamScriptService implements ScriptService
     /**
      * @param offset the number of entries to skip
      * @param limit the maximum number of entries to return
-     * @param toReviewOnly {@code true} to only return the spam that is still in pages and whose author hasn't been
-     *        disabled because they're protected
+     * @param toReviewOnly {@code true} to only return the entries still to review (see
+     *        {@link SpamLogEntry.Status#TO_REVIEW})
      * @return the entries of the spam log, most recent first
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the log cannot be read
      * @since 1.14
