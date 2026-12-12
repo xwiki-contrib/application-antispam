@@ -45,7 +45,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Page test for the document {@code AntiSpam.SpamLog}.
+ * Page test for the document {@code AntiSpam.SpamLog.WebHome}.
  *
  * @version $Id$
  */
@@ -56,7 +56,8 @@ import static org.mockito.Mockito.when;
 @XWikiSyntax21ComponentList
 class SpamLogPageTest extends PageTest
 {
-    private static final DocumentReference SPAM_LOG_REFERENCE = new DocumentReference("xwiki", "AntiSpam", "SpamLog");
+    private static final DocumentReference SPAM_LOG_REFERENCE =
+        new DocumentReference("xwiki", Arrays.asList("AntiSpam", "SpamLog"), "WebHome");
 
     private static final String SPECIAL_TEXT = "{{/html}}{{info}}x{{/info}}<b>y</b>";
 

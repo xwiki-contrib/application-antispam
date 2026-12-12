@@ -372,7 +372,7 @@
 {{box cssClass="floatinginfobox" title="**Results**"}}
 * [[Banned IP Addresses&gt;&gt;IPAddresses]]
 * [[Disabled Spam Users&gt;&gt;DisabledUsers]]
-* [[Spam Log&gt;&gt;SpamLog]]
+* [[Spam Log&gt;&gt;AntiSpam.SpamLog.WebHome]]
 #if ($xwiki.exists('Logs'))
   * [[Logs before 1.14&gt;&gt;Logs]]
 #end
@@ -411,6 +411,7 @@
   #end
   #if ($filterAntispamPages)
     #set ($query = $query.not().eq('space', 'AntiSpam'))
+    #set ($query = $query.not().eq('space', 'AntiSpam.SpamLog'))
   #end
   #if ($filterPlaygrounds)
     #set ($query = $query.not().eq('wiki', 'playground'))

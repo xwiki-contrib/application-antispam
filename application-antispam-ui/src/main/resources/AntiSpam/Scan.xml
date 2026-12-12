@@ -62,7 +62,7 @@
   #set ($jobStatus = $job.status)
   #set ($jobRunning = true)
 #end
-The scan runs the checks done when saving pages on existing pages, to find the spam that went through them: content saved before a spam keyword was added, or that no rule caught. The authors of the spam found are disabled, unless they're protected (in which case the spam is logged as to review), and the spam is logged in the [[Spam Log&gt;&gt;SpamLog]].
+The scan runs the checks done when saving pages on existing pages, to find the spam that went through them: content saved before a spam keyword was added, or that no rule caught. The authors of the spam found are disabled, unless they're protected (in which case the spam is logged as to review), and the spam is logged in the [[Spam Log&gt;&gt;AntiSpam.SpamLog.WebHome]].
 
 The pages modified during the last 2 days are scanned every day, and all the user profiles every week, by the scheduler jobs [[Scan Recent Changes for Spam&gt;&gt;ScanJob]] and [[Scan User Profiles for Spam&gt;&gt;ProfileScanJob]].
 

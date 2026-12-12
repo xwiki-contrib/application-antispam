@@ -169,6 +169,30 @@ class SimpleSpamCheckerListenerTest
     }
 
     @Test
+    void onEventWhenDocumentInSpamLogSpace() throws Exception
+    {
+        DocumentReference documentReference =
+            new DocumentReference("wiki", Arrays.asList("AntiSpam", "SpamLog"), "Entry-20261212-091500-123");
+        XWikiContext xcontext = setUpSave();
+
+        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
+
+        verify(this.checker, never()).isSpam(any(Reader.class), any(Map.class));
+    }
+
+    @Test
+    void onEventWhenDocumentInSpamLogSpaceNotUnderTopLevelAntiSpam() throws Exception
+    {
+        DocumentReference documentReference =
+            new DocumentReference("wiki", Arrays.asList("Sandbox", "AntiSpam", "SpamLog"), "Page");
+        XWikiContext xcontext = setUpSave();
+
+        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
+
+        verify(this.checker).isSpam(any(Reader.class), any(Map.class));
+    }
+
+    @Test
     void onEventWhenForbiddenLinksInProfile() throws Exception
     {
         XWikiContext xcontext = setUpSave();

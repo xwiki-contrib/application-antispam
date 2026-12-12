@@ -56,6 +56,8 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
 {
     private static final String ANTISPAM_SPACE = "AntiSpam";
 
+    private static final String SPAM_LOG_SPACE = "SpamLog";
+
     private static final String DOCUMENT_PARAMETER = "documentReference";
 
     private static final String PROFILE_LINK_CONTEXT = "link added to a user profile by an untrusted user";
@@ -155,12 +157,18 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
     /**
      * @param documentReference the reference to the document being saved
      * @return {@code true} if the document is located directly in the application's top-level {@code AntiSpam} space
-     *         (e.g. {@code AntiSpam.Keywords}), {@code false} otherwise (e.g. for {@code Sandbox.AntiSpam.Page})
+     *         (e.g. {@code AntiSpam.Keywords}) or in the {@code AntiSpam.SpamLog} space holding the spam log entries
+     *         (which contain the spam they log), {@code false} otherwise (e.g. for {@code Sandbox.AntiSpam.Page} or
+     *         {@code AntiSpam.Other.Page})
      */
     private boolean isInAntiSpamSpace(DocumentReference documentReference)
     {
         EntityReference spaceReference = documentReference.getParent();
-        return ANTISPAM_SPACE.equals(spaceReference.getName())
-            && spaceReference.getParent().getType() == EntityType.WIKI;
+        EntityReference parentReference = spaceReference.getParent();
+        if (parentReference.getType() == EntityType.WIKI) {
+            return ANTISPAM_SPACE.equals(spaceReference.getName());
+        }
+        return SPAM_LOG_SPACE.equals(spaceReference.getName()) && ANTISPAM_SPACE.equals(parentReference.getName())
+            && parentReference.getParent().getType() == EntityType.WIKI;
     }
 }
