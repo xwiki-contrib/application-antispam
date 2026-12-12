@@ -31,7 +31,7 @@
   <author>xwiki:XWiki.Admin</author>
   <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
   <version>1.1</version>
-  <title>Delete Spam User and Pages</title>
+  <title>AntiSpam</title>
   <comment/>
   <minorEdit>false</minorEdit>
   <syntaxId>xwiki/2.1</syntaxId>
@@ -135,6 +135,10 @@
     &lt;div&gt;
       &lt;input type="checkbox" id="$event.id" name="event-${event.id}"/&gt;
       &lt;label for="$event.id"&gt;$outputMarkup&lt;/label&gt;
+      #if ($reviewButtons)
+        &lt;button type="submit" class="btn btn-default btn-xs" name="reviewedUpTo" value="$event.date.time"
+          title="Mark this change and the older ones as reviewed"&gt;Reviewed up to here&lt;/button&gt;
+      #end
     &lt;/div&gt;
   #else
     * $outputMarkup
@@ -148,7 +152,10 @@
 #macro(displayEventStreamPagination $filterKnownUsers $filterUserPages $filterPlayground $filterAntispamPages $filterCreateEvents $offset $limit $displayedCount)
   ## Carry over the current filters so that navigating doesn't reset them (the filters are form fields and thus they
   ## are not part of the current URL when the page has been reached through a navigation link).
-  #set ($navigationParameters = {})
+  #set ($navigationParameters = {'filtersSubmitted': 'true'})
+  #if ($onlyNotReviewed)
+    #set ($discard = $navigationParameters.put('onlyNotReviewed', 'on'))
+  #end
   #if ($filterKnownUsers)
     #set ($discard = $navigationParameters.put('filterKnownUsers', 'on'))
   #end
@@ -191,6 +198,9 @@
   &lt;form id="events" class="xform"&gt;
     #if ($filterFeature)
       &lt;div&gt;
+        &lt;input type="checkbox" id="onlyNotReviewed" name="onlyNotReviewed" #if ($onlyNotReviewed)checked#end/&gt;
+        &lt;label for="onlyNotReviewed"&gt;Only changes not reviewed yet&lt;/label&gt;
+        &lt;input type="hidden" name="filtersSubmitted" value="true"/&gt;
         &lt;input type="checkbox" id="filterKnownUsers" name="filterKnownUsers" #if ($filterKnownUsers)checked#end/&gt;
         &lt;label for="filterKnownUsers"&gt;Filter out known users&lt;/label&gt;
         &lt;input type="checkbox" id="filterUserPages" name="filterUserPages" #if ($filterUserPages)checked#end/&gt;
@@ -208,9 +218,26 @@
       &lt;/div&gt;
       &lt;p/&gt;
     #end
+    #set ($reviewButtons = $filterFeature)
+    #if ($filterFeature)
+      &lt;p id="reviewState"&gt;
+        #if ($reviewedUpTo)
+          #set ($reviewer = "$!reviewStateObject.getValue('reviewer')")
+          Reviewed up to $escapetool.xml($xwiki.formatDate($reviewedUpTo))#if ($reviewer != ''), by
+          #displayUser($reviewer, true)#end.
+        #else
+          The changes have never been marked as reviewed.
+        #end
+        #if ($offset == 0 &amp;&amp; !$events.isEmpty())
+          &lt;button type="submit" class="btn btn-default btn-xs" name="reviewedUpTo"
+            value="$events.get(0).date.time"&gt;Mark all as reviewed&lt;/button&gt;
+        #end
+      &lt;/p&gt;
+    #end
     #foreach ($event in $events)
       #displayEvent($event, false, true)
     #end
+    #set ($reviewButtons = false)
     #if ($events.isEmpty())
       No events
     #end
@@ -323,32 +350,176 @@
 {{/velocity}}
 
 {{velocity}}
-#if ("$!request.findInactiveUsers" == 'Find Inactive Users')
-  $response.sendRedirect($xwiki.getURL('AntiSpam.CleanInactiveUsers'))
-#elseif ("$!request.scanForSpam" == 'Scan for Spam')
-  $response.sendRedirect($xwiki.getURL('AntiSpam.Scan'))
-#elseif ("$!request.cleanUpUsers" == 'Clean Up Users')
-  $response.sendRedirect($xwiki.getURL('AntiSpam.Cleanup'))
+## Don't do any action if there's no valid CSRF token
+#set ($validCSRFToken = $services.csrf.isTokenValid($request.form_token))
+## ------------------------------------------------------------------------------------------------------------
+## Record until when the recent changes have been reviewed. The state is a date stored in AntiSpam.ReviewState,
+## so that reviewing doesn't modify the events, which belong to the event stream.
+## ------------------------------------------------------------------------------------------------------------
+#set ($reviewStateDoc = $xwiki.getDocument('AntiSpam.ReviewState'))
+#set ($reviewedUpToMillis = $numbertool.toNumber("$!request.reviewedUpTo"))
+#if ($validCSRFToken &amp;&amp; $reviewedUpToMillis)
+  #set ($reviewStateObject = $reviewStateDoc.getObject('AntiSpam.ReviewStateClass', true))
+  #set ($discard = $reviewStateObject.set('reviewedUpTo', $datetool.toDate($reviewedUpToMillis.longValue())))
+  #set ($discard = $reviewStateObject.set('reviewer', $services.model.serialize($xcontext.userReference, 'default')))
+  #set ($discard = $reviewStateObject.set('reviewDate', $datetool.date))
+  #set ($discard = $reviewStateDoc.setHidden(true))
+  #set ($discard = $reviewStateDoc.save('Marked the recent changes as reviewed'))
 #end
+#set ($reviewStateObject = $reviewStateDoc.getObject('AntiSpam.ReviewStateClass'))
+#set ($reviewedUpTo = $reviewStateObject.getValue('reviewedUpTo'))
+## The filters are checked by default: the hidden field tells that the form has been submitted.
+#set ($filtersSubmitted = "$!request.filtersSubmitted" != '')
+#set ($onlyNotReviewed = !$filtersSubmitted || $request.onlyNotReviewed == 'on')
+## ------------------------------------------------------------------------------------------------------------
+## Where the fight against spam stands
+## ------------------------------------------------------------------------------------------------------------
+#macro (antispamJobState $jobName)
+  #set ($jobState = '')
+  #set ($jobObject = $xwiki.getDocument("AntiSpam.$jobName").getObject('XWiki.SchedulerJobClass'))
+  #if ($jobObject &amp;&amp; "$!xwiki.scheduler" != '')
+    #set ($jobState = "$!xwiki.scheduler.getJobStatus($jobObject).value")
+  #end
+#end
+#macro (antispamStatusLabel $label $isOn)
+  &lt;span class="label #if ($isOn)label-success#{else}label-default#end"&gt;$escapetool.xml($label):
+    #if ($isOn)on#{else}off#end&lt;/span&gt;
+#end
+#set ($config = $xwiki.getDocument('AntiSpam.AntiSpamConfig').getObject('AntiSpam.AntiSpamConfigClass'))
+#set ($checkingActive = "$!config.getValue('active')" == '1')
+#set ($jobStates = {})
+#foreach ($jobName in ['ScanJob', 'ProfileScanJob', 'CleanupJob'])
+  #antispamJobState($jobName)
+  #set ($discard = $jobStates.put($jobName, $jobState == 'Normal'))
+#end
+#set ($sinceCalendar = $datetool.calendar)
+#set ($discard = $sinceCalendar.add(5, -30))
+#set ($since = $sinceCalendar.time)
+#set ($toReviewCount = $services.antispam.countLogEntries($NULL, $NULL, 'TO_REVIEW'))
+## The spammers deleted by the next cleanup, whether scheduled or started by hand (the delay defaults to 30 days).
+#set ($spammersToDelete = [])
+#set ($deletionDelay = $numbertool.toNumber("$!config.getValue('disabledUserDeletionDelay')"))
+#if ("$!deletionDelay" == '')
+  #set ($deletionDelay = 30)
+#end
+#if ($deletionDelay &gt; 0)
+  #set ($spammersToDelete = $services.antispam.getDisabledSpammers($deletionDelay.intValue()))
+#end
+#set ($blockedCount = $services.antispam.countLogEntries($since, 'SAVE', $NULL))
+#set ($scannedCount = $services.antispam.countLogEntries($since, 'SCAN', $NULL))
+#set ($spamLogURL = $xwiki.getURL('AntiSpam.SpamLog.WebHome'))
+#set ($adminURL = $xwiki.getURL('XWiki.XWikiPreferences', 'admin', 'editor=globaladmin&amp;section=AntiSpam'))
+{{html}}
+&lt;p id="antispamStatus"&gt;
+  #antispamStatusLabel('Spam checking', $checkingActive)
+  #antispamStatusLabel('Scan of the recent changes', $jobStates.ScanJob)
+  #antispamStatusLabel('Scan of the user profiles', $jobStates.ProfileScanJob)
+  #antispamStatusLabel('Clean up of the users', $jobStates.CleanupJob)
+&lt;/p&gt;
+#if (!$checkingActive || $toReviewCount &gt; 0 || !$spammersToDelete.isEmpty())
+  &lt;div id="antispamAttention"&gt;
+    #if (!$checkingActive)
+      &lt;div class="box errormessage"&gt;Spam checking is off: the spam saved in pages isn't blocked.
+        &lt;a href="$escapetool.xml($adminURL)"&gt;Turn it on&lt;/a&gt;&lt;/div&gt;
+    #end
+    #if ($toReviewCount &gt; 0)
+      &lt;div class="box warningmessage"&gt;&lt;strong&gt;$toReviewCount&lt;/strong&gt; spam log entries are to review: spam left
+        in pages by protected users.
+        &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.SpamLog.WebHome', 'view', 'toReview=true'))"&gt;Review
+        them&lt;/a&gt;&lt;/div&gt;
+    #end
+    #if (!$spammersToDelete.isEmpty())
+      &lt;div id="antispamSpammersToDelete" class="box warningmessage"&gt;&lt;strong&gt;$spammersToDelete.size()&lt;/strong&gt;
+        users disabled as spammers for more than $deletionDelay days will be moved to the recycle bin by the next
+        cleanup: enable again the ones disabled by mistake before.
+        &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.DisabledUsers'))"&gt;Disabled spam users&lt;/a&gt;&lt;/div&gt;
+    #end
+  &lt;/div&gt;
+#end
+&lt;div id="antispamStatistics" class="row"&gt;
+  #foreach ($statistic in [[$blockedCount, 'saves of spam blocked during the last 30 days'],
+      [$scannedCount, 'spam found by the scans during the last 30 days'],
+      [$toReviewCount, 'spam log entries to review']])
+    &lt;div class="col-xs-12 col-sm-4"&gt;
+      &lt;div class="well well-sm"&gt;&lt;span class="h3"&gt;$!statistic.get(0)&lt;/span&gt; $statistic.get(1)&lt;/div&gt;
+    &lt;/div&gt;
+  #end
+&lt;/div&gt;
+{{/html}}
+
+## Velocity removes the new line following a directive ending a line, which would join the list items.
+#set ($toReviewSuffix = '')
+#if ($toReviewCount &gt; 0)
+  #set ($toReviewSuffix = " ($toReviewCount to review)")
+#end
+#set ($jobLabels = {})
+#foreach ($jobName in ['ScanJob', 'ProfileScanJob', 'CleanupJob'])
+  #if ($jobStates.get($jobName))
+    #set ($discard = $jobLabels.put($jobName, 'on'))
+  #else
+    #set ($discard = $jobLabels.put($jobName, 'off'))
+  #end
+#end
+{{box cssClass="floatinginfobox" title="**Results**"}}
+* [[Spam Log&gt;&gt;AntiSpam.SpamLog.WebHome]]$toReviewSuffix
+* [[Banned IP Addresses&gt;&gt;IPAddresses]]
+* [[Disabled Spam Users&gt;&gt;DisabledUsers]]
+{{/box}}
+
+{{box cssClass="floatinginfobox" title="**Automation**"}}
+* [[Scan Recent Changes for Spam&gt;&gt;ScanJob]]: $jobLabels.ScanJob
+* [[Scan User Profiles for Spam&gt;&gt;ProfileScanJob]]: $jobLabels.ProfileScanJob
+* [[Clean Up Users&gt;&gt;CleanupJob]]: $jobLabels.CleanupJob ([[clean up now&gt;&gt;Cleanup||id="antispamCleanUpUsers"]])
+{{/box}}
+
+{{box cssClass="floatinginfobox" title="**Configuration**"}}
+* [[Settings&gt;&gt;path:$adminURL]]
+* [[Spam Keywords&gt;&gt;Keywords]]
+* [[Space Excludes&gt;&gt;Excludes]]
+* [[Allowed Link Domains&gt;&gt;AllowedDomains]]
+* [[Known Users&gt;&gt;KnownUsers]]
+* [[Known Groups&gt;&gt;KnownGroups]]
+* [[Links of this page&gt;&gt;HomeLinks]]
+{{/box}}
+
+#set ($homeLinksDoc = $xwiki.getDocument('AntiSpam.HomeLinks'))
+#if (!$homeLinksDoc.isNew() &amp;&amp; "$!homeLinksDoc.content.trim()" != '')
+  {{box cssClass="floatinginfobox" title="**Links**"}}
+  {{include reference="AntiSpam.HomeLinks" context="new"/}}
+  {{/box}}
+#end
+
+== Find spam ==
+
+#set ($scanJobStatus = $services.antispam.currentScanJobStatus)
+#set ($scanTab = $request.findTab == 'scan' || ("$!scanJobStatus" != '' &amp;&amp; $scanJobStatus.state != 'FINISHED'))
+{{html}}
+&lt;ul class="nav nav-tabs" role="tablist"&gt;
+  &lt;li role="presentation"#if (!$scanTab) class="active"#end&gt;&lt;a href="#antispamSearchPane" id="antispamSearchTab"
+    aria-controls="antispamSearchPane" role="tab" data-toggle="tab"&gt;Search pages and users&lt;/a&gt;&lt;/li&gt;
+  &lt;li role="presentation"#if ($scanTab) class="active"#end&gt;&lt;a href="#antispamScanPane" id="antispamScanForSpam"
+    aria-controls="antispamScanPane" role="tab" data-toggle="tab"&gt;Test keywords and scan&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+{{/html}}
+
+(% class="tab-content" %)
+(((
+(% id="antispamSearchPane" class="tab-pane#if (!$scanTab) active#end" role="tabpanel" %)
+(((
+Search a text in the content of all the pages, or list the changes of a user, then delete the matching pages, their authors and the authors' other changes.
 
 {{html}}
 &lt;form id="search" class="xform"&gt;
-  &lt;div&gt;&lt;input type="text" name="query" placeholder="Search..." value="$!escapetool.xml($request.query)"/&gt;&lt;/div&gt;
+  &lt;div&gt;&lt;input type="text" name="query" placeholder="Text to search..." value="$!escapetool.xml($request.query)"/&gt;&lt;/div&gt;
   &lt;div&gt;&lt;input type="text" name="user" placeholder="User..." value="$!escapetool.xml($request.user)"/&gt;&lt;/div&gt;
   ## CSRF protection
   &lt;input type="hidden" name="form_token" value="$!{services.csrf.getToken()}" /&gt;
   &lt;div&gt;
     &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="searchSpam" value="Search"
       class="button"/&gt;&lt;/span&gt;
-    &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="showas" value="Show Activity Stream"
-      class="button"/&gt;&lt;/span&gt;
-    &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="findInactiveUsers" value="Find Inactive Users"
-      class="button"/&gt;&lt;/span&gt;
-    &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="scanForSpam" value="Scan for Spam"
-      class="button"/&gt;&lt;/span&gt;
-    &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="cleanUpUsers" value="Clean Up Users"
-      class="button"/&gt;&lt;/span&gt;
     #if ("$!request.query" != '' || "$!request.user" != '')
+      &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="showas" value="Show Recent Changes"
+        class="button secondary"/&gt;&lt;/span&gt;
       &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="check" value="Check for Spam"
         class="button"/&gt;&lt;/span&gt;
       &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="delete" value="Delete"
@@ -359,27 +530,18 @@
     #end
   &lt;/div&gt;
 &lt;/form&gt;
+&lt;p&gt;&lt;a id="antispamFindInactiveUsers" href="$escapetool.xml($xwiki.getURL('AntiSpam.CleanInactiveUsers'))"&gt;Find
+  inactive users&lt;/a&gt;&lt;/p&gt;
 {{/html}}
+)))
 
-{{box cssClass="floatinginfobox" title="**Configuration**"}}
-* [[Spam Keywords&gt;&gt;Keywords]]
-* [[Space Excludes&gt;&gt;Excludes]]
-* [[Allowed Link Domains&gt;&gt;AllowedDomains]]
-* [[Known Users&gt;&gt;KnownUsers]]
-* [[Known Groups&gt;&gt;KnownGroups]]
-{{/box}}
+(% id="antispamScanPane" class="tab-pane#if ($scanTab) active#end" role="tabpanel" %)
+(((
+{{include reference="AntiSpam.Scan"/}}
+)))
+)))
 
-{{box cssClass="floatinginfobox" title="**Results**"}}
-* [[Banned IP Addresses&gt;&gt;IPAddresses]]
-* [[Disabled Spam Users&gt;&gt;DisabledUsers]]
-* [[Spam Log&gt;&gt;AntiSpam.SpamLog.WebHome]]
-#if ($xwiki.exists('Logs'))
-  * [[Logs before 1.14&gt;&gt;Logs]]
-#end
-{{/box}}
 
-## Don't do any action if there's no valid CSRF token
-#set ($validCSRFToken = $services.csrf.isTokenValid($request.form_token))
 
 ## ----------------------
 ## Delete events if asked
@@ -402,8 +564,15 @@
 #set ($filterAntispamPages = $request.filterAntispamPages == 'on')
 #set ($filterCreateEvents = $request.filterCreateEvents == 'on')
 #if (("$!request.query" == '' &amp;&amp; "$!request.user" == '') || "$!request.showas" != '')
-  == Latest Changes ==
+  == Review recent changes ==
+  The changes the checks may have missed. Use the filters to hide the changes that don't need a review.
+
   #set ($query = $services.antispam.createEventQuery())
+  #if ($onlyNotReviewed &amp;&amp; $reviewedUpTo)
+    #set ($query = $query.after($reviewedUpTo))
+  #end
+  ## Recording the review is a change that doesn't need any review.
+  #set ($query = $query.not().eq('document', 'xwiki:AntiSpam.ReviewState'))
   ## Only display "Pages" application events since for spam we're only interested in doc modifications
   #set ($query = $query.eq('application', 'xwiki'))
   #if ($filterUserPages)
@@ -596,8 +765,8 @@
     </property>
     <property>
       <code>require(['jquery'], function($) {
-  $('#filterKnownUsers, #filterUserPages, #filterPlaygrounds, #filterAntispamPages, #filterCreateEvents')
-    .change(function() {
+  $('#onlyNotReviewed, #filterKnownUsers, #filterUserPages, #filterPlaygrounds, #filterAntispamPages,'
+    + ' #filterCreateEvents').change(function() {
       // Go back to the first page of events since a different filter means a different list of events.
       $('#eventsOffset').val(0);
       $('#events').submit();

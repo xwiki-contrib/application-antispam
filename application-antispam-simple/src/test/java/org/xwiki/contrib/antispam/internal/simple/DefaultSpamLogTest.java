@@ -203,6 +203,27 @@ class DefaultSpamLogTest
     }
 
     @Test
+    void countEntries() throws Exception
+    {
+        Query query = mock(Query.class);
+        when(this.queryManager.createQuery(any(), eq(Query.XWQL))).thenReturn(query);
+        when(query.execute()).thenReturn(Collections.singletonList(3L), Collections.emptyList());
+        Date since = new Date();
+
+        assertEquals(3, this.spamLog.countEntries(since, SpamLogEntry.Source.SAVE, SpamLogEntry.Status.TO_REVIEW));
+        assertEquals(0, this.spamLog.countEntries(null, null, null));
+
+        verify(this.queryManager).createQuery("select count(doc.name) from Document doc, "
+            + "doc.object(AntiSpam.LogEntryClass) as entry where doc.space = 'AntiSpam.SpamLog' "
+            + "and entry.date >= :since and entry.source = :source and entry.status = :status", Query.XWQL);
+        verify(this.queryManager).createQuery("select count(doc.name) from Document doc, "
+            + "doc.object(AntiSpam.LogEntryClass) as entry where doc.space = 'AntiSpam.SpamLog'", Query.XWQL);
+        verify(query).bindValue("since", since);
+        verify(query).bindValue("source", "save");
+        verify(query).bindValue("status", "to_review");
+    }
+
+    @Test
     void hasEntry() throws Exception
     {
         Query query = mock(Query.class);

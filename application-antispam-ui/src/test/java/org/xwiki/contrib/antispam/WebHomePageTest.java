@@ -35,24 +35,31 @@ import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.eventstream.Event;
 import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.script.ModelScriptService;
 import org.xwiki.rendering.configuration.ExtendedRenderingConfiguration;
+import org.xwiki.rendering.internal.macro.box.DefaultBoxMacro;
+import org.xwiki.rendering.internal.macro.include.IncludeMacro;
 import org.xwiki.rendering.internal.macro.message.ErrorMessageMacro;
 import org.xwiki.rendering.internal.macro.message.InfoMessageMacro;
 import org.xwiki.rendering.internal.syntax.SyntaxConverter;
 import org.xwiki.rendering.macro.MacroCategoryManager;
 import org.xwiki.rendering.script.RenderingScriptService;
 import org.xwiki.script.service.ScriptService;
+import org.xwiki.security.authorization.Right;
 import org.xwiki.test.annotation.ComponentList;
 import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.test.page.HTML50ComponentList;
 import org.xwiki.test.page.PageTest;
 import org.xwiki.test.page.XWikiSyntax21ComponentList;
+import org.xwiki.user.internal.document.CurrentUserReferenceResolver;
 
 import com.xpn.xwiki.doc.XWikiDocument;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -65,13 +72,23 @@ import static org.mockito.Mockito.when;
     RenderingScriptService.class,
     SyntaxConverter.class,
     InfoMessageMacro.class,
-    ErrorMessageMacro.class
+    ErrorMessageMacro.class,
+    CurrentUserReferenceResolver.class,
+    ModelScriptService.class,
+    DefaultBoxMacro.class,
+    IncludeMacro.class
 })
 @HTML50ComponentList
 @XWikiSyntax21ComponentList
 class WebHomePageTest extends PageTest
 {
     private static final DocumentReference WEB_HOME_REFERENCE = new DocumentReference("xwiki", "AntiSpam", "WebHome");
+
+    private static final DocumentReference REVIEW_STATE_REFERENCE =
+        new DocumentReference("xwiki", "AntiSpam", "ReviewState");
+
+    private static final DocumentReference REVIEW_STATE_CLASS_REFERENCE =
+        new DocumentReference("xwiki", "AntiSpam", "ReviewStateClass");
 
     private static final String SPECIAL_NAME = "a]]{{info}}x{{/info}}<b>y</b>[[z";
 
@@ -154,6 +171,82 @@ class WebHomePageTest extends PageTest
         assertTrue(linkTexts.contains(authorReference.toString()), linkTexts.toString());
         String errorText = html.select(".box.errormessage").text();
         assertTrue(errorText.contains("This change was made by [" + authorReference + "]"), errorText);
+    }
+
+    @Test
+    void displayWhereTheFightAgainstSpamStands() throws Exception
+    {
+        when(this.antiSpamScriptService.countLogEntries(null, null, SpamLogEntry.Status.TO_REVIEW)).thenReturn(3L);
+        when(this.antiSpamScriptService.countLogEntries(any(), eq(SpamLogEntry.Source.SAVE), isNull()))
+            .thenReturn(7L);
+        when(this.antiSpamScriptService.countLogEntries(any(), eq(SpamLogEntry.Source.SCAN), isNull()))
+            .thenReturn(2L);
+        // The spammers are deleted after 30 days when the configuration doesn't say otherwise.
+        when(this.antiSpamScriptService.getDisabledSpammers(30))
+            .thenReturn(Arrays.asList(new DocumentReference("xwiki", "XWiki", "Spammer")));
+
+        loadPage(new DocumentReference("xwiki", "AntiSpam", "Scan"));
+
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        // The scan form is included in its tab.
+        assertEquals(1, html.select("#antispamScanPane form#scan").size(), html.html());
+
+        // The only rendering error is the one of the template macro, which isn't available in page tests.
+        assertEquals(List.of("Unknown macro: template. Click on this message for details."),
+            html.select(".xwikirenderingerror").eachText(), html.html());
+        assertEquals(List.of("Spam Log (3 to review)", "Banned IP Addresses", "Disabled Spam Users"),
+            html.select(".floatinginfobox").get(0).select("li").eachText());
+        assertEquals("Scan Recent Changes for Spam: off", html.select(".floatinginfobox").get(1).select("li").get(0)
+            .text());
+        // The AntiSpam configuration doesn't exist, so spam checking is off.
+        assertTrue(html.select("#antispamAttention .errormessage").text().startsWith("Spam checking is off"),
+            html.html());
+        assertTrue(html.select("#antispamAttention .warningmessage").text().startsWith("3 spam log entries"),
+            html.html());
+        assertTrue(html.select("#antispamSpammersToDelete").text().startsWith("1 users disabled as spammers for "
+            + "more than 30 days"), html.html());
+        assertEquals(Arrays.asList("7", "2", "3"),
+            html.select("#antispamStatistics .h3").stream().map(Element::text).collect(Collectors.toList()));
+        // The changes not reviewed yet are displayed by default.
+        assertTrue(html.select("#onlyNotReviewed").hasAttr("checked"), html.html());
+        assertTrue(html.select("#reviewState").text().contains("never been marked as reviewed"), html.html());
+    }
+
+    @Test
+    void markAsReviewed() throws Exception
+    {
+        loadPage(REVIEW_STATE_CLASS_REFERENCE);
+        this.context.setUserReference(new DocumentReference("xwiki", "XWiki", "Admin"));
+        for (String right : Arrays.asList("view", "edit")) {
+            when(this.oldcore.getMockRightService().hasAccessLevel(eq(right), any(),
+                eq("xwiki:AntiSpam.ReviewState"), any())).thenReturn(true);
+        }
+        when(this.oldcore.getMockContextualAuthorizationManager().hasAccess(Right.EDIT, REVIEW_STATE_REFERENCE))
+            .thenReturn(true);
+        when(this.oldcore.getMockAuthorizationManager().hasAccess(eq(Right.EDIT), any(), eq(REVIEW_STATE_REFERENCE)))
+            .thenReturn(true);
+        SimpleEventQuery query = new SimpleEventQuery();
+        when(this.antiSpamScriptService.createEventQuery()).thenReturn(query);
+        DocumentReference documentReference = createDocument("Sandbox", "Page");
+        List<Event> events = Arrays.asList(mockEvent("1", documentReference, documentReference));
+        when(this.antiSpamScriptService.searchEvents(any())).thenReturn(events);
+        this.request.put("reviewedUpTo", "1000");
+        this.request.put("form_token", "token");
+        when(this.csrfScriptService.isTokenValid("token")).thenReturn(true);
+
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertTrue(html.select(".xwikirenderingerror").isEmpty(), html.html());
+        XWikiDocument reviewState = this.xwiki.getDocument(REVIEW_STATE_REFERENCE, this.context);
+        assertEquals(new Date(1000), reviewState.getXObject(REVIEW_STATE_CLASS_REFERENCE).getDateValue("reviewedUpTo"));
+        assertEquals("xwiki:XWiki.Admin",
+            reviewState.getXObject(REVIEW_STATE_CLASS_REFERENCE).getStringValue("reviewer"));
+        assertTrue(reviewState.isHidden());
+        assertTrue(html.select("#reviewState").text().startsWith("Reviewed up to"), html.html());
+        // Only the changes made after the review are listed, each of them allowing to mark it as the last reviewed.
+        assertTrue(query.getConditions().toString().contains("date"), query.getConditions().toString());
+        assertEquals("0", html.select("#events button[name=reviewedUpTo][title]").attr("value"));
     }
 
     @Test

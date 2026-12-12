@@ -39,35 +39,36 @@
   <content>{{template name="job_macros.vm"/}}
 
 {{velocity}}
-#set ($jobStatus = $services.antispam.currentScanJobStatus)
-#set ($jobRunning = "$!jobStatus" != '' &amp;&amp; $jobStatus.state != 'FINISHED')
-#set ($testKeywords = "$!request.testKeywords" != '')
-#if (!$jobRunning &amp;&amp; ("$!request.scan" != '' || $testKeywords) &amp;&amp; $services.csrf.isTokenValid($request.form_token))
-  #set ($since = $NULL)
-  #set ($profilesOnly = false)
+#set ($scanJobStatus = $services.antispam.currentScanJobStatus)
+#set ($scanJobRunning = "$!scanJobStatus" != '' &amp;&amp; $scanJobStatus.state != 'FINISHED')
+#set ($scanTestKeywords = "$!request.testKeywords" != '')
+#if (!$scanJobRunning &amp;&amp; ("$!request.scan" != '' || $scanTestKeywords) &amp;&amp; $services.csrf.isTokenValid($request.form_token))
+  #set ($scanSince = $NULL)
+  #set ($scanProfilesOnly = false)
   #if ($request.scope == 'profiles')
-    #set ($profilesOnly = true)
+    #set ($scanProfilesOnly = true)
   #elseif ($request.scope != 'all')
-    #set ($days = $numbertool.toNumber($request.days))
-    #if ("$!days" == '' || $days &lt; 1)
-      #set ($days = 7)
+    #set ($scanDays = $numbertool.toNumber($request.days))
+    #if ("$!scanDays" == '' || $scanDays &lt; 1)
+      #set ($scanDays = 7)
     #end
-    #set ($since = $datetool.toDate($mathtool.sub($datetool.systemTime, $mathtool.mul($days.intValue(), 86400000))))
+    #set ($scanSince = $datetool.toDate($mathtool.sub($datetool.systemTime,
+      $mathtool.mul($scanDays.intValue(), 86400000))))
   #end
-  #if ($testKeywords)
-    #set ($job = $services.antispam.testKeywords($request.keywords, $since, $profilesOnly))
+  #if ($scanTestKeywords)
+    #set ($scanJob = $services.antispam.testKeywords($request.keywords, $scanSince, $scanProfilesOnly))
   #else
-    #set ($job = $services.antispam.scan($since, $profilesOnly))
+    #set ($scanJob = $services.antispam.scan($scanSince, $scanProfilesOnly))
   #end
-  #set ($jobStatus = $job.status)
-  #set ($jobRunning = true)
+  #set ($scanJobStatus = $scanJob.status)
+  #set ($scanJobRunning = true)
 #end
 The scan runs the checks done when saving pages on existing pages, to find the spam that went through them: content saved before a spam keyword was added, or that no rule caught. The authors of the spam found are disabled, unless they're protected (in which case the spam is logged as to review), and the spam is logged in the [[Spam Log&gt;&gt;AntiSpam.SpamLog.WebHome]].
 
 The pages modified during the last 2 days are scanned every day, and all the user profiles every week, by the scheduler jobs [[Scan Recent Changes for Spam&gt;&gt;ScanJob]] and [[Scan User Profiles for Spam&gt;&gt;ProfileScanJob]].
 
 {{html}}
-#if ($jobRunning)
+#if ($scanJobRunning)
   &lt;p&gt;Scanning...&lt;/p&gt;
 #else
   &lt;form id="scan" class="xform" method="post"&gt;
@@ -83,25 +84,27 @@ The pages modified during the last 2 days are scanned every day, and all the use
         legitimate content before adding them.&lt;/span&gt;&lt;/dt&gt;
       &lt;dd&gt;&lt;textarea id="keywords" name="keywords" rows="5"&gt;$!escapetool.xml($request.keywords)&lt;/textarea&gt;&lt;/dd&gt;
     &lt;/dl&gt;
+    ## Display the scan tab of the home page, which includes this page, once the scan is started.
+    &lt;input type="hidden" name="findTab" value="scan"/&gt;
     ## CSRF protection
     &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
     &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="scan" value="Scan" class="button"/&gt;&lt;/span&gt;
     &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="testKeywords" value="Test Keywords"
       class="button secondary"/&gt;&lt;/span&gt;
   &lt;/form&gt;
-  #if ("$!jobStatus" != '')
+  #if ("$!scanJobStatus" != '')
     ## Display all the messages of the last scan, since they list the pages found.
-    &lt;p&gt;Last scan, finished on $escapetool.xml($xwiki.formatDate($jobStatus.endDate)):&lt;/p&gt;
+    &lt;p&gt;Last scan, finished on $escapetool.xml($xwiki.formatDate($scanJobStatus.endDate)):&lt;/p&gt;
     &lt;ul id="scanResult"&gt;
-    #foreach ($logEvent in $jobStatus.logTail)
+    #foreach ($logEvent in $scanJobStatus.logTail)
       &lt;li class="log-item log-item-$escapetool.xml($logEvent.level.toString().toLowerCase())"&gt;##
 $escapetool.xml($logEvent.formattedMessage)&lt;/li&gt;
     #end
     &lt;/ul&gt;
   #end
 #end
-#if ($jobRunning)
-  #displayJobStatus($jobStatus)
+#if ($scanJobRunning)
+  #displayJobStatus($scanJobStatus)
 #end
 {{/html}}
 {{/velocity}}</content>

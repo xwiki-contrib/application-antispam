@@ -27,7 +27,7 @@ import org.openqa.selenium.WebElement;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
- * Represents the page of the AntiSpam application scanning pages for spam.
+ * Represents the tab of the AntiSpam home page scanning pages for spam and testing spam keywords.
  *
  * @version $Id$
  * @since 1.14
@@ -39,11 +39,11 @@ public class AntiSpamScanPage extends ViewPage
     private static final By RESULT = By.id("scanResult");
 
     /**
-     * @return the scan page
+     * @return the scan tab of the AntiSpam home page
      */
     public static AntiSpamScanPage gotoPage()
     {
-        getUtil().gotoPage("AntiSpam", "Scan");
+        getUtil().gotoPage("AntiSpam", "WebHome", "view", "findTab=scan");
         return new AntiSpamScanPage();
     }
 
@@ -97,7 +97,7 @@ public class AntiSpamScanPage extends ViewPage
             if (getDriver().findElementsWithoutWaiting(FORM).isEmpty()
                 || getDriver().findElementsWithoutWaiting(RESULT).isEmpty())
             {
-                getUtil().gotoPage("AntiSpam", "Scan");
+                getUtil().gotoPage("AntiSpam", "WebHome", "view", "findTab=scan");
                 return false;
             }
             return true;

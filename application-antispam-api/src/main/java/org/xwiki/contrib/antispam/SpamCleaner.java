@@ -25,6 +25,7 @@ import java.util.Set;
 
 import org.xwiki.component.annotation.Role;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.stability.Unstable;
 
 /**
  * Performs cleaning of spam.
@@ -91,6 +92,16 @@ public interface SpamCleaner
      */
     List<DocumentReference> getInactiveAuthors(int elapsedDays, boolean cleanAuthorsWithAvatars, int count)
         throws AntiSpamException;
+
+    /**
+     * @param elapsedDays the minimum number of days since the users have been disabled
+     * @return the users disabled because they contributed spam (and not enabled again since) for more than the passed
+     *         number of days, except the protected users: the users deleted by the cleanup
+     * @throws AntiSpamException if an error occurs
+     * @since 1.14
+     */
+    @Unstable
+    List<DocumentReference> getDisabledSpammers(int elapsedDays) throws AntiSpamException;
 
     /**
      * @return all the known users, i.e., users that should not be cleaned and that should be filtered out when listing
