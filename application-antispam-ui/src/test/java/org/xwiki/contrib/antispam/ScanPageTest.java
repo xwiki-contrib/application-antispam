@@ -71,7 +71,8 @@ class ScanPageTest extends PageTest
         this.antiSpamScriptService = mock(AntiSpamScriptService.class);
         this.componentManager.registerComponent(ScriptService.class, "antispam", this.antiSpamScriptService);
         Job job = mock(Job.class);
-        when(job.getStatus()).thenReturn(mock(JobStatus.class));
+        JobStatus jobStatus = mock(JobStatus.class);
+        when(job.getStatus()).thenReturn(jobStatus);
         when(this.antiSpamScriptService.scan(any(), anyBoolean())).thenReturn(job);
 
         this.csrfScriptService = mock(CSRFTokenScriptService.class);

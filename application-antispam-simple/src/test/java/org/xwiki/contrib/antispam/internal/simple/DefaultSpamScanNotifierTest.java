@@ -149,7 +149,7 @@ class DefaultSpamScanNotifierTest
     }
 
     @Test
-    void notifyWhenMailIsNotAvailable() throws Exception
+    void notifyWhenMailIsNotAvailable()
     {
         when(this.model.getScanNotificationEmails()).thenReturn(List.of("admin@example.org"));
         this.componentManager.unregisterComponent(MailSender.class, "default");

@@ -30,12 +30,14 @@ import javax.inject.Named;
 import javax.inject.Provider;
 
 import org.xwiki.component.annotation.Component;
+import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorsJob;
 import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.query.Query;
+import org.xwiki.query.QueryException;
 import org.xwiki.query.QueryManager;
 
 import com.xpn.xwiki.XWikiContext;
@@ -115,7 +117,7 @@ public class SpamCleanupJob extends DeleteAuthorsJob
         }
     }
 
-    private List<DocumentReference> getInactiveAuthors() throws Exception
+    private List<DocumentReference> getInactiveAuthors() throws AntiSpamException
     {
         List<DocumentReference> authorReferences = new ArrayList<>();
         int delay = this.model.getInactiveUserDeletionDelay();
@@ -128,7 +130,7 @@ public class SpamCleanupJob extends DeleteAuthorsJob
         return authorReferences;
     }
 
-    private List<DocumentReference> getDisabledAuthors(XWikiContext xcontext) throws Exception
+    private List<DocumentReference> getDisabledAuthors(XWikiContext xcontext) throws QueryException
     {
         List<DocumentReference> authorReferences = new ArrayList<>();
         int delay = this.model.getDisabledUserDeletionDelay();

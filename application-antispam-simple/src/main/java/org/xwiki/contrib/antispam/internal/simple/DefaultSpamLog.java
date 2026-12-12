@@ -48,6 +48,7 @@ import org.xwiki.rendering.syntax.Syntax;
 import org.xwiki.user.SuperAdminUserReference;
 
 import com.xpn.xwiki.XWikiContext;
+import com.xpn.xwiki.XWikiException;
 import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 
@@ -207,7 +208,7 @@ public class DefaultSpamLog implements SpamLog
     /**
      * @return a new document to store a log entry, named after the date of the entry so that the names sort by date
      */
-    private XWikiDocument getNewLogDocument(Date date, XWikiContext xcontext) throws Exception
+    private XWikiDocument getNewLogDocument(Date date, XWikiContext xcontext) throws XWikiException
     {
         String baseName = String.format("Entry-%s", new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT)
             .format(date));
@@ -220,7 +221,7 @@ public class DefaultSpamLog implements SpamLog
         return logDocument;
     }
 
-    private XWikiDocument getDocument(EntityReference reference, XWikiContext xcontext) throws Exception
+    private XWikiDocument getDocument(EntityReference reference, XWikiContext xcontext) throws XWikiException
     {
         return xcontext.getWiki().getDocument(reference, xcontext);
     }
