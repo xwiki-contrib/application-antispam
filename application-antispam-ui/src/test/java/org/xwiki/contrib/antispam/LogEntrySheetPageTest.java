@@ -136,10 +136,10 @@ class LogEntrySheetPageTest extends PageTest
     void review() throws Exception
     {
         allowEdit();
-        this.request.put("review", "Save the review");
-        this.request.put("form_token", "token");
-        this.request.put(STATUS, "not_spam");
-        this.request.put("note", "Legitimate support " + SPECIAL_TEXT);
+        this.stubRequest.put("review", "Save the review");
+        this.stubRequest.put("form_token", "token");
+        this.stubRequest.put(STATUS, "not_spam");
+        this.stubRequest.put("note", "Legitimate support " + SPECIAL_TEXT);
 
         Document html = render();
 
@@ -157,9 +157,9 @@ class LogEntrySheetPageTest extends PageTest
     void reviewWithInvalidToken() throws Exception
     {
         allowEdit();
-        this.request.put("review", "Save the review");
-        this.request.put("form_token", "invalid");
-        this.request.put(STATUS, "spam");
+        this.stubRequest.put("review", "Save the review");
+        this.stubRequest.put("form_token", "invalid");
+        this.stubRequest.put(STATUS, "spam");
 
         Document html = render();
 
@@ -255,8 +255,8 @@ class LogEntrySheetPageTest extends PageTest
         assertEquals("btn btn-default", html.select("#spamLogEntryActions input[type=submit]").attr("class"));
         assertEquals("btn btn-primary", html.select("#spamLogEntryReview input[name=review]").attr("class"));
 
-        this.request.put("allowDomain", "company.example");
-        this.request.put("form_token", "token");
+        this.stubRequest.put("allowDomain", "company.example");
+        this.stubRequest.put("form_token", "token");
         html = render();
 
         assertTrue(html.text().contains("The domain is allowed."), html.text());
@@ -272,8 +272,8 @@ class LogEntrySheetPageTest extends PageTest
         XWikiDocument domains = new XWikiDocument(new DocumentReference("xwiki", "AntiSpam", "AllowedDomains"));
         domains.setContent("github.com");
         this.xwiki.saveDocument(domains, this.context);
-        this.request.put("allowDomain", "evil.example/x");
-        this.request.put("form_token", "token");
+        this.stubRequest.put("allowDomain", "evil.example/x");
+        this.stubRequest.put("form_token", "token");
 
         assertTrue(render().text().contains("The domain cannot be allowed."));
         assertEquals("github.com", this.xwiki.getDocument(domains.getDocumentReference(), this.context).getContent());
@@ -283,8 +283,8 @@ class LogEntrySheetPageTest extends PageTest
     void allowADomainWithAnInvalidToken() throws Exception
     {
         allowEdit();
-        this.request.put("allowDomain", "other.example");
-        this.request.put("form_token", "invalid");
+        this.stubRequest.put("allowDomain", "other.example");
+        this.stubRequest.put("form_token", "invalid");
 
         assertTrue(render().text().contains("Nothing has been done since the request has expired."));
         assertTrue(this.xwiki.getDocument(new DocumentReference("xwiki", "AntiSpam", "AllowedDomains"), this.context)
@@ -321,12 +321,12 @@ class LogEntrySheetPageTest extends PageTest
 
     private Document confirmSpam(boolean confirmed) throws Exception
     {
-        this.request.put("review", "Save the review");
-        this.request.put("form_token", "token");
-        this.request.put(STATUS, "spam");
-        this.request.put("note", "Spam " + SPECIAL_TEXT);
+        this.stubRequest.put("review", "Save the review");
+        this.stubRequest.put("form_token", "token");
+        this.stubRequest.put(STATUS, "spam");
+        this.stubRequest.put("note", "Spam " + SPECIAL_TEXT);
         if (confirmed) {
-            this.request.put("confirmPurge", "Delete and confirm the spam");
+            this.stubRequest.put("confirmPurge", "Delete and confirm the spam");
         }
         return render();
     }

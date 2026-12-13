@@ -26,9 +26,10 @@ import java.util.Map;
 import javax.inject.Inject;
 import javax.inject.Named;
 import javax.inject.Singleton;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.slf4j.Logger;
 import org.xwiki.bridge.event.DocumentCreatingEvent;
 import org.xwiki.bridge.event.DocumentUpdatingEvent;
@@ -133,8 +134,8 @@ public class SimpleSpamCheckerListener implements EventListener
 
                 // Cancel the event
                 String message = getSpamMessage(entry, document.getDocumentReference(), currentUserReference);
-                if (event instanceof CancelableEvent) {
-                    ((CancelableEvent) event).cancel(message);
+                if (event instanceof CancelableEvent cancelableEvent) {
+                    cancelableEvent.cancel(message);
                 } else {
                     // We're on a version of XWiki that doesn't support cancelling Document saving events. Thus, we
                     // throw an Error (and not an Exception since that one would be caught by the Observation Manager)
@@ -188,7 +189,7 @@ public class SimpleSpamCheckerListener implements EventListener
 
     private String removeNewLines(String input)
     {
-        return StringUtils.replace(input, "\n", "<NL>");
+        return Strings.CS.replace(input, "\n", "<NL>");
     }
 
     /**
@@ -227,10 +228,10 @@ public class SimpleSpamCheckerListener implements EventListener
     {
         String ip = null;
         Request request = this.container.getRequest();
-        if (request instanceof ServletRequest) {
+        if (request instanceof ServletRequest servletContainerRequest) {
             // First check if there's a XFF header
             // See https://en.wikipedia.org/wiki/X-Forwarded-For
-            HttpServletRequest servletRequest = ((ServletRequest) request).getHttpServletRequest();
+            HttpServletRequest servletRequest = servletContainerRequest.getRequest();
             String xffHeaderValue = servletRequest.getHeader("X-Forwarded-For");
             if (!StringUtils.isBlank(xffHeaderValue)) {
                 // The header value is a list, and we need to take the right IP. Deciding which one to take depends on

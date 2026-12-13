@@ -115,8 +115,12 @@ class DefaultSpamCheckerModelTest
         when(this.userDocumentReferenceResolver.resolve("xwiki:XWiki.Other"))
             .thenReturn(new DocumentReference("xwiki", "XWiki", "Other"));
         XWikiDocument document = mock(XWikiDocument.class);
-        when(document.getContent()).thenReturn("# Disabled users\nxwiki:XWiki.Spammer1\n\nXWiki.Spammer2 \n"
-            + "xwiki:XWiki.Other");
+        when(document.getContent()).thenReturn("""
+            # Disabled users
+            xwiki:XWiki.Spammer1
+
+            XWiki.Spammer2\s
+            xwiki:XWiki.Other""");
         when(document.getAuthors()).thenReturn(new DefaultDocumentAuthors(document));
         when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", "AntiSpam", "DisabledUsers"),
             this.xcontext)).thenReturn(document);

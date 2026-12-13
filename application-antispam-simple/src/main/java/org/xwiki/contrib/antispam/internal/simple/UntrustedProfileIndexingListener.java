@@ -29,6 +29,8 @@ import javax.inject.Singleton;
 import org.slf4j.Logger;
 import org.xwiki.bridge.event.ActionExecutingEvent;
 import org.xwiki.component.annotation.Component;
+import org.xwiki.container.Container;
+import org.xwiki.container.Response;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.model.EntityType;
@@ -37,9 +39,7 @@ import org.xwiki.model.reference.EntityReference;
 import org.xwiki.observation.EventListener;
 import org.xwiki.observation.event.Event;
 
-import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.doc.XWikiDocument;
-import com.xpn.xwiki.web.XWikiResponse;
 
 /**
  * Asks search engines not to index the profiles of untrusted users nor follow their links, so that spammers gain
@@ -75,6 +75,9 @@ public class UntrustedProfileIndexingListener implements EventListener
     @Inject
     private UserTrustManager userTrustManager;
 
+    @Inject
+    private Container container;
+
     @Override
     public String getName()
     {
@@ -90,12 +93,11 @@ public class UntrustedProfileIndexingListener implements EventListener
     @Override
     public void onEvent(Event event, Object source, Object data)
     {
-        if (!(source instanceof XWikiDocument) || !(data instanceof XWikiContext)) {
+        if (!(source instanceof XWikiDocument)) {
             return;
         }
         XWikiDocument document = (XWikiDocument) source;
-        XWikiContext xcontext = (XWikiContext) data;
-        XWikiResponse response = xcontext.getResponse();
+        Response response = this.container.getResponse();
         if (response == null || document.getXObject(USER_XCLASS_REFERENCE) == null
             || !this.model.isUntrustedProfileIndexingPrevented())
         {

@@ -28,8 +28,10 @@ import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.rendering.configuration.ExtendedRenderingConfiguration;
+import org.xwiki.rendering.internal.macro.DefaultMacroIdFactory;
 import org.xwiki.rendering.internal.macro.message.InfoMessageMacro;
 import org.xwiki.rendering.internal.syntax.SyntaxConverter;
+import org.xwiki.rendering.internal.util.XWikiSyntaxEscaper;
 import org.xwiki.rendering.macro.MacroCategoryManager;
 import org.xwiki.rendering.script.RenderingScriptService;
 import org.xwiki.script.service.ScriptService;
@@ -53,6 +55,8 @@ import static org.mockito.Mockito.when;
  */
 @ComponentList({
     RenderingScriptService.class,
+    DefaultMacroIdFactory.class,
+    XWikiSyntaxEscaper.class,
     SyntaxConverter.class,
     InfoMessageMacro.class
 })
@@ -105,7 +109,7 @@ class CleanInactiveUsersPageTest extends PageTest
     void displayFormWithSpecialCharactersInLimitParameter() throws Exception
     {
         String limit = "\"/>{{/html}}{{info}}x{{/info}}<b>y</b>";
-        this.request.put("limit", limit);
+        this.stubRequest.put("limit", limit);
 
         Document html = renderHTMLPage(CLEAN_INACTIVE_USERS_REFERENCE);
 

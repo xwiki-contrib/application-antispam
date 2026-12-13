@@ -19,9 +19,7 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
-import java.io.IOException;
 import java.io.StringReader;
-import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -147,12 +145,7 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     @Override
     public List<String> parseKeywords(String content)
     {
-        try {
-            return parseContentByLine(content);
-        } catch (IOException e) {
-            // Cannot happen since the content is read from a string.
-            throw new UncheckedIOException(e);
-        }
+        return parseContentByLine(content);
     }
 
     @Override
@@ -417,7 +410,7 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
         return xcontext.getWiki();
     }
 
-    private List<String> parseContentByLine(String content) throws IOException
+    private List<String> parseContentByLine(String content)
     {
         List<String> result = new ArrayList<>();
         for (String line : IOUtils.readLines(new StringReader(content))) {

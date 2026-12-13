@@ -29,7 +29,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 
 import javax.inject.Inject;
 import javax.inject.Named;
@@ -335,7 +334,7 @@ public class DefaultSpamCleaner implements SpamCleaner
                 query.eq(Event.FIELD_USER, serializedAuthorReference);
                 List<Event> events;
                 try (EventSearchResult result = this.eventStore.search(query)) {
-                    events = result.stream().collect(Collectors.toList());
+                    events = result.stream().toList();
                 }
                 if (events.isEmpty()) {
                     break;
