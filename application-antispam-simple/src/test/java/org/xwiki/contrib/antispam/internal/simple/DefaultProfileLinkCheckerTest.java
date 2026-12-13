@@ -19,9 +19,12 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.net.URL;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+
+import javax.inject.Provider;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,7 +34,10 @@ import org.xwiki.model.reference.EntityReference;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
+import org.xwiki.wiki.descriptor.WikiDescriptor;
+import org.xwiki.wiki.descriptor.WikiDescriptorManager;
 
+import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 
@@ -63,6 +69,14 @@ class DefaultProfileLinkCheckerTest
     @MockComponent
     private UserTrustManager userTrustManager;
 
+    @MockComponent
+    private WikiDescriptorManager wikiDescriptorManager;
+
+    @MockComponent
+    private Provider<XWikiContext> contextProvider;
+
+    private XWikiContext xcontext;
+
     private XWikiDocument profile;
 
     private BaseObject userObject;
@@ -74,6 +88,8 @@ class DefaultProfileLinkCheckerTest
     {
         when(this.model.isProfileLinkCheckActive()).thenReturn(true);
         when(this.model.getAllowedDomains()).thenReturn(Arrays.asList("github.com", " XWiki.org "));
+        this.xcontext = mock(XWikiContext.class);
+        when(this.contextProvider.get()).thenReturn(this.xcontext);
 
         this.userObject = new BaseObject();
         this.commentObject = new BaseObject();
@@ -101,7 +117,7 @@ class DefaultProfileLinkCheckerTest
         when(this.profile.getContent()).thenReturn("[[bet>>url:https://www.Bet953.com/en/]] casino");
         this.commentObject.setLargeStringValue("comment", "Visit ftp://files.example.org/promo|now");
 
-        List<String> links = this.checker.getForbiddenLinks(this.profile, USER_REFERENCE);
+        List<String> links = this.checker.getForbiddenLinks(this.profile, null, USER_REFERENCE);
 
         // Each link is reported once even when present several times.
         assertEquals(Arrays.asList("https://www.Bet953.com/en/", "http://www.kzd-cncmachining.com/",
@@ -114,7 +130,7 @@ class DefaultProfileLinkCheckerTest
         this.userObject.setLargeStringValue("comment",
             "See https://github.com/someone, https://www.xwiki.org/xwiki/bin/view/Main/ and https://GitHub.com.");
 
-        assertTrue(this.checker.getForbiddenLinks(this.profile, USER_REFERENCE).isEmpty());
+        assertTrue(this.checker.getForbiddenLinks(this.profile, null, USER_REFERENCE).isEmpty());
     }
 
     @Test
@@ -124,7 +140,41 @@ class DefaultProfileLinkCheckerTest
             "https://github.com@evil.example/ and https://notgithub.com/ and https://github.com.evil.example:8080/");
 
         assertEquals(Arrays.asList("https://github.com@evil.example/", "https://notgithub.com/",
-            "https://github.com.evil.example:8080/"), this.checker.getForbiddenLinks(this.profile, USER_REFERENCE));
+            "https://github.com.evil.example:8080/"), this.checker.getForbiddenLinks(this.profile, null, USER_REFERENCE));
+    }
+
+    @Test
+    void getForbiddenLinksIgnoresTheLinksToTheWikiItself() throws Exception
+    {
+        when(this.xcontext.getURL()).thenReturn(new URL("http://localhost:8080/xwiki/bin/view/XWiki/Spammer"));
+        WikiDescriptor mainWiki = new WikiDescriptor("xwiki", "xwiki");
+        WikiDescriptor subwiki = new WikiDescriptor("sub", "sub.example.org");
+        subwiki.addAlias("Other.Example.net");
+        when(this.wikiDescriptorManager.getAll()).thenReturn(Arrays.asList(mainWiki, subwiki));
+        this.userObject.setLargeStringValue("comment", "See http://localhost:8080/xwiki/bin/view/Main/, "
+            + "https://sub.example.org/xwiki/, https://www.other.example.net/ and https://evil.xwiki/");
+
+        // The alias "xwiki" of the main wiki isn't a domain, so it doesn't allow its "subdomains".
+        assertEquals(Arrays.asList("https://evil.xwiki/"),
+            this.checker.getForbiddenLinks(this.profile, null, USER_REFERENCE));
+    }
+
+    @Test
+    void getForbiddenLinksIgnoresTheLinksAlreadyInThePreviousVersion() throws Exception
+    {
+        // E.g. an admin added a link to the profile, and the user then saves their profile.
+        XWikiDocument previousProfile = mock(XWikiDocument.class);
+        when(previousProfile.getTitle()).thenReturn("");
+        when(previousProfile.getContent()).thenReturn("Works at https://company.example/");
+        when(previousProfile.getXObjects(any())).thenReturn(Collections.emptyList());
+        this.userObject.setLargeStringValue("comment", "https://company.example/");
+
+        assertTrue(this.checker.getForbiddenLinks(this.profile, previousProfile, USER_REFERENCE).isEmpty());
+        verify(this.userTrustManager, never()).isTrustedUser(any(), any());
+
+        this.userObject.setLargeStringValue("comment", "https://company.example/ and https://spam.example/");
+        assertEquals(Arrays.asList("https://spam.example/"),
+            this.checker.getForbiddenLinks(this.profile, previousProfile, USER_REFERENCE));
     }
 
     @Test
@@ -133,7 +183,7 @@ class DefaultProfileLinkCheckerTest
         this.userObject.setLargeStringValue("comment", "My site: https://example.org");
         when(this.userTrustManager.isTrustedUser(USER_REFERENCE, USER_REFERENCE)).thenReturn(true);
 
-        assertTrue(this.checker.getForbiddenLinks(this.profile, USER_REFERENCE).isEmpty());
+        assertTrue(this.checker.getForbiddenLinks(this.profile, null, USER_REFERENCE).isEmpty());
     }
 
     @Test
@@ -141,7 +191,7 @@ class DefaultProfileLinkCheckerTest
     {
         this.userObject.setLargeStringValue("comment", "I write documentation, mail me at someone@example.org");
 
-        assertTrue(this.checker.getForbiddenLinks(this.profile, USER_REFERENCE).isEmpty());
+        assertTrue(this.checker.getForbiddenLinks(this.profile, null, USER_REFERENCE).isEmpty());
         verify(this.userTrustManager, never()).isTrustedUser(any(), any());
     }
 
@@ -151,7 +201,7 @@ class DefaultProfileLinkCheckerTest
         XWikiDocument document = mock(XWikiDocument.class);
         when(document.getContent()).thenReturn("https://example.org");
 
-        assertTrue(this.checker.getForbiddenLinks(document, USER_REFERENCE).isEmpty());
+        assertTrue(this.checker.getForbiddenLinks(document, null, USER_REFERENCE).isEmpty());
         verify(this.userTrustManager, never()).isTrustedUser(any(), any());
     }
 
@@ -161,6 +211,6 @@ class DefaultProfileLinkCheckerTest
         this.userObject.setLargeStringValue("comment", "https://example.org");
         when(this.model.isProfileLinkCheckActive()).thenReturn(false);
 
-        assertTrue(this.checker.getForbiddenLinks(this.profile, USER_REFERENCE).isEmpty());
+        assertTrue(this.checker.getForbiddenLinks(this.profile, null, USER_REFERENCE).isEmpty());
     }
 }

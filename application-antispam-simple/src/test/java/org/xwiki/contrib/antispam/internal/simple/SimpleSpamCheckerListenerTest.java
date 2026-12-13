@@ -198,7 +198,10 @@ class SimpleSpamCheckerListenerTest
         XWikiContext xcontext = setUpSave();
         DocumentReference userReference = new DocumentReference("userwiki", "userspace", "userpage");
         XWikiDocument profile = createDocument(userReference, xcontext);
-        when(this.profileLinkChecker.getForbiddenLinks(profile, userReference))
+        // Only the links that the save adds are the author's: the checker compares with the document before the save.
+        XWikiDocument previousProfile = mock(XWikiDocument.class);
+        when(profile.getOriginalDocument()).thenReturn(previousProfile);
+        when(this.profileLinkChecker.getForbiddenLinks(profile, previousProfile, userReference))
             .thenReturn(Arrays.asList("https://bqplate.in/", "https://www.bet953.com/en/"));
         DocumentUpdatingEvent event = new DocumentUpdatingEvent();
 
@@ -287,7 +290,7 @@ class SimpleSpamCheckerListenerTest
         this.listener.onEvent(new DocumentUpdatingEvent(),
             createDocument(new DocumentReference("wiki", "XWiki", "User"), xcontext), xcontext);
 
-        verify(this.profileLinkChecker, never()).getForbiddenLinks(any(), any());
+        verify(this.profileLinkChecker, never()).getForbiddenLinks(any(), any(), any());
     }
 
     private XWikiContext setUpSave() throws Exception

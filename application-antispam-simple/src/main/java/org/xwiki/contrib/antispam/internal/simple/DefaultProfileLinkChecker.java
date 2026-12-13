@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -28,6 +29,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.inject.Inject;
+import javax.inject.Provider;
 import javax.inject.Singleton;
 
 import org.apache.commons.lang3.StringUtils;
@@ -37,7 +39,11 @@ import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.model.EntityType;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.EntityReference;
+import org.xwiki.wiki.descriptor.WikiDescriptor;
+import org.xwiki.wiki.descriptor.WikiDescriptorManager;
+import org.xwiki.wiki.manager.WikiManagerException;
 
+import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 import com.xpn.xwiki.objects.BaseProperty;
@@ -75,15 +81,24 @@ public class DefaultProfileLinkChecker implements ProfileLinkChecker
     @Inject
     private UserTrustManager userTrustManager;
 
+    @Inject
+    private WikiDescriptorManager wikiDescriptorManager;
+
+    @Inject
+    private Provider<XWikiContext> contextProvider;
+
     @Override
-    public List<String> getForbiddenLinks(XWikiDocument document, DocumentReference authorReference)
-        throws AntiSpamException
+    public List<String> getForbiddenLinks(XWikiDocument document, XWikiDocument previousDocument,
+        DocumentReference authorReference) throws AntiSpamException
     {
         // Check the cheapest conditions first, since this is called for every document saved.
         if (!this.model.isProfileLinkCheckActive() || document.getXObject(USER_XCLASS_REFERENCE) == null) {
             return Collections.emptyList();
         }
         List<String> forbiddenLinks = getLinksToForbiddenDomains(getUserText(document));
+        if (!forbiddenLinks.isEmpty() && previousDocument != null) {
+            forbiddenLinks.removeAll(getLinksToForbiddenDomains(getUserText(previousDocument)));
+        }
         if (forbiddenLinks.isEmpty()
             || this.userTrustManager.isTrustedUser(authorReference, document.getDocumentReference()))
         {
@@ -117,16 +132,17 @@ public class DefaultProfileLinkChecker implements ProfileLinkChecker
         return builder.toString();
     }
 
-    private List<String> getLinksToForbiddenDomains(String content)
+    private List<String> getLinksToForbiddenDomains(String content) throws AntiSpamException
     {
-        List<String> allowedDomains = new ArrayList<>();
-        for (String allowedDomain : this.model.getAllowedDomains()) {
-            allowedDomains.add(allowedDomain.trim().toLowerCase(Locale.ROOT));
-        }
+        List<String> allowedDomains = null;
         List<String> forbiddenLinks = new ArrayList<>();
         Matcher matcher = URL_PATTERN.matcher(content);
         while (matcher.find()) {
-            String host = StringUtils.removeEnd(matcher.group(1).toLowerCase(Locale.ROOT), ".");
+            // Only compute the allowed domains when the content has links, since most saved documents have none.
+            if (allowedDomains == null) {
+                allowedDomains = getAllowedDomains();
+            }
+            String host = normalizeHost(matcher.group(1));
             if (!isAllowedHost(host, allowedDomains) && !forbiddenLinks.contains(matcher.group())) {
                 forbiddenLinks.add(matcher.group());
             }
@@ -134,10 +150,43 @@ public class DefaultProfileLinkChecker implements ProfileLinkChecker
         return forbiddenLinks;
     }
 
+    /**
+     * @return the domains listed in {@code AntiSpam.AllowedDomains}, and the hosts of the wiki itself: the host of the
+     *         current request and the aliases of all the wikis, since links to the wiki's own pages are not spam
+     */
+    private List<String> getAllowedDomains() throws AntiSpamException
+    {
+        List<String> allowedDomains = new ArrayList<>();
+        for (String allowedDomain : this.model.getAllowedDomains()) {
+            allowedDomains.add(normalizeHost(allowedDomain));
+        }
+        URL requestURL = this.contextProvider.get().getURL();
+        if (requestURL != null && StringUtils.isNotEmpty(requestURL.getHost())) {
+            allowedDomains.add(normalizeHost(requestURL.getHost()));
+        }
+        try {
+            for (WikiDescriptor wikiDescriptor : this.wikiDescriptorManager.getAll()) {
+                for (String alias : wikiDescriptor.getAliases()) {
+                    allowedDomains.add(normalizeHost(alias));
+                }
+            }
+        } catch (WikiManagerException e) {
+            throw new AntiSpamException("Failed to get the aliases of the wikis", e);
+        }
+        return allowedDomains;
+    }
+
+    private String normalizeHost(String host)
+    {
+        return StringUtils.removeEnd(host.trim().toLowerCase(Locale.ROOT), ".");
+    }
+
     private boolean isAllowedHost(String host, List<String> allowedDomains)
     {
         for (String allowedDomain : allowedDomains) {
-            if (host.equals(allowedDomain) || host.endsWith('.' + allowedDomain)) {
+            // An alias is not a domain: "xwiki" (the alias of the main wiki when no domain is configured) mustn't
+            // allow "example.xwiki".
+            if (host.equals(allowedDomain) || (allowedDomain.contains(".") && host.endsWith('.' + allowedDomain))) {
                 return true;
             }
         }

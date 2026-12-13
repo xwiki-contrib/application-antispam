@@ -107,7 +107,9 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
             reason = result.getMatchedContent().isEmpty() ? SpamLogEntry.Reason.IP_ADDRESS
                 : SpamLogEntry.Reason.KEYWORDS;
         } else {
-            result = checkProfileLinks(document, authorReference);
+            // When saving, only the links that the save adds are the author's doing.
+            result = checkProfileLinks(document,
+                source == SpamLogEntry.Source.SAVE ? document.getOriginalDocument() : null, authorReference);
             reason = SpamLogEntry.Reason.PROFILE_LINKS;
         }
         SpamLogEntry entry = null;
@@ -140,10 +142,11 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
     /**
      * Consider as spam a user profile in which an untrusted user adds links to domains that are not allowed.
      */
-    private SpamCheckerResult checkProfileLinks(XWikiDocument document, DocumentReference authorReference)
-        throws AntiSpamException
+    private SpamCheckerResult checkProfileLinks(XWikiDocument document, XWikiDocument previousDocument,
+        DocumentReference authorReference) throws AntiSpamException
     {
-        List<String> forbiddenLinks = this.profileLinkChecker.getForbiddenLinks(document, authorReference);
+        List<String> forbiddenLinks =
+            this.profileLinkChecker.getForbiddenLinks(document, previousDocument, authorReference);
         if (forbiddenLinks.isEmpty()) {
             return new SpamCheckerResult(false);
         }

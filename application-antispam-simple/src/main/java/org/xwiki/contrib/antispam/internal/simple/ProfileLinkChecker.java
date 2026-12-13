@@ -40,14 +40,17 @@ import com.xpn.xwiki.doc.XWikiDocument;
 public interface ProfileLinkChecker
 {
     /**
-     * @param document the document being saved, in which links are looked for in the text that users write in their
-     *        profile: the content, the title, the user xobject and the comments
+     * @param document the document being saved or scanned, in which links are looked for in the text that users write
+     *        in their profile: the content, the title, the user xobject and the comments
+     * @param previousDocument the document before the save, whose links are not the author's doing (e.g. a link that
+     *        an admin added, kept when the user saves their profile), or {@code null} to check all the links of the
+     *        document (e.g. when scanning it, or when it's new)
      * @param authorReference the reference to the user saving the document, {@code null} for the guest user
-     * @return the external links (URLs) that are forbidden: links to domains that are not allowed, when the document
-     *         is a user profile, the author is not trusted (see {@link UserTrustManager}) and the check is active;
-     *         an empty list otherwise
+     * @return the external links (URLs) that are forbidden: links to domains that are neither allowed nor the wiki's
+     *         own, not present in the previous document, when the document is a user profile, the author is not
+     *         trusted (see {@link UserTrustManager}) and the check is active; an empty list otherwise
      * @throws AntiSpamException if it cannot be decided whether the author is trusted
      */
-    List<String> getForbiddenLinks(XWikiDocument document, DocumentReference authorReference)
-        throws AntiSpamException;
+    List<String> getForbiddenLinks(XWikiDocument document, XWikiDocument previousDocument,
+        DocumentReference authorReference) throws AntiSpamException;
 }
