@@ -109,7 +109,8 @@ $domain
       #end
     #end
   #end
-  (% class="xform" %)
+  ## Wrap the long words (e.g. of the review note or of the matches) instead of overflowing the content column.
+  (% id="spamLogEntryProperties" class="xform" style="overflow-wrap: anywhere;" %)
   (((
   #foreach ($property in ['date', 'status', 'author', 'document', 'reason', 'matches', 'ip', 'source', 'userDisabled',
       'reviewer', 'reviewDate', 'reviewNote'])
