@@ -400,8 +400,9 @@
 {{/velocity}}
 
 {{velocity}}
-## Don't do any action if there's no valid CSRF token
-#set ($validCSRFToken = $services.csrf.isTokenValid($request.form_token))
+## Don't do any action if there's no valid CSRF token. Only check the token when one is sent, since checking a missing
+## token logs a warning, and most views of the page don't send any form.
+#set ($validCSRFToken = "$!request.form_token" != '' &amp;&amp; $services.csrf.isTokenValid($request.form_token))
 ## ------------------------------------------------------------------------------------------------------------
 ## Record until when the recent changes have been reviewed. The state is a date stored in AntiSpam.ReviewState,
 ## so that reviewing doesn't modify the events, which belong to the event stream.

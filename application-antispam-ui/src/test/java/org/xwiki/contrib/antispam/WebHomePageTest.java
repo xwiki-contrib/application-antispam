@@ -62,6 +62,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -213,6 +214,8 @@ class WebHomePageTest extends PageTest
         loadPage(new DocumentReference("xwiki", "AntiSpam", "Scan"));
 
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+        // A view without any form sent doesn't check the CSRF token, which would log a warning.
+        verify(this.csrfScriptService, never()).isTokenValid(any());
 
         // The scan form is included in its tab.
         assertEquals(1, html.select("#antispamScanPane form#scan").size(), html.html());
