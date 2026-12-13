@@ -267,6 +267,7 @@ class DefaultSpamCleanerTest
         Query solrQuery = mock(Query.class);
         when(solrQuery.execute()).thenReturn(List.of(response));
         when(this.queryManager.createQuery(any(), eq("solr"))).thenReturn(solrQuery);
-        when(this.contextComponentManagerProvider.get()).thenReturn(mock(ComponentManager.class));
+        ComponentManager componentManager = mock(ComponentManager.class);
+        when(this.contextComponentManagerProvider.get()).thenReturn(componentManager);
     }
 }
