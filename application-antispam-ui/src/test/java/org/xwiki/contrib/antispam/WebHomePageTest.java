@@ -55,6 +55,7 @@ import org.xwiki.test.page.XWikiSyntax21ComponentList;
 import org.xwiki.user.internal.document.CurrentUserReferenceResolver;
 
 import com.xpn.xwiki.doc.XWikiDocument;
+import com.xpn.xwiki.web.XWikiServletResponseStub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -63,6 +64,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -232,8 +234,13 @@ class WebHomePageTest extends PageTest
             html.html());
         assertTrue(html.select("#antispamToReview").text().startsWith("3 spam log entries"),
             html.html());
-        assertTrue(html.select("#antispamSpammersToDelete").text().startsWith("1 users disabled as spammers for "
+        assertTrue(html.select("#antispamSpammersToDelete").text().startsWith("1 user disabled as spammers for "
             + "more than 30 days"), html.html());
+        // The users to delete are listed by the Cleanup page.
+        assertEquals("/xwiki/bin/view/AntiSpam/Cleanup#antispamUsersToDelete",
+            html.select("#antispamSpammersToDelete a").attr("href"));
+        // The selected tab is exposed to assistive technologies.
+        assertEquals(List.of("true", "false"), html.select("[role=tab]").eachAttr("aria-selected"));
         assertEquals(Arrays.asList("7", "2", "3"),
             html.select("#antispamStatistics .antispam-card-value").eachText());
         // The counts include the previous 30 days, which are subtracted.
@@ -264,8 +271,20 @@ class WebHomePageTest extends PageTest
         when(this.antiSpamScriptService.searchEvents(any())).thenReturn(events);
         this.request.put("reviewedUpTo", "1000");
         this.request.put("form_token", "token");
+        this.request.put("onlyNotReviewed", "on");
         when(this.csrfScriptService.isTokenValid("token")).thenReturn(true);
+        XWikiServletResponseStub response = spy(this.response);
+        this.context.setResponse(response);
 
+        renderHTMLPage(WEB_HOME_REFERENCE);
+
+        // The page is displayed again without the review parameters, so that reloading it doesn't record the review
+        // state again, e.g. after another admin marked more changes as reviewed.
+        verify(response).sendRedirect("/xwiki/bin/view/AntiSpam/?onlyNotReviewed=on");
+        this.request.getParameterMap().remove("reviewedUpTo");
+        this.request.getParameterMap().remove("form_token");
+        this.context.setResponse(this.response);
+        this.context.setFinished(false);
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
 
         assertTrue(html.select(".xwikirenderingerror").isEmpty(), html.html());
