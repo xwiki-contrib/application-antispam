@@ -19,6 +19,9 @@
  */
 package org.xwiki.antispam.test.po;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
 import org.xwiki.test.ui.po.ViewPage;
@@ -54,7 +57,8 @@ public class AntiSpamLogEntryPage extends ViewPage
     /**
      * @param status the outcome of the review
      * @param note a note about the review
-     * @return the entry page, once the review is saved
+     * @return the entry page, once the review is saved (use {@link #confirmSpam(String)} when the author can be
+     *         deleted, which needs a confirmation)
      */
     public AntiSpamLogEntryPage review(ReviewStatus status, String note)
     {
@@ -64,6 +68,46 @@ public class AntiSpamLogEntryPage extends ViewPage
         noteInput.clear();
         noteInput.sendKeys(note);
         form.findElement(By.name("review")).click();
+        getDriver().waitUntilElementIsVisible(By.cssSelector(".box.successmessage"));
+        return new AntiSpamLogEntryPage();
+    }
+
+    /**
+     * Start confirming that the entry is spam, when its author can be deleted: nothing is done until the deletion of
+     * the author and their changes is confirmed.
+     *
+     * @param note a note about the review
+     * @return the entry page, listing what the confirmation deletes
+     */
+    public AntiSpamLogEntryPage confirmSpam(String note)
+    {
+        WebElement form = getDriver().findElement(By.id("spamLogEntryReview"));
+        form.findElement(By.cssSelector("input[name='status'][value='spam']")).click();
+        WebElement noteInput = form.findElement(By.name("note"));
+        noteInput.clear();
+        noteInput.sendKeys(note);
+        form.findElement(By.name("review")).click();
+        getDriver().waitUntilElementIsVisible(By.id("spamLogEntryPurge"));
+        return new AntiSpamLogEntryPage();
+    }
+
+    /**
+     * @return what confirming the spam deletes, as listed before the confirmation
+     */
+    public List<String> getItemsToDelete()
+    {
+        return getDriver().findElements(By.cssSelector("#spamLogEntryPurge li")).stream().map(WebElement::getText)
+            .collect(Collectors.toList());
+    }
+
+    /**
+     * Confirm the spam, deleting its author with their changes, their profile history and their events.
+     *
+     * @return the entry page, once the review is saved
+     */
+    public AntiSpamLogEntryPage confirmDeletion()
+    {
+        getDriver().findElement(By.cssSelector("#spamLogEntryPurge input[name='confirmPurge']")).click();
         getDriver().waitUntilElementIsVisible(By.cssSelector(".box.successmessage"));
         return new AntiSpamLogEntryPage();
     }

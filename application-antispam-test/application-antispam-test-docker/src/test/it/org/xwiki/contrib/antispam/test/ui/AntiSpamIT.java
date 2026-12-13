@@ -34,6 +34,7 @@ import org.xwiki.antispam.test.po.AntiSpamLogEntryPage;
 import org.xwiki.antispam.test.po.AntiSpamLogPage;
 import org.xwiki.antispam.test.po.AntiSpamScanPage;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.reference.ObjectReference;
 import org.xwiki.model.reference.SpaceReference;
 import org.xwiki.panels.test.po.ApplicationsPanel;
@@ -48,6 +49,7 @@ import org.xwiki.test.ui.po.editor.WikiEditPage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -521,9 +523,29 @@ class AntiSpamIT
         assertFalse(messages.contains("haven't contributed"), messages);
         assertEquals("0", getUserProperty(setup, spammerReference, "active"));
 
+        // Confirming the spam of the user lists what it deletes, then deletes for good the user, their page and their
+        // events, so that no trace of the spam remains in the wiki.
+        DocumentReference traceReference = new DocumentReference("traces", testReference.getLastSpaceReference());
+        setup.createPage(traceReference, "{{velocity}}\n"
+            + "#set ($query = $services.antispam.createEventQuery().eq('user', 'xwiki:XWiki.scanspammer'))\n"
+            + "events: $services.antispam.searchEvents($query).size(), recycle bin: "
+            + "$xwiki.getDeletedDocuments('" + setup.serializeReference(new LocalDocumentReference(userSpamReference)) + "', '').size() "
+            + "$xwiki.getDeletedDocuments('XWiki.scanspammer', '').size()\n"
+            + "{{/velocity}}", "");
+        assertNotEquals("events: 0, recycle bin: 0 0", setup.gotoPage(traceReference).getContent());
+        entryPage = AntiSpamLogPage.gotoPage().openEntry(userSpamReference.toString()).confirmSpam("Hotline spam");
+        List<String> itemsToDelete = entryPage.getItemsToDelete();
+        assertEquals("their profile xwiki:XWiki.scanspammer, with its history", itemsToDelete.get(0));
+        assertTrue(itemsToDelete.contains(userSpamReference.toString()), itemsToDelete.toString());
+        entryPage = entryPage.confirmDeletion();
+        assertEquals("Confirmed spam", entryPage.getValue("Status"));
+        assertFalse(setup.rest().exists(userSpamReference));
+        assertFalse(setup.rest().exists(spammerReference));
+        assertEquals("events: 0, recycle bin: 0 0", setup.gotoPage(traceReference).getContent());
+
         setSpamCheckingActive(false);
         setup.deletePage(adminSpamReference);
-        setup.deletePage(userSpamReference);
+        setup.deletePage(traceReference);
     }
 
     private void assertLogEntry(AntiSpamLogPage.Entry entry, String author, DocumentReference documentReference,

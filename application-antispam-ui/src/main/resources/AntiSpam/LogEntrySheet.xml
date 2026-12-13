@@ -42,22 +42,50 @@
   {{info}}This page doesn't hold any spam log entry.{{/info}}
 #else
   #set ($canReview = $xwiki.hasAccessLevel('edit'))
+  ## Confirming spam purges its author: their changes, their profile with its history and their events are deleted for
+  ## good, in all the wikis, so that the wiki looks as if the spam had never been there. What will be deleted is listed
+  ## first, for confirmation. Protected authors are never purged.
+  #set ($spamAuthorReference = $NULL)
+  #if ("$!entry.getValue('author')" != '')
+    #set ($spamAuthorReference = $services.model.resolveDocument($entry.getValue('author'), 'user'))
+  #end
+  #set ($spamAuthorExists = $spamAuthorReference &amp;&amp; $xwiki.exists($spamAuthorReference))
+  #set ($spamAuthorProtected = $spamAuthorExists &amp;&amp; $services.antispam.isProtectedUser($spamAuthorReference, $NULL))
+  #set ($purgeConfirmationNeeded = false)
   #if ("$!request.review" != '' &amp;&amp; $canReview)
     #set ($status = "$!request.status")
+    #set ($purge = $status == 'spam' &amp;&amp; $spamAuthorExists &amp;&amp; !$spamAuthorProtected)
     #if (!$services.csrf.isTokenValid($request.form_token))
       {{error}}The review hasn't been saved since the request has expired. Please try again.{{/error}}
 
     #elseif ($status != 'to_review' &amp;&amp; $status != 'spam' &amp;&amp; $status != 'not_spam')
       {{error}}Please choose a status.{{/error}}
 
+    #elseif ($purge &amp;&amp; !$xwiki.hasAdminRights())
+      {{error}}Only administrators can confirm this spam, since it deletes its author and their changes.{{/error}}
+
+    #elseif ($purge &amp;&amp; "$!request.confirmPurge" == '')
+      #set ($purgeConfirmationNeeded = true)
     #else
+      #if ($purge)
+        #set ($discard = $services.antispam.purgeAuthor($spamAuthorReference))
+        #set ($spamAuthorExists = false)
+      #end
       #set ($discard = $entry.set('status', $status))
       #set ($discard = $entry.set('reviewer', $services.model.serialize($xcontext.userReference, 'default')))
       #set ($discard = $entry.set('reviewDate', $datetool.date))
       #set ($discard = $entry.set('reviewNote', "$!request.note"))
       #set ($discard = $doc.save('Reviewed the spam log entry'))
-      {{success}}The review has been saved.{{/success}}
+      #if ($purge)
+        {{success}}The review has been saved, and the author of the spam has been deleted with their changes, their profile history and their events.{{/success}}
 
+      #elseif ($status == 'spam' &amp;&amp; $spamAuthorProtected)
+        {{success}}The review has been saved. The author is protected, so nothing of theirs has been deleted.{{/success}}
+
+      #else
+        {{success}}The review has been saved.{{/success}}
+
+      #end
     #end
   #end
   #set ($entry = $doc.getObject('AntiSpam.LogEntryClass'))
@@ -73,23 +101,11 @@
       #set ($discard = $matches.add($match))
     #end
   #end
-  ## Handle the actions offered once the entry is reviewed.
-  #if ($canReview &amp;&amp; ("$!request.disableAuthor" != '' || "$!request.allowDomain" != ''))
+  ## Handle the actions offered once the entry is reviewed as not spam.
+  #if ($canReview &amp;&amp; "$!request.allowDomain" != '')
     #if (!$services.csrf.isTokenValid($request.form_token))
       {{error}}Nothing has been done since the request has expired. Please try again.{{/error}}
 
-    #elseif ("$!request.disableAuthor" != '')
-      #set ($authorDocument = $xwiki.getDocument($authorReference))
-      #set ($authorObject = $authorDocument.getObject('XWiki.XWikiUsers'))
-      #if ($authorReference == '' || !$authorObject || !$xwiki.hasAccessLevel('edit', $xcontext.user, $authorDocument.fullName))
-        {{error}}The author cannot be disabled.{{/error}}
-
-      #else
-        #set ($discard = $authorObject.set('active', 0))
-        #set ($discard = $authorDocument.save('Disabled the author of the spam'))
-        {{success}}The author has been disabled.{{/success}}
-
-      #end
     #else
       #set ($domain = "$!request.allowDomain")
       #set ($domainsDocument = $xwiki.getDocument('AntiSpam.AllowedDomains'))
@@ -131,34 +147,56 @@ $domain
   &lt;/p&gt;
   #if ($canReview)
     #set ($currentStatus = "$!entry.getValue('status')")
-    #set ($authorObject = $NULL)
-    #if ($authorReference != '')
-      #set ($authorObject = $xwiki.getDocument($authorReference).getObject('XWiki.XWikiUsers'))
-    #end
-    #if ($currentStatus == 'spam')
-      &lt;h2&gt;Handle the spam&lt;/h2&gt;
-      &lt;ul id="spamLogEntryActions"&gt;
-        #if ($pageReference != '' &amp;&amp; $xwiki.exists($pageReference))
-          &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($pageReference, 'view', 'viewer=history'))"&gt;Revert the
-            change&lt;/a&gt;: roll the page back to the version before it, from the page history.&lt;/li&gt;
-          &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($pageReference, 'delete'))"&gt;Delete the page&lt;/a&gt;, when it only
-            holds spam.&lt;/li&gt;
+    #if ($purgeConfirmationNeeded)
+      #set ($spamAuthorString = $services.model.serialize($spamAuthorReference, 'default'))
+      #set ($purgedDocuments = [])
+      #foreach ($purgedDocument in $services.antispam.getDocumentsForAuthor($spamAuthorReference, 500, 0))
+        #if (!$purgedDocument.equals($spamAuthorReference))
+          #set ($discard = $purgedDocuments.add($purgedDocument))
         #end
-        #if ($authorObject &amp;&amp; "$!authorObject.getValue('active')" != '0')
-          &lt;li&gt;
-            &lt;form class="antispam-inline-action" method="post" action="$escapetool.xml($doc.getURL())"&gt;
-              &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
-              &lt;input type="submit" class="button" name="disableAuthor" value="Disable the author"/&gt;
-            &lt;/form&gt;
-            so that they cannot log in anymore.
-          &lt;/li&gt;
-        #end
-        #if ($authorObject)
-          &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.WebHome', 'view',
-            "user=$escapetool.url($authorReference)"))"&gt;Find the other changes of the author&lt;/a&gt;, to delete them
-            with the author.&lt;/li&gt;
-        #end
-      &lt;/ul&gt;
+      #end
+      #set ($eventQuery = $services.antispam.createEventQuery())
+      #set ($eventQuery = $eventQuery.eq('user', $spamAuthorString))
+      #set ($eventQuery = $eventQuery.setLimit(500))
+      #set ($eventCount = $services.antispam.searchEvents($eventQuery).size())
+      &lt;div id="spamLogEntryPurge" class="box warningmessage"&gt;
+        &lt;p&gt;Confirming this spam deletes for good, in all the wikis, everything its author has done:&lt;/p&gt;
+        &lt;ul&gt;
+          &lt;li&gt;their profile
+            &lt;a href="$escapetool.xml($xwiki.getURL($spamAuthorReference))"&gt;$escapetool.xml($spamAuthorString)&lt;/a&gt;,
+            with its history&lt;/li&gt;
+          #if ($purgedDocuments.isEmpty())
+            &lt;li&gt;no change to other pages&lt;/li&gt;
+          #else
+            &lt;li&gt;their changes to these pages, which are deleted when they only hold their changes:
+              &lt;ul&gt;
+                #foreach ($purgedDocument in $purgedDocuments)
+                  #set ($purgedDocumentString = $services.model.serialize($purgedDocument, 'default'))
+                  &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($purgedDocument))"&gt;##
+$escapetool.xml($purgedDocumentString)&lt;/a&gt;&lt;/li&gt;
+                #end
+              &lt;/ul&gt;
+            &lt;/li&gt;
+          #end
+          #if ($eventCount &gt;= 500)
+            #set ($eventCountText = '500 events or more')
+          #elseif ($eventCount == 1)
+            #set ($eventCountText = '1 event')
+          #else
+            #set ($eventCountText = "$eventCount events")
+          #end
+          &lt;li&gt;their $eventCountText in the activity stream&lt;/li&gt;
+        &lt;/ul&gt;
+        &lt;p&gt;This cannot be undone.&lt;/p&gt;
+        &lt;form method="post" action="$escapetool.xml($doc.getURL())"&gt;
+          &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
+          &lt;input type="hidden" name="status" value="spam"/&gt;
+          &lt;input type="hidden" name="note" value="$!escapetool.xml($request.note)"/&gt;
+          &lt;input type="hidden" name="review" value="Save the review"/&gt;
+          &lt;input type="submit" class="btn btn-danger" name="confirmPurge" value="Delete and confirm the spam"/&gt;
+          &lt;a class="btn btn-default" href="$escapetool.xml($doc.getURL())"&gt;Cancel&lt;/a&gt;
+        &lt;/form&gt;
+      &lt;/div&gt;
     #elseif ($currentStatus == 'not_spam')
       &lt;h2&gt;Avoid this false positive&lt;/h2&gt;
       &lt;ul id="spamLogEntryActions"&gt;
@@ -182,17 +220,19 @@ $domain
         #end
       &lt;/ul&gt;
     #end
+    #if (!$purgeConfirmationNeeded)
     &lt;h2&gt;Review&lt;/h2&gt;
     &lt;form id="spamLogEntryReview" class="xform" method="post" action="$escapetool.xml($doc.getURL())"&gt;
       &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
       &lt;dl&gt;
         &lt;dt&gt;
           &lt;label&gt;Status&lt;/label&gt;
-          &lt;span class="xHint"&gt;Remove the spam from the page (or delete the page) before confirming it, and adjust
-            the spam keywords or the allowed domains when it's not spam.&lt;/span&gt;
+          &lt;span class="xHint"&gt;Confirming the spam deletes its author with their changes, their profile history and
+            their events, after showing what will be deleted. Adjust the spam keywords or the allowed domains when
+            it's not spam.&lt;/span&gt;
         &lt;/dt&gt;
         &lt;dd&gt;
-          #foreach ($option in [['spam', 'Confirmed spam, handled'], ['not_spam', 'Not spam'],
+          #foreach ($option in [['spam', 'Confirmed spam'], ['not_spam', 'Not spam'],
               ['to_review', 'To review']])
             &lt;label&gt;&lt;input type="radio" name="status" value="$option.get(0)"
               #if ($option.get(0) == $currentStatus)checked="checked"#end/&gt; $option.get(1)&lt;/label&gt;&lt;br/&gt;
@@ -205,6 +245,7 @@ $domain
       &lt;/dl&gt;
       &lt;p&gt;&lt;input type="submit" class="button" name="review" value="Save the review"/&gt;&lt;/p&gt;
     &lt;/form&gt;
+    #end
   #end
   {{/html}}
 #end

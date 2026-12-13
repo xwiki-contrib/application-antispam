@@ -186,6 +186,21 @@ public class AntiSpamLogPage extends ViewPage
     }
 
     /**
+     * @param page the reference of a page
+     * @return the page of the most recent entry for the passed page, after opening it to review it
+     */
+    public AntiSpamLogEntryPage openEntry(String page)
+    {
+        List<Entry> entries = getEntries();
+        for (int i = 0; i < entries.size(); i++) {
+            if (page.equals(entries.get(i).getPage())) {
+                return openEntry(i + 1);
+            }
+        }
+        throw new IllegalArgumentException(String.format("No entry for page [%s]", page));
+    }
+
+    /**
      * @param row the position of the entry in the list, starting at 1
      * @return the page of the entry, after opening it to review it
      */

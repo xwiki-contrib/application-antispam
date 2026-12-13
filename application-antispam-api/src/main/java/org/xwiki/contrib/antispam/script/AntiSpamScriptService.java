@@ -176,6 +176,38 @@ public class AntiSpamScriptService implements ScriptService
         this.cleaner.cleanDocument(documentReference, authorReferences, skipActivityStream);
     }
 
+    /**
+     * See {@link SpamCleaner#purgeAuthor(DocumentReference)}.
+     *
+     * @param authorReference the reference to the spammer
+     * @return {@code false} if nothing has been done because the user is protected, {@code true} otherwise
+     * @throws AntiSpamException when the current author doesn't have Programming Rights or an error occurs
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public boolean purgeAuthor(DocumentReference authorReference) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        return this.cleaner.purgeAuthor(authorReference);
+    }
+
+    /**
+     * See {@link SpamCleaner#hasContributedOutsideProfile(DocumentReference)}.
+     *
+     * @param authorReference the reference to the user to check
+     * @return {@code true} if the user has changed pages other than their own profile, {@code false} otherwise or if
+     *         the current author doesn't have Programming Rights
+     * @throws AntiSpamException if an error occurs
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public boolean hasContributedOutsideProfile(DocumentReference authorReference) throws AntiSpamException
+    {
+        return hasProgrammingRights() && this.cleaner.hasContributedOutsideProfile(authorReference);
+    }
+
     @Programming
     public Set<DocumentReference> getDocumentsForAuthor(DocumentReference authorReference, int nb, int offset)
         throws AntiSpamException
@@ -504,8 +536,9 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
-     * Delete, to the recycle bin, the users disabled as spammers and the users who haven't contributed, for longer
-     * than configured. This is done every day by a scheduler job.
+     * Delete the users disabled as spammers whose only contribution is their own profile (for good, with their
+     * profile history and events) and the users who haven't contributed (to the recycle bin), for longer than
+     * configured. This is done every day by a scheduler job.
      *
      * @return the cleanup job
      * @throws AntiSpamException when the current author doesn't have Programming Rights or the job cannot be started
