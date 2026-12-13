@@ -36,9 +36,11 @@ import org.xwiki.model.reference.DocumentReference;
 import com.xpn.xwiki.XWikiContext;
 
 /**
- * Delete, to the recycle bin, the users disabled as spammers and the users who haven't contributed, for longer than
- * configured, so that their profiles (and the spam they contain) don't stay in the wiki while leaving some time to
- * re-enable the users wrongly disabled.
+ * Purge the users disabled as spammers and delete, to the recycle bin, the users who haven't contributed, for longer
+ * than configured, so that their profiles (and the spam they contain) don't stay in the wiki while leaving some time to
+ * re-enable the users wrongly disabled. A purge cannot be undone, so it's only done for the spammers whose only
+ * contribution is their own profile: the others wait for an admin to confirm their spam, from the spam log, since a
+ * spam keyword matching a legitimate change would otherwise delete real content.
  *
  * @version $Id$
  * @since 1.14
@@ -82,20 +84,24 @@ public class SpamCleanupJob extends DeleteAuthorsJob
         DocumentReference userReference = xcontext.getUserReference();
         xcontext.setUserReference(new DocumentReference(xcontext.getMainXWiki(), "XWiki", "superadmin"));
         try {
-            List<DocumentReference> authorReferences = getDisabledAuthors();
+            List<DocumentReference> disabledAuthorReferences = getDisabledAuthors();
+            purge(disabledAuthorReferences);
+            List<DocumentReference> authorReferences = new ArrayList<>();
             for (DocumentReference inactiveAuthorReference : getInactiveAuthors()) {
-                if (!authorReferences.contains(inactiveAuthorReference)) {
+                if (!disabledAuthorReferences.contains(inactiveAuthorReference)) {
                     authorReferences.add(inactiveAuthorReference);
                 }
             }
             if (authorReferences.isEmpty()) {
-                this.logger.info("No user to delete.");
+                if (disabledAuthorReferences.isEmpty()) {
+                    this.logger.info("No user to delete.");
+                }
             } else {
                 this.request.setAuthorReferences(authorReferences);
                 // Protected users are not deleted.
                 super.runInternal();
-                // The users deleted aren't disabled spammers anymore: if they're restored from the recycle bin, it's
-                // because they aren't spammers.
+                // The users deleted aren't disabled spammers anymore (in case an inactive user was disabled too): if
+                // they're restored from the recycle bin, it's because they aren't spammers.
                 List<DocumentReference> deletedReferences = new ArrayList<>();
                 for (DocumentReference authorReference : authorReferences) {
                     if (!xcontext.getWiki().exists(authorReference, xcontext)) {
@@ -108,6 +114,22 @@ public class SpamCleanupJob extends DeleteAuthorsJob
             }
         } finally {
             xcontext.setUserReference(userReference);
+        }
+    }
+
+    private void purge(List<DocumentReference> spammerReferences) throws AntiSpamException
+    {
+        for (DocumentReference spammerReference : spammerReferences) {
+            if (this.status.isCanceled()) {
+                break;
+            }
+            if (this.cleaner.hasContributedOutsideProfile(spammerReference)) {
+                this.logger.info("User [{}] is kept since they've changed other pages than their profile: confirm "
+                    + "their spam in the spam log to delete them with their changes.", spammerReference);
+            } else if (this.cleaner.purgeAuthor(spammerReference)) {
+                this.logger.info("User [{}] has been deleted, with their profile history and their events.",
+                    spammerReference);
+            }
         }
     }
 
