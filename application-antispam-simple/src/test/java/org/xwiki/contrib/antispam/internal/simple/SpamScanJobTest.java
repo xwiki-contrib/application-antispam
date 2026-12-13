@@ -305,7 +305,7 @@ class SpamScanJobTest
     }
 
     @Test
-    void testInvalidKeywords() throws Exception
+    void testInvalidKeywords()
     {
         when(this.model.parseKeywords("casino\n(\nbet[")).thenReturn(List.of("casino", "(", "bet["));
 
