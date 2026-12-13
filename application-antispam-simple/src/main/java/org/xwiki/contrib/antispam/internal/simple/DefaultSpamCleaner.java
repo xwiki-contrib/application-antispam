@@ -22,12 +22,14 @@ package org.xwiki.contrib.antispam.internal.simple;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import javax.inject.Inject;
 import javax.inject.Named;
@@ -48,6 +50,10 @@ import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.contrib.antispam.internal.AntiSpamBeginFoldEvent;
 import org.xwiki.contrib.antispam.internal.AntiSpamEndFoldEvent;
+import org.xwiki.eventstream.Event;
+import org.xwiki.eventstream.EventSearchResult;
+import org.xwiki.eventstream.EventStore;
+import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.model.reference.EntityReferenceSerializer;
@@ -78,6 +84,16 @@ import com.xpn.xwiki.doc.rcs.XWikiRCSNodeInfo;
 public class DefaultSpamCleaner implements SpamCleaner
 {
     private static final long DAY = 24L * 60 * 60 * 1000;
+
+    /**
+     * The maximum number of pages cleaned when purging a spammer, as when cleaning the results of a search on the
+     * AntiSpam home page.
+     */
+    private static final int MAX_PURGED_DOCUMENTS = 500;
+
+    private static final int EVENT_BATCH_SIZE = 500;
+
+    private static final int MAX_EVENT_BATCHES = 100;
 
     /**
      * The users still disabled whose profile hasn't been modified since the given date, i.e. since they've been
@@ -123,6 +139,9 @@ public class DefaultSpamCleaner implements SpamCleaner
 
     @Inject
     private WikiDescriptorManager wikiDescriptorManager;
+
+    @Inject
+    private EventStore eventStore;
 
     @Override
     public List<MatchingReference> getMatchingDocuments(String solrQueryString, int nb, int offset)
@@ -259,6 +278,79 @@ public class DefaultSpamCleaner implements SpamCleaner
             throw new AntiSpamException("Failed to find the users disabled as spammers", e);
         }
         return spammerReferences;
+    }
+
+    @Override
+    public boolean purgeAuthor(DocumentReference authorReference) throws AntiSpamException
+    {
+        if (this.protectionManager.isProtectedUser(authorReference, null)) {
+            return false;
+        }
+        // The same steps as cleaning the results of a search for the user on the AntiSpam home page.
+        for (DocumentReference documentReference : getDocumentsForAuthor(authorReference, MAX_PURGED_DOCUMENTS, 0)) {
+            if (!documentReference.equals(authorReference)) {
+                cleanDocument(documentReference, Collections.singletonList(authorReference), true);
+            }
+        }
+        clean(true, () -> {
+            try {
+                XWikiContext xcontext = this.contextProvider.get();
+                XWikiDocument userDocument = xcontext.getWiki().getDocument(authorReference, xcontext);
+                if (!userDocument.isNew()) {
+                    // Not to the recycle bin, which would keep the spam in the history of the profile.
+                    xcontext.getWiki().deleteAllDocuments(userDocument, false, xcontext);
+                }
+            } catch (Exception e) {
+                throw new AntiSpamException(String.format("Failed to delete user [%s]", authorReference), e);
+            }
+        });
+        deleteEvents(authorReference);
+        this.model.removeDisabledUsers(Collections.singletonList(authorReference));
+        return true;
+    }
+
+    @Override
+    public boolean hasContributedOutsideProfile(DocumentReference authorReference) throws AntiSpamException
+    {
+        if (this.userTrustManager.hasContributed(authorReference, 1)) {
+            return true;
+        }
+        // The events may have been deleted, or not recorded, e.g. for pages imported or created by scripts.
+        for (DocumentReference documentReference : getDocumentsForAuthor(authorReference, 2, 0)) {
+            if (!documentReference.equals(authorReference)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void deleteEvents(DocumentReference authorReference) throws AntiSpamException
+    {
+        String serializedAuthorReference = this.entityReferenceSerializer.serialize(authorReference);
+        try {
+            // Delete the events by batches, until there's none left. The number of batches is bounded so that an event
+            // that cannot be deleted doesn't make the purge loop forever.
+            for (int i = 0; i < MAX_EVENT_BATCHES; i++) {
+                SimpleEventQuery query = new SimpleEventQuery(0, EVENT_BATCH_SIZE);
+                query.eq(Event.FIELD_USER, serializedAuthorReference);
+                List<Event> events;
+                try (EventSearchResult result = this.eventStore.search(query)) {
+                    events = result.stream().collect(Collectors.toList());
+                }
+                if (events.isEmpty()) {
+                    break;
+                }
+                for (Event event : events) {
+                    this.eventStore.deleteEvent(event).get();
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AntiSpamException(String.format("Interrupted while deleting the events of [%s]",
+                authorReference), e);
+        } catch (Exception e) {
+            throw new AntiSpamException(String.format("Failed to delete the events of [%s]", authorReference), e);
+        }
     }
 
     @Override

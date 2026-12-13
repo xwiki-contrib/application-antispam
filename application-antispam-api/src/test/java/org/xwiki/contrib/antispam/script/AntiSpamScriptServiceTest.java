@@ -369,6 +369,41 @@ class AntiSpamScriptServiceTest
     }
 
     @Test
+    void purgeAuthor() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        DocumentReference spammerReference = new DocumentReference("xwiki", "XWiki", "Spammer");
+        when(this.cleaner.purgeAuthor(spammerReference)).thenReturn(true);
+
+        assertTrue(this.scriptService.purgeAuthor(spammerReference));
+    }
+
+    @Test
+    void hasContributedOutsideProfile() throws Exception
+    {
+        DocumentReference userReference = new DocumentReference("xwiki", "XWiki", "User");
+        when(this.cleaner.hasContributedOutsideProfile(userReference)).thenReturn(true);
+
+        // Without Programming Rights, the users are reported as not having contributed.
+        assertFalse(this.scriptService.hasContributedOutsideProfile(userReference));
+
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        assertTrue(this.scriptService.hasContributedOutsideProfile(userReference));
+    }
+
+    @Test
+    void purgeAuthorWhenNoProgrammingRights()
+    {
+        DocumentReference spammerReference = new DocumentReference("xwiki", "XWiki", "Spammer");
+
+        AntiSpamException exception =
+            assertThrows(AntiSpamException.class, () -> this.scriptService.purgeAuthor(spammerReference));
+
+        assertEquals("You need Programming Rights to access this api", exception.getMessage());
+        verifyNoInteractions(this.cleaner);
+    }
+
+    @Test
     void getCurrentCleanupJobStatus()
     {
         when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);

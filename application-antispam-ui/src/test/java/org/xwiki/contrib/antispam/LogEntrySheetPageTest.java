@@ -21,14 +21,17 @@ package org.xwiki.contrib.antispam;
 
 import java.util.Arrays;
 import java.util.Date;
+import java.util.LinkedHashSet;
 
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
+import org.xwiki.eventstream.Event;
+import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.model.reference.DocumentReference;
-import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.script.ModelScriptService;
 import org.xwiki.rendering.internal.macro.message.ErrorMessageMacro;
 import org.xwiki.rendering.internal.macro.message.InfoMessageMacro;
@@ -50,6 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -79,11 +84,13 @@ class LogEntrySheetPageTest extends PageTest
 
     private static final String STATUS = "status";
 
-    private static final String ACTIVE = "active";
+    private AntiSpamScriptService antiSpamScriptService;
 
     @BeforeEach
     void setUp() throws Exception
     {
+        this.antiSpamScriptService = mock(AntiSpamScriptService.class);
+        this.componentManager.registerComponent(ScriptService.class, "antispam", this.antiSpamScriptService);
         CSRFTokenScriptService csrfScriptService = mock(CSRFTokenScriptService.class);
         this.componentManager.registerComponent(ScriptService.class, "csrf", csrfScriptService);
         when(csrfScriptService.getToken()).thenReturn("token");
@@ -162,33 +169,73 @@ class LogEntrySheetPageTest extends PageTest
     }
 
     @Test
-    void handleConfirmedSpam() throws Exception
+    void confirmSpamListsWhatWillBeDeleted() throws Exception
     {
         allowEdit();
-        DocumentReference authorReference = new DocumentReference("xwiki", "XWiki", "Spammer");
-        XWikiDocument author = new XWikiDocument(authorReference);
-        author.newXObject(new LocalDocumentReference("XWiki", "XWikiUsers"), this.context).setIntValue(ACTIVE, 1);
-        this.xwiki.getUserClass(this.context);
-        this.xwiki.saveDocument(author, this.context);
-        this.xwiki.saveDocument(new XWikiDocument(new DocumentReference("xwiki", "Sandbox", "Spam")), this.context);
-        setEntryValues("author", "xwiki:XWiki.Spammer", "document", "xwiki:Sandbox.Spam", STATUS, "spam");
+        mockSpammer();
 
-        Document html = render();
+        Document html = confirmSpam(false);
 
-        assertEquals(Arrays.asList("Revert the change: roll the page back to the version before it, from the page "
-            + "history.", "Delete the page, when it only holds spam.", "so that they cannot log in anymore.",
-            "Find the other changes of the author, to delete them with the author."),
-            html.select("#spamLogEntryActions li").eachText());
+        // Nothing is deleted nor recorded before the confirmation.
+        verify(this.antiSpamScriptService, never()).purgeAuthor(any());
+        assertEquals("to_review", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
+            .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS));
+        assertEquals(Arrays.asList("their profile xwiki:XWiki.Spammer, with its history",
+            "their changes to these pages, which are deleted when they only hold their changes: xwiki:Sandbox.Spam",
+            "xwiki:Sandbox.Spam", "their 2 events in the activity stream"),
+            html.select("#spamLogEntryPurge li").eachText());
+        assertEquals("Spam " + SPECIAL_TEXT, html.select("#spamLogEntryPurge input[name=note]").val());
+        assertEquals("spam", html.select("#spamLogEntryPurge input[name=status]").val());
+        assertTrue(html.select("#spamLogEntryReview").isEmpty(), html.html());
+        assertTrue(html.select("b").isEmpty(), html.html());
+    }
 
-        this.request.put("disableAuthor", "Disable the author");
-        this.request.put("form_token", "token");
-        html = render();
+    @Test
+    void confirmSpamPurgesItsAuthor() throws Exception
+    {
+        allowEdit();
+        DocumentReference spammerReference = mockSpammer();
 
-        assertTrue(html.text().contains("The author has been disabled."), html.text());
-        assertEquals(0, this.xwiki.getDocument(authorReference, this.context)
-            .getXObject(new LocalDocumentReference("XWiki", "XWikiUsers")).getIntValue(ACTIVE));
-        // A disabled author isn't offered to be disabled again.
-        assertTrue(html.select("#spamLogEntryActions input[name=disableAuthor]").isEmpty(), html.html());
+        Document html = confirmSpam(true);
+
+        verify(this.antiSpamScriptService).purgeAuthor(spammerReference);
+        assertTrue(html.text().contains("the author of the spam has been deleted with their changes"), html.text());
+        assertEquals("spam", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
+            .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS));
+        assertTrue(html.select("#spamLogEntryPurge").isEmpty(), html.html());
+    }
+
+    @Test
+    void confirmSpamOfAProtectedAuthor() throws Exception
+    {
+        allowEdit();
+        DocumentReference spammerReference = mockSpammer();
+        when(this.antiSpamScriptService.isProtectedUser(spammerReference, null)).thenReturn(true);
+
+        Document html = confirmSpam(false);
+
+        // Recorded at once, without deleting anything.
+        verify(this.antiSpamScriptService, never()).purgeAuthor(any());
+        assertTrue(html.text().contains("The author is protected, so nothing of theirs has been deleted."),
+            html.text());
+        assertEquals("spam", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
+            .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS));
+    }
+
+    @Test
+    void confirmSpamRequiresAdminRights() throws Exception
+    {
+        allowEdit();
+        mockSpammer();
+        when(this.oldcore.getMockRightService().hasAdminRights(any())).thenReturn(false);
+        when(this.oldcore.getMockRightService().hasWikiAdminRights(any())).thenReturn(false);
+
+        Document html = confirmSpam(true);
+
+        verify(this.antiSpamScriptService, never()).purgeAuthor(any());
+        assertTrue(html.text().contains("Only administrators can confirm this spam"), html.text());
+        assertEquals("to_review", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
+            .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS));
     }
 
     @Test
@@ -252,6 +299,34 @@ class LogEntrySheetPageTest extends PageTest
 
         assertEquals("Edit the spam keywords matching \"displayer runs\", e.g. to only match whole words or a longer "
             + "sentence.", html.select("#spamLogEntryActions li").text());
+    }
+
+    private DocumentReference mockSpammer() throws Exception
+    {
+        DocumentReference spammerReference = new DocumentReference("xwiki", "XWiki", "Spammer");
+        this.xwiki.saveDocument(new XWikiDocument(spammerReference), this.context);
+        setEntryValues("author", "xwiki:XWiki.Spammer", "document", "xwiki:Sandbox.Spam");
+        DocumentReference spamReference = new DocumentReference("xwiki", "Sandbox", "Spam");
+        when(this.antiSpamScriptService.getDocumentsForAuthor(spammerReference, 500, 0))
+            .thenReturn(new LinkedHashSet<>(Arrays.asList(spammerReference, spamReference)));
+        when(this.antiSpamScriptService.createEventQuery()).thenReturn(new SimpleEventQuery());
+        when(this.antiSpamScriptService.searchEvents(any())).thenReturn(Arrays.asList(mock(Event.class),
+            mock(Event.class)));
+        when(this.oldcore.getMockRightService().hasAdminRights(any())).thenReturn(true);
+        when(this.oldcore.getMockRightService().hasWikiAdminRights(any())).thenReturn(true);
+        return spammerReference;
+    }
+
+    private Document confirmSpam(boolean confirmed) throws Exception
+    {
+        this.request.put("review", "Save the review");
+        this.request.put("form_token", "token");
+        this.request.put(STATUS, "spam");
+        this.request.put("note", "Spam " + SPECIAL_TEXT);
+        if (confirmed) {
+            this.request.put("confirmPurge", "Delete and confirm the spam");
+        }
+        return render();
     }
 
     private void setEntryValues(String... namesAndValues) throws Exception

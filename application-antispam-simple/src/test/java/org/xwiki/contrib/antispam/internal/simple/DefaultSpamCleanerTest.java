@@ -21,28 +21,42 @@ package org.xwiki.contrib.antispam.internal.simple;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 
 import javax.inject.Named;
 import javax.inject.Provider;
 
+import org.apache.solr.client.solrj.response.QueryResponse;
+import org.apache.solr.common.SolrDocument;
+import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.xwiki.component.manager.ComponentManager;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.UserTrustManager;
+import org.xwiki.eventstream.Event;
+import org.xwiki.eventstream.EventSearchResult;
+import org.xwiki.eventstream.EventStore;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.query.Query;
 import org.xwiki.query.QueryManager;
+import org.xwiki.search.solr.internal.api.FieldUtils;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.wiki.descriptor.WikiDescriptor;
 import org.xwiki.wiki.descriptor.WikiDescriptorManager;
 
+import com.xpn.xwiki.XWiki;
 import com.xpn.xwiki.XWikiContext;
+import com.xpn.xwiki.doc.XWikiDocument;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -94,6 +108,13 @@ class DefaultSpamCleanerTest
 
     @MockComponent
     private Provider<XWikiContext> contextProvider;
+
+    @MockComponent
+    @Named("context")
+    private Provider<ComponentManager> contextComponentManagerProvider;
+
+    @MockComponent
+    private EventStore eventStore;
 
     private Query query;
 
@@ -170,5 +191,82 @@ class DefaultSpamCleanerTest
         assertTrue(this.cleaner.getDisabledSpammers(30).isEmpty());
 
         verify(this.queryManager, never()).createQuery(any(), any());
+    }
+
+    @Test
+    void purgeAuthor() throws Exception
+    {
+        XWikiDocument profile = mockXWiki(INACTIVE_REFERENCE);
+        // Solr only finds the profile of the spammer, which is deleted with the user.
+        mockDocumentsForAuthor(INACTIVE_REFERENCE);
+        Event event = mock(Event.class);
+        EventSearchResult firstBatch = mock(EventSearchResult.class);
+        when(firstBatch.stream()).thenReturn(Stream.of(event));
+        EventSearchResult lastBatch = mock(EventSearchResult.class);
+        when(lastBatch.stream()).thenReturn(Stream.empty());
+        when(this.eventStore.search(any())).thenReturn(firstBatch, lastBatch);
+        when(this.eventStore.deleteEvent(event)).thenReturn(CompletableFuture.completedFuture(Optional.of(event)));
+
+        assertTrue(this.cleaner.purgeAuthor(INACTIVE_REFERENCE));
+
+        // Deleted for good, not to the recycle bin, which would keep the spam in the history of the profile.
+        XWikiContext xcontext = this.contextProvider.get();
+        verify(xcontext.getWiki()).deleteAllDocuments(profile, false, xcontext);
+        verify(this.eventStore).deleteEvent(event);
+        verify(this.model).removeDisabledUsers(List.of(INACTIVE_REFERENCE));
+    }
+
+    @Test
+    void purgeAuthorLeavesTheProtectedUsersUntouched() throws Exception
+    {
+        assertFalse(this.cleaner.purgeAuthor(PROTECTED_REFERENCE));
+
+        verify(this.contextProvider, never()).get();
+        verify(this.eventStore, never()).search(any());
+        verify(this.model, never()).removeDisabledUsers(any());
+    }
+
+    @Test
+    void hasContributedOutsideProfile() throws Exception
+    {
+        // According to the event stream.
+        assertTrue(this.cleaner.hasContributedOutsideProfile(CONTRIBUTOR_REFERENCE));
+
+        // According to the pages the user created or last modified, when the events are missing.
+        mockDocumentsForAuthor(INACTIVE_REFERENCE, new DocumentReference("xwiki", "Main", "Page"));
+        assertTrue(this.cleaner.hasContributedOutsideProfile(INACTIVE_REFERENCE));
+
+        // Only their own profile.
+        mockDocumentsForAuthor(INACTIVE_REFERENCE);
+        assertFalse(this.cleaner.hasContributedOutsideProfile(INACTIVE_REFERENCE));
+    }
+
+    private XWikiDocument mockXWiki(DocumentReference userReference) throws Exception
+    {
+        XWikiContext xcontext = mock(XWikiContext.class);
+        when(this.contextProvider.get()).thenReturn(xcontext);
+        XWiki xwiki = mock(XWiki.class);
+        when(xcontext.getWiki()).thenReturn(xwiki);
+        XWikiDocument profile = mock(XWikiDocument.class);
+        when(xwiki.getDocument(userReference, xcontext)).thenReturn(profile);
+        return profile;
+    }
+
+    private void mockDocumentsForAuthor(DocumentReference... references) throws Exception
+    {
+        SolrDocumentList results = new SolrDocumentList();
+        for (DocumentReference reference : references) {
+            SolrDocument solrDocument = new SolrDocument();
+            solrDocument.setField(FieldUtils.WIKI, reference.getWikiReference().getName());
+            solrDocument.setField(FieldUtils.SPACE, reference.getLastSpaceReference().getName());
+            solrDocument.setField(FieldUtils.NAME, reference.getName());
+            results.add(solrDocument);
+        }
+        QueryResponse response = mock(QueryResponse.class);
+        when(response.getResults()).thenReturn(results);
+        Query solrQuery = mock(Query.class);
+        when(solrQuery.execute()).thenReturn(List.of(response));
+        when(this.queryManager.createQuery(any(), eq("solr"))).thenReturn(solrQuery);
+        when(this.contextComponentManagerProvider.get()).thenReturn(mock(ComponentManager.class));
     }
 }

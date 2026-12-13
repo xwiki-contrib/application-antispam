@@ -104,6 +104,32 @@ public interface SpamCleaner
     List<DocumentReference> getDisabledSpammers(int elapsedDays) throws AntiSpamException;
 
     /**
+     * Removes all the traces of a spammer from the wiki and its subwikis, as done when cleaning the results of a
+     * search for the user on the AntiSpam home page: their changes to the pages they created or last modified
+     * (deleting the pages that only hold their changes), their profile with its history, and their events. Nothing is
+     * moved to the recycle bin and no event is recorded, so that the wiki looks as if the spam had never been there.
+     * This cannot be undone.
+     *
+     * @param authorReference the reference to the spammer
+     * @return {@code false} if nothing has been done because the user is protected, {@code true} otherwise
+     * @throws AntiSpamException if an error occurs
+     * @since 1.14
+     */
+    @Unstable
+    boolean purgeAuthor(DocumentReference authorReference) throws AntiSpamException;
+
+    /**
+     * @param authorReference the reference to the user to check
+     * @return {@code true} if the user has changed pages other than their own profile, according to the event stream
+     *         or to the pages they created or last modified, i.e. when purging them could delete content that isn't
+     *         spam
+     * @throws AntiSpamException if an error occurs
+     * @since 1.14
+     */
+    @Unstable
+    boolean hasContributedOutsideProfile(DocumentReference authorReference) throws AntiSpamException;
+
+    /**
      * @return all the known users, i.e., users that should not be cleaned and that should be filtered out when listing
      *         filtered changes
      * @throws AntiSpamException if an error occurs
