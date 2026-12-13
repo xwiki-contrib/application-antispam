@@ -92,8 +92,8 @@ class CleanupPageTest extends PageTest
     @Test
     void cleanUp() throws Exception
     {
-        this.request.put("cleanUp", "Clean Up Now");
-        this.request.put("form_token", "token");
+        this.stubRequest.put("cleanUp", "Clean Up Now");
+        this.stubRequest.put("form_token", "token");
 
         Document html = renderHTMLPage(CLEANUP_REFERENCE);
 
@@ -133,8 +133,8 @@ class CleanupPageTest extends PageTest
     @Test
     void cleanUpWithInvalidToken() throws Exception
     {
-        this.request.put("cleanUp", "Clean Up Now");
-        this.request.put("form_token", "invalid");
+        this.stubRequest.put("cleanUp", "Clean Up Now");
+        this.stubRequest.put("form_token", "invalid");
 
         Document html = renderHTMLPage(CLEANUP_REFERENCE);
 

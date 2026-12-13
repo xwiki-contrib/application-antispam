@@ -23,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.xwiki.bridge.event.ActionExecutingEvent;
+import org.xwiki.container.Container;
+import org.xwiki.container.Response;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.model.reference.DocumentReference;
@@ -36,7 +38,6 @@ import org.xwiki.test.junit5.mockito.MockComponent;
 import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
-import com.xpn.xwiki.web.XWikiResponse;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -67,18 +68,21 @@ class UntrustedProfileIndexingListenerTest
     @MockComponent
     private UserTrustManager userTrustManager;
 
+    @MockComponent
+    private Container container;
+
     private XWikiContext xcontext;
 
-    private XWikiResponse response;
+    private Response response;
 
     private XWikiDocument profile;
 
     @BeforeEach
     void setUp()
     {
-        this.response = mock(XWikiResponse.class);
+        this.response = mock(Response.class);
+        when(this.container.getResponse()).thenReturn(this.response);
         this.xcontext = mock(XWikiContext.class);
-        when(this.xcontext.getResponse()).thenReturn(this.response);
         this.profile = mock(XWikiDocument.class);
         when(this.profile.getDocumentReference()).thenReturn(USER_REFERENCE);
         when(this.profile.getXObject(any(EntityReference.class))).thenReturn(new BaseObject());

@@ -107,7 +107,7 @@ class ScanPageTest extends PageTest
     void scanRecentChanges() throws Exception
     {
         submit("changes");
-        this.request.put("days", "3");
+        this.stubRequest.put("days", "3");
         long before = System.currentTimeMillis();
 
         Document html = renderHTMLPage(SCAN_REFERENCE);
@@ -128,7 +128,7 @@ class ScanPageTest extends PageTest
     void scanRecentChangesWithInvalidNumberOfDays() throws Exception
     {
         submit("changes");
-        this.request.put("days", "{{/html}}");
+        this.stubRequest.put("days", "{{/html}}");
         long before = System.currentTimeMillis();
 
         renderHTMLPage(SCAN_REFERENCE);
@@ -161,10 +161,10 @@ class ScanPageTest extends PageTest
     @Test
     void testKeywordsInAllProfiles() throws Exception
     {
-        this.request.put("testKeywords", "Test Keywords");
-        this.request.put("scope", "profiles");
-        this.request.put("keywords", "casino\nbet");
-        this.request.put("form_token", "token");
+        this.stubRequest.put("testKeywords", "Test Keywords");
+        this.stubRequest.put("scope", "profiles");
+        this.stubRequest.put("keywords", "casino\nbet");
+        this.stubRequest.put("form_token", "token");
 
         Document html = renderHTMLPage(SCAN_REFERENCE);
 
@@ -179,7 +179,7 @@ class ScanPageTest extends PageTest
     void displayFormWithSpecialCharactersInKeywords() throws Exception
     {
         String keywords = "</textarea>{{/html}}{{info}}x{{/info}}<b>y</b>";
-        this.request.put("keywords", keywords);
+        this.stubRequest.put("keywords", keywords);
 
         Document html = renderHTMLPage(SCAN_REFERENCE);
 
@@ -257,8 +257,8 @@ class ScanPageTest extends PageTest
 
     private void submit(String scope, String token)
     {
-        this.request.put("scan", "Scan");
-        this.request.put("scope", scope);
-        this.request.put("form_token", token);
+        this.stubRequest.put("scan", "Scan");
+        this.stubRequest.put("scope", scope);
+        this.stubRequest.put("form_token", token);
     }
 }

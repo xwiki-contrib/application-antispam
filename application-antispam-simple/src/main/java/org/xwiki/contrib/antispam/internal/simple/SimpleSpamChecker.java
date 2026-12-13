@@ -143,7 +143,7 @@ public class SimpleSpamChecker implements SpamChecker
     {
         StringBuilder regex = new StringBuilder();
         for (String keyword : keywords) {
-            if (regex.length() > 0) {
+            if (!regex.isEmpty()) {
                 regex.append('|');
             }
             if (wholeWords) {

@@ -31,7 +31,7 @@ import javax.inject.Inject;
 import javax.inject.Named;
 import javax.inject.Provider;
 
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.solr.client.solrj.response.QueryResponse;
 import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
@@ -300,7 +300,7 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
             StringBuilder matches = new StringBuilder();
             for (Map.Entry<String, String> match : matchedContent.entrySet()) {
                 matches.append(" [").append(match.getKey()).append(" = [...")
-                    .append(StringUtils.replace(match.getValue(), "\n", "<NL>")).append("...]]");
+                    .append(Strings.CS.replace(match.getValue(), "\n", "<NL>")).append("...]]");
             }
             this.logger.info("The keywords match [{}], last modified by [{}]:{}", documentReference, authorReference,
                 matches);

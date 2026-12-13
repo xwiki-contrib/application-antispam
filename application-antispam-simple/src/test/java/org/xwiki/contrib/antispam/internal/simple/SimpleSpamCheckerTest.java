@@ -106,8 +106,10 @@ class SimpleSpamCheckerTest
         when(this.model.isKeywordWholeWordMatching()).thenReturn(true);
         when(this.model.getSpamKeywords()).thenReturn(Arrays.asList("online casino", "hotlin.*", "<script", "\\w*bet"));
 
-        SpamCheckerResult result = this.spamChecker.isSpam(new StringReader("Best ONLINE Casino!\n"
-            + "x<script> fun88bet\n<name>spam-hotline</name>"), new HashMap<>());
+        SpamCheckerResult result = this.spamChecker.isSpam(new StringReader("""
+            Best ONLINE Casino!
+            x<script> fun88bet
+            <name>spam-hotline</name>"""), new HashMap<>());
 
         assertTrue(result.isSpam());
         assertEquals(Arrays.asList("ONLINE Casino", "<script", "fun88bet", "hotline</name>"),

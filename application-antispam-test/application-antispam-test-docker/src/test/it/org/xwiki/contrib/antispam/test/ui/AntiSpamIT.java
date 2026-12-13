@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.By;
 import org.xwiki.administration.test.po.AdministrationPage;
+import org.xwiki.antispam.test.po.AccessDeniedPage;
 import org.xwiki.antispam.test.po.AntiSpamAdministrationSectionPage;
 import org.xwiki.antispam.test.po.AntiSpamHomePage;
 import org.xwiki.antispam.test.po.AntiSpamInactiveUsersPage;
@@ -59,6 +60,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @version $Id$
  */
 @UITest(
+    properties = {
+        // The functional tests deny Programming Right to wiki content by default, but the AntiSpam pages need it
+        // since the AntiSpam script service requires it, and so does the page this test uses to make a user inactive.
+        "xwikiPropertiesAdditionalProperties=test.prchecker.excludePattern=.*:AntiSpam\\..*|.*:.*AntiSpamIT\\..*"
+    },
     extraJARs = {
         // The Solr store is not ready yet to be installed as an extension, so we need to add it to WEB-INF/lib
         // manually. See https://jira.xwiki.org/browse/XWIKI-21594
@@ -142,7 +148,8 @@ class AntiSpamIT
             "Applications Panel shouldn't show the AntiSpam entry for non admin users");
         // Verify that if we try to navigate we're redirected to the login action
         setup.gotoPage("AntiSpam", "WebHome");
-        assertEquals("You are not allowed to view this page or perform this action.", getErrorMessage(driver));
+        assertEquals("You are not allowed to view this page or perform this action.",
+            new AccessDeniedPage().getMessage());
 
         // Create a page with some spam in its content (we put the spam content in a multiline to verify multiline
         // checking works)
@@ -328,9 +335,9 @@ class AntiSpamIT
         assertTrue(home.getMatchedPagesText().contains(spamInTitleReference.toString()));
         assertTrue(home.getMatchedPagesText().contains(spamXObjectReference.toString()));
         assertTrue(home.getMatchedPagesText().contains(spamInContentReference.toString()));
-        // Verify the Matched Authors
-        assertEquals("xwiki:XWiki.spamuser\nxwiki:XWiki.superadmin Excluded for safety since the user has protected "
-            + "access to the page", home.getMatchedAuthorsText());
+        // Verify the Matched Authors (the error macro outputs an "Error" text alternative for its icon)
+        assertEquals("xwiki:XWiki.spamuser\nxwiki:XWiki.superadmin\nError\nExcluded for safety since the user has "
+            + "protected access to the page", home.getMatchedAuthorsText());
         // Verify the Matched Related Pages
         assertEquals(relatedReference + "\n"
             + spamHotlineReference + "\n"
@@ -361,10 +368,10 @@ class AntiSpamIT
         // Click Search again to ensure everything's been deleted
         home = AntiSpamHomePage.gotoPage();
         home = home.searchSpam("hotline");
-        assertEquals(spamInContentReference + " This change was made by [xwiki:XWiki.superadmin] and won't be removed"
-            + " since it's a protected user!", home.getMatchedPagesText());
-        assertEquals("xwiki:XWiki.superadmin Excluded for safety since the user has protected access to the page",
-            home.getMatchedAuthorsText());
+        assertEquals(spamInContentReference + "\nError\nThis change was made by [xwiki:XWiki.superadmin] and won't be "
+            + "removed since it's a protected user!", home.getMatchedPagesText());
+        assertEquals("xwiki:XWiki.superadmin\nError\nExcluded for safety since the user has protected access to the "
+            + "page", home.getMatchedAuthorsText());
         assertNull(home.getMatchedRelatedPagesText());
         assertNull(home.getMatchedActivityStreamText());
 
@@ -385,7 +392,7 @@ class AntiSpamIT
 
         // Create a user profile page with a date in the past so that it's considered inactive.
         setup.createUser("InactiveUser", "pass", null);
-        // Note: the content requires PR, so we need to exclude it for the PR checker in the pom.xml
+        // Note: the content requires PR, so it's excluded from the PR checker in the @UITest annotation.
         SpaceReference baseReference = testReference.getLastSpaceReference();
         DocumentReference tmpReference = new DocumentReference("InactiveUserSetup", baseReference);
         setup.createPage(tmpReference, "{{velocity}}\n"
@@ -575,11 +582,5 @@ class AntiSpamIT
             setup.rest().get(new ObjectReference(USER_CLASS + "[0]", profileReference));
         return userObject.getProperties().stream().filter(property -> propertyName.equals(property.getName()))
             .map(Property::getValue).findFirst().orElse(null);
-    }
-
-    private String getErrorMessage(XWikiWebDriver driver)
-    {
-        return driver.findElementWithoutWaiting(
-            By.xpath("//div[@id = 'mainContentArea']//div[contains(@class, 'panel-body')]/p")).getText();
     }
 }

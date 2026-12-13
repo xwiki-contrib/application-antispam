@@ -32,6 +32,7 @@ import javax.inject.Provider;
 import javax.inject.Singleton;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.SpamLog;
@@ -273,7 +274,7 @@ public class DefaultSpamLog implements SpamLog
     {
         StringBuilder builder = new StringBuilder();
         for (Map.Entry<String, String> match : matchedContent.entrySet()) {
-            if (builder.length() > 0) {
+            if (!builder.isEmpty()) {
                 builder.append(NEW_LINE);
             }
             builder.append(removeNewLines(match.getKey())).append(MATCH_SEPARATOR)
@@ -287,7 +288,7 @@ public class DefaultSpamLog implements SpamLog
         Map<String, String> matchedContent = new LinkedHashMap<>();
         for (String line : StringUtils.split(StringUtils.defaultString(serializedMatches), NEW_LINE)) {
             String match = StringUtils.substringBefore(line, MATCH_SEPARATOR);
-            String context = StringUtils.removeEnd(StringUtils.substringAfter(line, MATCH_SEPARATOR), MATCH_END);
+            String context = Strings.CS.removeEnd(StringUtils.substringAfter(line, MATCH_SEPARATOR), MATCH_END);
             matchedContent.put(match, context);
         }
         return matchedContent;
@@ -295,6 +296,6 @@ public class DefaultSpamLog implements SpamLog
 
     private String removeNewLines(String input)
     {
-        return StringUtils.replace(input, NEW_LINE, NEW_LINE_MARKER);
+        return Strings.CS.replace(input, NEW_LINE, NEW_LINE_MARKER);
     }
 }

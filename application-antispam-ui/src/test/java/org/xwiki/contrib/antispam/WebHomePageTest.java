@@ -31,6 +31,7 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.xwiki.container.servlet.HttpServletRequestStub;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.eventstream.Event;
@@ -39,11 +40,13 @@ import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.script.ModelScriptService;
 import org.xwiki.rendering.configuration.ExtendedRenderingConfiguration;
+import org.xwiki.rendering.internal.macro.DefaultMacroIdFactory;
 import org.xwiki.rendering.internal.macro.box.DefaultBoxMacro;
 import org.xwiki.rendering.internal.macro.include.IncludeMacro;
 import org.xwiki.rendering.internal.macro.message.ErrorMessageMacro;
 import org.xwiki.rendering.internal.macro.message.InfoMessageMacro;
 import org.xwiki.rendering.internal.syntax.SyntaxConverter;
+import org.xwiki.rendering.internal.util.XWikiSyntaxEscaper;
 import org.xwiki.rendering.macro.MacroCategoryManager;
 import org.xwiki.rendering.script.RenderingScriptService;
 import org.xwiki.script.service.ScriptService;
@@ -56,6 +59,7 @@ import org.xwiki.test.page.XWikiSyntax21ComponentList;
 import org.xwiki.user.internal.document.CurrentUserReferenceResolver;
 
 import com.xpn.xwiki.doc.XWikiDocument;
+import com.xpn.xwiki.web.XWikiServletRequestStub;
 import com.xpn.xwiki.web.XWikiServletResponseStub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -76,6 +80,8 @@ import static org.mockito.Mockito.when;
  */
 @ComponentList({
     RenderingScriptService.class,
+    DefaultMacroIdFactory.class,
+    XWikiSyntaxEscaper.class,
     SyntaxConverter.class,
     InfoMessageMacro.class,
     ErrorMessageMacro.class,
@@ -167,8 +173,7 @@ class WebHomePageTest extends PageTest
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
 
         assertEquals(Arrays.asList("Disabled", "Untrusted", "Untrusted", ""),
-            html.select("#events tbody tr").stream().map(row -> row.select(".antispam-badge").text())
-                .collect(Collectors.toList()));
+            html.select("#events tbody tr").stream().map(row -> row.select(".antispam-badge").text()).toList());
         // The trust of a user is checked once.
         verify(this.antiSpamScriptService).isTrustedUser(newUserReference);
     }
@@ -176,8 +181,8 @@ class WebHomePageTest extends PageTest
     @Test
     void displaySearchResultsWithSpecialCharactersInReferences() throws Exception
     {
-        this.request.put("query", "term");
-        this.request.put("form_token", "token");
+        this.stubRequest.put("query", "term");
+        this.stubRequest.put("form_token", "token");
         when(this.csrfScriptService.isTokenValid("token")).thenReturn(true);
 
         DocumentReference authorReference = createDocument("XWiki", SPECIAL_NAME + " user");
@@ -270,9 +275,9 @@ class WebHomePageTest extends PageTest
         DocumentReference documentReference = createDocument("Sandbox", "Page");
         List<Event> events = Arrays.asList(mockEvent("1", documentReference, documentReference));
         when(this.antiSpamScriptService.searchEvents(any())).thenReturn(events);
-        this.request.put("reviewedUpTo", "1000");
-        this.request.put("form_token", "token");
-        this.request.put("onlyNotReviewed", "on");
+        this.stubRequest.put("reviewedUpTo", "1000");
+        this.stubRequest.put("form_token", "token");
+        this.stubRequest.put("onlyNotReviewed", "on");
         when(this.csrfScriptService.isTokenValid("token")).thenReturn(true);
         XWikiServletResponseStub response = spy(this.response);
         this.context.setResponse(response);
@@ -282,8 +287,9 @@ class WebHomePageTest extends PageTest
         // The page is displayed again without the review parameters, so that reloading it doesn't record the review
         // state again, e.g. after another admin marked more changes as reviewed.
         verify(response).sendRedirect("/xwiki/bin/view/AntiSpam/?onlyNotReviewed=on");
-        this.request.getParameterMap().remove("reviewedUpTo");
-        this.request.getParameterMap().remove("form_token");
+        this.stubRequest = new HttpServletRequestStub();
+        this.stubRequest.put("onlyNotReviewed", "on");
+        this.context.setRequest(new XWikiServletRequestStub(this.stubRequest));
         this.context.setResponse(this.response);
         this.context.setFinished(false);
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
@@ -307,8 +313,8 @@ class WebHomePageTest extends PageTest
     @Test
     void displaySearchFormWithSpecialCharactersInRequestParameters() throws Exception
     {
-        this.request.put("query", SPECIAL_VALUE);
-        this.request.put("user", SPECIAL_VALUE);
+        this.stubRequest.put("query", SPECIAL_VALUE);
+        this.stubRequest.put("user", SPECIAL_VALUE);
 
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
 

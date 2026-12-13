@@ -141,11 +141,14 @@ class DefaultSpamScanNotifierTest
         assertEquals("admin@example.org", message.getRecipients(Message.RecipientType.TO)[0].toString());
         assertEquals("spam@example.org", message.getRecipients(Message.RecipientType.TO)[1].toString());
         assertEquals("[AntiSpam] Spam found in 2 pages", message.getSubject());
-        assertEquals("The scan found spam in the following pages:\n\n"
-            + "* xwiki:XWiki.Spammer, by xwiki:XWiki.Spammer: the user has been disabled\n"
-            + "* xwiki:Sandbox.Page, by Guest: to review\n"
-            + "\nSee the spam log: https://wiki.example.org/xwiki/bin/view/AntiSpam/SpamLog/\n",
-            message.getContent());
+        assertEquals("""
+            The scan found spam in the following pages:
+
+            * xwiki:XWiki.Spammer, by xwiki:XWiki.Spammer: the user has been disabled
+            * xwiki:Sandbox.Page, by Guest: to review
+
+            See the spam log: https://wiki.example.org/xwiki/bin/view/AntiSpam/SpamLog/
+            """, message.getContent());
     }
 
     @Test

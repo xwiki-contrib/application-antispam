@@ -33,6 +33,7 @@ import javax.inject.Provider;
 import javax.inject.Singleton;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.UserTrustManager;
@@ -178,7 +179,7 @@ public class DefaultProfileLinkChecker implements ProfileLinkChecker
 
     private String normalizeHost(String host)
     {
-        return StringUtils.removeEnd(host.trim().toLowerCase(Locale.ROOT), ".");
+        return Strings.CS.removeEnd(host.trim().toLowerCase(Locale.ROOT), ".");
     }
 
     private boolean isAllowedHost(String host, List<String> allowedDomains)

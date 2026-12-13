@@ -54,13 +54,13 @@ public class AntiSpamHomePage extends ViewPage
     @FindBy(xpath = "//input[@name = 'confirmDelete']")
     private WebElement confirmDeleteSubmit;
 
-    @FindBy(xpath = "//a[text() = 'Spam Keywords']")
+    @FindBy(xpath = "//div[@id = 'xwikicontent']//a[text() = 'Spam Keywords']")
     private WebElement keywordsLink;
 
-    @FindBy(xpath = "//a[text() = 'Banned IP Addresses']")
+    @FindBy(xpath = "//div[@id = 'xwikicontent']//a[text() = 'Banned IP Addresses']")
     private WebElement bannedIPAddressesLink;
 
-    @FindBy(xpath = "//a[text() = 'Disabled Spam Users']")
+    @FindBy(xpath = "//div[@id = 'xwikicontent']//a[text() = 'Disabled Spam Users']")
     private WebElement disabledSpamUsersLink;
 
     public static AntiSpamHomePage gotoPage()
