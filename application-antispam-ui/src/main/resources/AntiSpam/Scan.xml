@@ -88,9 +88,9 @@ The pages modified during the last 2 days are scanned every day, and all the use
       &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="profiles"/&gt; All user profiles&lt;/label&gt;&lt;/dt&gt;
       &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="all"/&gt; All pages&lt;/label&gt;&lt;/dt&gt;
       &lt;dt&gt;&lt;label for="keywords"&gt;Spam keywords to test&lt;/label&gt;
-        &lt;span class="xHint"&gt;List the pages matching these keywords (one regular expression per line, as in the
-        spam keywords page) without disabling nor logging anything, to make sure that new keywords don't match
-        legitimate content before adding them.&lt;/span&gt;&lt;/dt&gt;
+        &lt;span class="xHint"&gt;List the pages matching these keywords, among the pages selected above (one regular
+        expression per line, as in the spam keywords page), without disabling nor logging anything, to make sure that
+        new keywords don't match legitimate content before adding them.&lt;/span&gt;&lt;/dt&gt;
       &lt;dd&gt;&lt;textarea id="keywords" name="keywords" rows="5"&gt;$!escapetool.xml($request.keywords)&lt;/textarea&gt;&lt;/dd&gt;
     &lt;/dl&gt;
     ## Display the scan tab of the home page, which includes this page, once the scan is started.
