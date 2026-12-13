@@ -118,8 +118,7 @@ They've changed other pages than their profile: confirm their spam in the [[Spam
   &lt;form id="cleanup" class="xform" method="post"&gt;
     ## CSRF protection
     &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
-    &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="cleanUp" value="Clean Up Now"
-      class="button btn-danger"/&gt;&lt;/span&gt;
+    &lt;input type="submit" name="cleanUp" value="Clean Up Now" class="btn btn-danger"/&gt;
   &lt;/form&gt;
   #if ("$!jobStatus" != '')
     &lt;p&gt;Last cleanup, finished on $escapetool.xml($xwiki.formatDate($jobStatus.endDate)):&lt;/p&gt;

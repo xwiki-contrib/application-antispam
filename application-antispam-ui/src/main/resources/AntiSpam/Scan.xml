@@ -97,9 +97,8 @@ The pages modified during the last 2 days are scanned every day, and all the use
     &lt;input type="hidden" name="findTab" value="scan"/&gt;
     ## CSRF protection
     &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
-    &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="scan" value="Scan" class="button"/&gt;&lt;/span&gt;
-    &lt;span class="buttonwrapper"&gt;&lt;input type="submit" name="testKeywords" value="Test Keywords"
-      class="button secondary"/&gt;&lt;/span&gt;
+    &lt;input type="submit" name="scan" value="Scan" class="btn btn-primary"/&gt;
+    &lt;input type="submit" name="testKeywords" value="Test Keywords" class="btn btn-default"/&gt;
   &lt;/form&gt;
   #if ("$!scanJobStatus" != '')
     ## Display the messages of the last scan, since they list the pages found.

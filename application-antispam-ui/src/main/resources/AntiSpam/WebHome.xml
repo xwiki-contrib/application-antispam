@@ -172,8 +172,11 @@
       &lt;td class="antispam-nowrap"&gt;$escapetool.xml($event.type)$!diffCell&lt;/td&gt;
       &lt;td class="antispam-nowrap"&gt;
         #if ($reviewButtons)
-          &lt;button type="submit" class="btn btn-default btn-xs" name="reviewedUpTo" value="$event.date.time"
-            title="Mark this change and the older ones as reviewed"&gt;Reviewed up to here&lt;/button&gt;
+          ## Styled as the row actions of the Live Data tables (an icon and a muted link), but kept as a button since
+          ## it saves the review state.
+          &lt;button type="submit" class="btn btn-link antispam-row-action" name="reviewedUpTo" value="$event.date.time"
+            title="Mark this change and the older ones as reviewed"&gt;$!services.icon.renderHTML('check')&lt;span
+            class="antispam-row-action-name"&gt;Reviewed up to here&lt;/span&gt;&lt;/button&gt;
         #end
       &lt;/td&gt;
     &lt;/tr&gt;
@@ -215,12 +218,12 @@
     #if ($offset &gt; 0)
       #set ($discard = $navigationParameters.put('offset', $mathtool.max(0, $offset - $limit)))
       #set ($previousURL = $escapetool.xml($doc.getURL('view', $escapetool.url($navigationParameters))))
-      &lt;span class="buttonwrapper"&gt;&lt;a class="button" href="$previousURL"&gt;Previous Events&lt;/a&gt;&lt;/span&gt;
+      &lt;a class="btn btn-default" href="$previousURL"&gt;Previous Events&lt;/a&gt;
     #end
     #if ($displayedCount == $limit)
       #set ($discard = $navigationParameters.put('offset', $offset + $limit))
       #set ($nextURL = $escapetool.xml($doc.getURL('view', $escapetool.url($navigationParameters))))
-      &lt;span class="buttonwrapper"&gt;&lt;a class="button" href="$nextURL"&gt;More Events&lt;/a&gt;&lt;/span&gt;
+      &lt;a class="btn btn-default" href="$nextURL"&gt;More Events&lt;/a&gt;
     #end
   &lt;/div&gt;
 #end
@@ -1227,6 +1230,18 @@ a.antispam-card:focus {
 }
 .antispam-nowrap {
   white-space: nowrap;
+}
+// Same look as the row actions of the Live Data tables.
+.antispam-row-action.btn-link {
+  border: 0;
+  padding: 0;
+  color: @text-muted;
+  white-space: nowrap;
+  // Keep the whole label inside the table cell, which can be sized before the icon image is loaded.
+  min-width: max-content;
+}
+.antispam-row-action-name {
+  margin-left: .25em;
 }
 .antispam-side-panel {
   border: 1px solid @gray-lighter;

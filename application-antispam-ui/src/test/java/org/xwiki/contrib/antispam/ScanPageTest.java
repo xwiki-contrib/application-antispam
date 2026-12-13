@@ -95,6 +95,9 @@ class ScanPageTest extends PageTest
 
         assertEquals("token", html.select("#scan input[name=form_token]").attr("value"));
         assertEquals("changes", html.select("#scan input[name=scope][checked]").attr("value"));
+        // The buttons use the standard XWiki styles.
+        assertEquals("btn btn-primary", html.select("#scan input[name=scan]").attr("class"));
+        assertEquals("btn btn-default", html.select("#scan input[name=testKeywords]").attr("class"));
         // The parameters of the current URL (e.g. the keywords tested last) must not override the form values.
         assertEquals("/xwiki/bin/view/AntiSpam/Scan", html.select("#scan").attr("action"));
         verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());

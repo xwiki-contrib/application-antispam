@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
@@ -296,7 +297,11 @@ class WebHomePageTest extends PageTest
         assertTrue(html.select("#reviewState").text().startsWith("Reviewed up to"), html.html());
         // Only the changes made after the review are listed, each of them allowing to mark it as the last reviewed.
         assertTrue(query.getConditions().toString().contains("date"), query.getConditions().toString());
-        assertEquals("0", html.select("#events button[name=reviewedUpTo][title]").attr("value"));
+        Elements reviewButtons = html.select("#events button[name=reviewedUpTo][title]");
+        assertEquals("0", reviewButtons.attr("value"));
+        // The button looks like the row actions of the Live Data tables.
+        assertEquals("Reviewed up to here", reviewButtons.select(".antispam-row-action-name").text());
+        assertTrue(reviewButtons.hasClass("antispam-row-action"), reviewButtons.outerHtml());
     }
 
     @Test

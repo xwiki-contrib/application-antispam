@@ -252,6 +252,8 @@ class LogEntrySheetPageTest extends PageTest
         Document html = render();
 
         assertEquals("company.example", html.select("#spamLogEntryActions input[name=allowDomain]").val());
+        assertEquals("btn btn-default", html.select("#spamLogEntryActions input[type=submit]").attr("class"));
+        assertEquals("btn btn-primary", html.select("#spamLogEntryReview input[name=review]").attr("class"));
 
         this.request.put("allowDomain", "company.example");
         this.request.put("form_token", "token");
