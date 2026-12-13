@@ -121,6 +121,8 @@ class LogEntrySheetPageTest extends PageTest
         assertTrue(html.select("a").stream().map(Element::text).noneMatch(("xwiki:Sandbox." + SPECIAL_TEXT)::equals),
             html.html());
         assertTrue(html.select("#spamLogEntryReview").isEmpty(), html.html());
+        // The long words (e.g. of the review note) wrap instead of overflowing the content column.
+        assertEquals("overflow-wrap: anywhere;", html.select("#spamLogEntryProperties").attr("style"));
     }
 
     @Test
