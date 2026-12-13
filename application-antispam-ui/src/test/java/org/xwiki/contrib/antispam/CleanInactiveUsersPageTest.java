@@ -98,6 +98,7 @@ class CleanInactiveUsersPageTest extends PageTest
         assertTrue(html.select(".box.infomessage").isEmpty(), html.html());
         assertTrue(html.select("b").isEmpty(), html.html());
         assertEquals(userReference.toString(), html.select("li a").text(), html.html());
+        assertEquals("btn btn-danger", html.select("input[name=deleteInactiveUsers]").attr("class"), html.html());
     }
 
     @Test

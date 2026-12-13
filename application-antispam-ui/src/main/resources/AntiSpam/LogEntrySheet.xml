@@ -207,7 +207,7 @@ $escapetool.xml($purgedDocumentString)&lt;/a&gt;&lt;/li&gt;
               &lt;form class="antispam-inline-action" method="post" action="$escapetool.xml($doc.getURL())"&gt;
                 &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
                 &lt;input type="hidden" name="allowDomain" value="$escapetool.xml($domain)"/&gt;
-                &lt;input type="submit" class="button" value="Allow $escapetool.xml($domain)"/&gt;
+                &lt;input type="submit" class="btn btn-default" value="Allow $escapetool.xml($domain)"/&gt;
               &lt;/form&gt;
               in the profiles of untrusted users.
             &lt;/li&gt;
@@ -243,7 +243,7 @@ $escapetool.xml($purgedDocumentString)&lt;/a&gt;&lt;/li&gt;
           &lt;textarea id="spamLogEntryNote" name="note" rows="3"&gt;$!escapetool.xml($entry.getValue('reviewNote'))&lt;/textarea&gt;
         &lt;/dd&gt;
       &lt;/dl&gt;
-      &lt;p&gt;&lt;input type="submit" class="button" name="review" value="Save the review"/&gt;&lt;/p&gt;
+      &lt;p&gt;&lt;input type="submit" class="btn btn-primary" name="review" value="Save the review"/&gt;&lt;/p&gt;
     &lt;/form&gt;
     #end
   #end

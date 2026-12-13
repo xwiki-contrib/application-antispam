@@ -84,6 +84,7 @@ class CleanupPageTest extends PageTest
         Document html = renderHTMLPage(CLEANUP_REFERENCE);
 
         assertEquals("token", html.select("#cleanup input[name=form_token]").attr("value"));
+        assertEquals("btn btn-danger", html.select("#cleanup input[name=cleanUp]").attr("class"));
         assertTrue(html.select("#cleanupResult").isEmpty(), html.html());
         verify(this.antiSpamScriptService, never()).cleanUp();
     }
