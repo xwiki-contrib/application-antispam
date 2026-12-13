@@ -228,7 +228,9 @@ class SimpleSpamCheckerListenerTest
     void onEventWhenKeywordSpamByProtectedUserIsLogged() throws Exception
     {
         XWikiContext xcontext = setUpSave();
-        Map<String, String> matches = Collections.singletonMap("casino", "online casino here");
+        // The text around the keyword comes from the XML serialization of the document, cut anywhere.
+        Map<String, String> matches = Collections.singletonMap("casino",
+            "dden>\n  <content>&lt;b>online casino&lt;/b> &amp; \"here\"</content>\n</xwi");
         when(this.checker.isSpam(any(Reader.class), any(Map.class))).thenReturn(new SpamCheckerResult(true, matches));
         when(this.protectionManager.isProtectedUser(any(DocumentReference.class), any(DocumentReference.class)))
             .thenReturn(true);
@@ -239,7 +241,9 @@ class SimpleSpamCheckerListenerTest
         SpamLogEntry entry = getLogEntry();
         assertEquals(SpamLogEntry.Reason.KEYWORDS, entry.getReason());
         assertEquals(documentReference, entry.getDocumentReference());
-        assertEquals(matches, entry.getMatchedContent());
+        // The text is logged as the user wrote it.
+        assertEquals(Collections.singletonMap("casino", "<b>online casino</b> & \"here\""),
+            entry.getMatchedContent());
         assertFalse(entry.isUserDisabled());
         verify(this.model, never()).disableUser(any());
         assertEquals("User [userwiki:userspace.userpage] tried to save document [wiki:space.page] which contains spam. "

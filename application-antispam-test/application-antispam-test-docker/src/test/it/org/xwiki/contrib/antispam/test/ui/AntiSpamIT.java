@@ -164,9 +164,10 @@ class AntiSpamIT
         // Try again creating a page with spam but this time with the superadmin user, to verify the error message
         // raised and also to verify that the IP Addresses page has not been created.
         setup.createPage(spamInContentReference, "line1\ngreat hotline\nline2", "not spam");
+        // The text around the keyword is displayed as written, without the XML of the serialized page.
         assertTrue(vp.getErrorContent().contains("The update of [" + spamInContentReference + "] by user "
             + "[xwiki:XWiki.superadmin] has been cancelled since it contains spam. Found spam: "
-            + "[[hotline = [...idden><NL>  <content>line1<NL>great hotline<NL>line2</content><NL></xwikidoc>...]]"),
+            + "[[hotline = [...line1 great hotline line2...]]"),
             "Got: [" + vp.getErrorContent() + "]");
         assertFalse(setup.pageExists("AntiSpam", "IPAddresses"));
 
@@ -257,7 +258,7 @@ class AntiSpamIT
             "Save cancelled", "Yes", "Handled automatically");
         assertLogEntry(entries.get(0), "xwiki:XWiki.spamuser", spamXObjectReference, "hotline = [...",
             "Save cancelled", "Yes", "Handled automatically");
-        assertTrue(entries.get(0).getMatches().contains("<comment>line1<NL>great hotline<NL>line2</comment>"),
+        assertTrue(entries.get(0).getMatches().contains("line1 great hotline line2"),
             entries.get(0).getMatches());
 
         // Verify that the spam user has been banned and the ip logged
