@@ -22,8 +22,8 @@ package org.xwiki.contrib.antispam.internal;
 import java.util.Collections;
 
 /**
- * The request of the job deleting, to the recycle bin, the users disabled as spammers and the users who haven't
- * contributed, for longer than configured.
+ * The request of the job deleting the users disabled as spammers whose only contribution is their own profile (for
+ * good) and the users who haven't contributed (to the recycle bin), for longer than configured.
  *
  * @version $Id$
  * @since 1.14
@@ -38,8 +38,8 @@ public class SpamCleanupRequest extends DeleteAuthorRequest
     private static final long serialVersionUID = 1L;
 
     /**
-     * Creates a request with the cleanup job id, moving the users to the recycle bin without recording the deletions
-     * in the activity stream.
+     * Creates a request with the cleanup job id, moving the inactive users to the recycle bin without recording the
+     * deletions in the activity stream.
      */
     public SpamCleanupRequest()
     {

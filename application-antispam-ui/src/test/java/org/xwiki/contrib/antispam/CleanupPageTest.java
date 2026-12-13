@@ -106,15 +106,23 @@ class CleanupPageTest extends PageTest
     @Test
     void listTheUsersToDelete() throws Exception
     {
-        // The spammers are deleted after 30 days when the configuration doesn't say otherwise.
+        // The spammers are deleted after 30 days when the configuration doesn't say otherwise, for good when their
+        // profile is their only contribution, the others being kept until their spam is confirmed.
+        DocumentReference spammerReference = new DocumentReference("xwiki", "XWiki", "Spammer [[x]]");
+        DocumentReference contributorReference = new DocumentReference("xwiki", "XWiki", "Contributor <b>y</b>");
         when(this.antiSpamScriptService.getDisabledSpammers(30))
-            .thenReturn(List.of(new DocumentReference("xwiki", "XWiki", "Spammer [[x]]")));
+            .thenReturn(List.of(spammerReference, contributorReference));
+        when(this.antiSpamScriptService.hasContributedOutsideProfile(contributorReference)).thenReturn(true);
 
         Document html = renderHTMLPage(CLEANUP_REFERENCE);
 
         assertEquals("Users disabled as spammers deleted by the next cleanup",
             html.select("#antispamUsersToDelete").text());
         assertEquals(List.of("xwiki:XWiki.Spammer [[x]]"), html.select("#antispamUsersToDeleteList a").eachText());
+        assertEquals("Users disabled as spammers kept until their spam is confirmed",
+            html.select("#antispamUsersToConfirm").text());
+        assertEquals(List.of("xwiki:XWiki.Contributor <b>y</b>"),
+            html.select("#antispamUsersToConfirmList a").eachText());
     }
 
     @Test

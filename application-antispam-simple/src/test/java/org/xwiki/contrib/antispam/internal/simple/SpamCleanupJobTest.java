@@ -103,28 +103,48 @@ class SpamCleanupJobTest
     }
 
     @Test
-    void cleanUpDeletesTheSpammersDisabledForLongerThanConfigured() throws Exception
+    void cleanUpPurgesTheSpammersWhoOnlyChangedTheirProfile() throws Exception
     {
+        when(this.cleaner.purgeAuthor(SPAMMER_REFERENCE)).thenReturn(true);
+
         runCleanup();
 
-        // The spammer is moved to the recycle bin, so that it can be restored.
-        verify(this.xwiki).deleteAllDocuments(this.spammerDocument, true, this.xcontext);
+        // Purged for good (profile history and events included), not moved to the recycle bin.
+        verify(this.cleaner).purgeAuthor(SPAMMER_REFERENCE);
+        verify(this.xwiki, never()).deleteAllDocuments(any(), anyBoolean(), any());
         assertLogs("Found [1] users disabled as spammers more than [30] days ago.",
-            "Starting removal of [1] users...", "User [xwiki:XWiki.Spammer] is being removed...",
-            "User [xwiki:XWiki.Spammer] has been removed.");
+            "User [xwiki:XWiki.Spammer] has been deleted, with their profile history and their events.");
+    }
+
+    @Test
+    void cleanUpKeepsTheSpammersWhoChangedOtherPages() throws Exception
+    {
+        // Their changes may not be spam (e.g. a keyword too broad), and a purge cannot be undone: an admin has to
+        // confirm their spam first.
+        when(this.cleaner.hasContributedOutsideProfile(SPAMMER_REFERENCE)).thenReturn(true);
+
+        runCleanup();
+
+        verify(this.cleaner, never()).purgeAuthor(any());
+        verify(this.xwiki, never()).deleteAllDocuments(any(), anyBoolean(), any());
+        assertLogs("Found [1] users disabled as spammers more than [30] days ago.",
+            "User [xwiki:XWiki.Spammer] is kept since they've changed other pages than their profile: confirm their "
+                + "spam in the spam log to delete them with their changes.");
     }
 
     @Test
     void cleanUpDoesNotDeleteProtectedUsers() throws Exception
     {
-        when(this.protectionManager.isProtectedUser(SPAMMER_REFERENCE, null)).thenReturn(true);
+        when(this.model.getDisabledUserDeletionDelay()).thenReturn(0);
+        when(this.model.getInactiveUserDeletionDelay()).thenReturn(60);
+        when(this.cleaner.getInactiveAuthors(60, false, 1000)).thenReturn(List.of(USER_REFERENCE));
+        when(this.protectionManager.isProtectedUser(USER_REFERENCE, null)).thenReturn(true);
 
         runCleanup();
 
         verify(this.xwiki, never()).deleteAllDocuments(any(), anyBoolean(), any());
-        assertLogs("Found [1] users disabled as spammers more than [30] days ago.",
-            "Filtering out user [xwiki:XWiki.Spammer] since it's a protected user.",
-            "Starting removal of [0] users...");
+        assertLogs("Found [1] users who haven't contributed for more than [60] days.",
+            "Filtering out user [xwiki:XWiki.User] since it's a protected user.", "Starting removal of [0] users...");
     }
 
     @Test
@@ -143,20 +163,22 @@ class SpamCleanupJobTest
     void cleanUpDeletesTheInactiveUsers() throws Exception
     {
         when(this.model.getInactiveUserDeletionDelay()).thenReturn(60);
+        when(this.cleaner.purgeAuthor(SPAMMER_REFERENCE)).thenReturn(true);
         XWikiDocument inactiveDocument = mock(XWikiDocument.class);
         when(this.xwiki.getDocument(USER_REFERENCE, this.xcontext)).thenReturn(inactiveDocument);
-        // A spammer who hasn't contributed is deleted once, and the users with an avatar are kept.
+        // A spammer who hasn't contributed is purged as spammer, and the users with an avatar are kept.
         when(this.cleaner.getInactiveAuthors(60, false, 1000)).thenReturn(List.of(USER_REFERENCE, SPAMMER_REFERENCE));
 
         runCleanup();
 
-        verify(this.xwiki).deleteAllDocuments(this.spammerDocument, true, this.xcontext);
+        verify(this.cleaner).purgeAuthor(SPAMMER_REFERENCE);
+        verify(this.xwiki, never()).deleteAllDocuments(this.spammerDocument, true, this.xcontext);
         verify(this.xwiki).deleteAllDocuments(inactiveDocument, true, this.xcontext);
         // The users deleted are removed from the list of the users disabled as spammers.
-        verify(this.model).removeDisabledUsers(List.of(SPAMMER_REFERENCE, USER_REFERENCE));
+        verify(this.model).removeDisabledUsers(List.of(USER_REFERENCE));
         assertLogs("Found [1] users disabled as spammers more than [30] days ago.",
-            "Found [2] users who haven't contributed for more than [60] days.", "Starting removal of [2] users...",
-            "User [xwiki:XWiki.Spammer] is being removed...", "User [xwiki:XWiki.Spammer] has been removed.",
+            "User [xwiki:XWiki.Spammer] has been deleted, with their profile history and their events.",
+            "Found [2] users who haven't contributed for more than [60] days.", "Starting removal of [1] users...",
             "User [xwiki:XWiki.User] is being removed...", "User [xwiki:XWiki.User] has been removed.");
     }
 
