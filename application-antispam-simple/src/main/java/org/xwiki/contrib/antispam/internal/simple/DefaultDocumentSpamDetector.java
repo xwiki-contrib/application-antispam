@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import javax.inject.Inject;
 import javax.inject.Named;
@@ -39,6 +40,7 @@ import org.xwiki.model.EntityType;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.EntityReference;
 import org.xwiki.model.reference.EntityReferenceSerializer;
+import org.xwiki.xml.XMLUtils;
 
 import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.XWikiException;
@@ -59,6 +61,13 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
     private static final String SPAM_LOG_SPACE = "SpamLog";
 
     private static final String DOCUMENT_PARAMETER = "documentReference";
+
+    /**
+     * An XML tag, or the part of a tag cut at the start or at the end of an excerpt of the XML serialization.
+     */
+    private static final Pattern XML_TAG = Pattern.compile("<[^<>]*>|^/?[\\w:.-]*>|<[^>]*$");
+
+    private static final Pattern WHITESPACES = Pattern.compile("\\s+");
 
     private static final String PROFILE_LINK_CONTEXT = "link added to a user profile by an untrusted user";
 
@@ -102,6 +111,7 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
         // Note: we serialize the document to XML to have its full content including xobjects, xclass definition,
         // title, name, etc.
         SpamCheckerResult result = this.checker.isSpam(new StringReader(toXML(document)), parameters);
+        result = new SpamCheckerResult(result.isSpam(), toText(result.getMatchedContent()));
         SpamLogEntry.Reason reason;
         if (result.isSpam()) {
             reason = result.getMatchedContent().isEmpty() ? SpamLogEntry.Reason.IP_ADDRESS
@@ -126,7 +136,24 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
         Map<String, Object> parameters = new HashMap<>();
         parameters.put(DOCUMENT_PARAMETER, document.getDocumentReference());
         parameters.put("keywords", keywords);
-        return this.checker.isSpam(new StringReader(toXML(document)), parameters).getMatchedContent();
+        return toText(this.checker.isSpam(new StringReader(toXML(document)), parameters).getMatchedContent());
+    }
+
+    /**
+     * The content checked is the XML serialization of the document: display the text around the matched keywords as
+     * the user wrote it, without the XML tags and entities of the serialization.
+     */
+    private Map<String, String> toText(Map<String, String> matchedContent)
+    {
+        Map<String, String> text = new LinkedHashMap<>();
+        for (Map.Entry<String, String> match : matchedContent.entrySet()) {
+            // Remove the complete tags and the parts of tags cut at the edges of the excerpt. The text of the document
+            // never contains a raw '<', which is escaped.
+            String excerpt = XML_TAG.matcher(match.getValue()).replaceAll(" ");
+            excerpt = XMLUtils.unescape(excerpt);
+            text.put(match.getKey(), WHITESPACES.matcher(excerpt).replaceAll(" ").trim());
+        }
+        return text;
     }
 
     private String toXML(XWikiDocument document) throws AntiSpamException
