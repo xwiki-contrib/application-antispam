@@ -74,6 +74,7 @@ class ScanPageTest extends PageTest
         JobStatus jobStatus = mock(JobStatus.class);
         when(job.getStatus()).thenReturn(jobStatus);
         when(this.antiSpamScriptService.scan(any(), anyBoolean())).thenReturn(job);
+        when(this.antiSpamScriptService.testKeywords(any(), any(), anyBoolean())).thenReturn(job);
 
         this.csrfScriptService = mock(CSRFTokenScriptService.class);
         this.componentManager.registerComponent(ScriptService.class, "csrf", this.csrfScriptService);
@@ -90,6 +91,8 @@ class ScanPageTest extends PageTest
 
         assertEquals("token", html.select("#scan input[name=form_token]").attr("value"));
         assertEquals("changes", html.select("#scan input[name=scope][checked]").attr("value"));
+        // The parameters of the current URL (e.g. the keywords tested last) must not override the form values.
+        assertEquals("/xwiki/bin/view/AntiSpam/Scan", html.select("#scan").attr("action"));
         verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
     }
 
@@ -109,6 +112,9 @@ class ScanPageTest extends PageTest
             .toString());
         assertTrue(html.select("#scan").isEmpty(), html.html());
         assertTrue(html.text().contains("Scanning..."), html.text());
+        // Once done, the page is reloaded to display the results of the scan.
+        assertEquals("/xwiki/bin/view/AntiSpam/Scan?findTab=scan",
+            html.select(".antispam-scan-running").attr("data-done-url"));
     }
 
     @Test
@@ -153,9 +159,12 @@ class ScanPageTest extends PageTest
         this.request.put("keywords", "casino\nbet");
         this.request.put("form_token", "token");
 
-        renderHTMLPage(SCAN_REFERENCE);
+        Document html = renderHTMLPage(SCAN_REFERENCE);
 
         verify(this.antiSpamScriptService).testKeywords("casino\nbet", null, true);
+        // The results are displayed with the keywords tested, to adjust them.
+        assertEquals("/xwiki/bin/view/AntiSpam/Scan?findTab=scan&keywords=casino%0Abet",
+            html.select(".antispam-scan-running").attr("data-done-url"));
         verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
     }
 
