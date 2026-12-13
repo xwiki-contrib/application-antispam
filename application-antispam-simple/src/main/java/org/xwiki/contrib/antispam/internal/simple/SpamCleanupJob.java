@@ -94,6 +94,17 @@ public class SpamCleanupJob extends DeleteAuthorsJob
                 this.request.setAuthorReferences(authorReferences);
                 // Protected users are not deleted.
                 super.runInternal();
+                // The users deleted aren't disabled spammers anymore: if they're restored from the recycle bin, it's
+                // because they aren't spammers.
+                List<DocumentReference> deletedReferences = new ArrayList<>();
+                for (DocumentReference authorReference : authorReferences) {
+                    if (!xcontext.getWiki().exists(authorReference, xcontext)) {
+                        deletedReferences.add(authorReference);
+                    }
+                }
+                if (!deletedReferences.isEmpty()) {
+                    this.model.removeDisabledUsers(deletedReferences);
+                }
             }
         } finally {
             xcontext.setUserReference(userReference);

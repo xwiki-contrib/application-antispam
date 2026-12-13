@@ -152,6 +152,8 @@ class SpamCleanupJobTest
 
         verify(this.xwiki).deleteAllDocuments(this.spammerDocument, true, this.xcontext);
         verify(this.xwiki).deleteAllDocuments(inactiveDocument, true, this.xcontext);
+        // The users deleted are removed from the list of the users disabled as spammers.
+        verify(this.model).removeDisabledUsers(List.of(SPAMMER_REFERENCE, USER_REFERENCE));
         assertLogs("Found [1] users disabled as spammers more than [30] days ago.",
             "Found [2] users who haven't contributed for more than [60] days.", "Starting removal of [2] users...",
             "User [xwiki:XWiki.Spammer] is being removed...", "User [xwiki:XWiki.Spammer] has been removed.",

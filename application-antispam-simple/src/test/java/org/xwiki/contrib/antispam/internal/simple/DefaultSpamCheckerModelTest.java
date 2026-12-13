@@ -21,6 +21,7 @@ package org.xwiki.contrib.antispam.internal.simple;
 
 import java.util.Arrays;
 
+import javax.inject.Named;
 import javax.inject.Provider;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.xwiki.model.document.DocumentAuthors;
 import org.xwiki.model.internal.document.DefaultDocumentAuthors;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.model.reference.EntityReference;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
@@ -59,6 +61,10 @@ class DefaultSpamCheckerModelTest
 
     @MockComponent
     private Provider<XWikiContext> contextProvider;
+
+    @MockComponent
+    @Named("user")
+    private DocumentReferenceResolver<String> userDocumentReferenceResolver;
 
     private XWikiContext xcontext;
 
@@ -97,6 +103,30 @@ class DefaultSpamCheckerModelTest
         assertEquals(userUserReference, authors.getEffectiveMetadataAuthor());
         assertEquals(contentAuthorReference, authors.getContentAuthor());
         assertEquals(SuperAdminUserReference.INSTANCE, authors.getOriginalMetadataAuthor());
+    }
+
+    @Test
+    void removeDisabledUsers() throws Exception
+    {
+        DocumentReference spammer1 = new DocumentReference("xwiki", "XWiki", "Spammer1");
+        DocumentReference spammer2 = new DocumentReference("xwiki", "XWiki", "Spammer2");
+        when(this.userDocumentReferenceResolver.resolve("xwiki:XWiki.Spammer1")).thenReturn(spammer1);
+        when(this.userDocumentReferenceResolver.resolve("XWiki.Spammer2")).thenReturn(spammer2);
+        when(this.userDocumentReferenceResolver.resolve("xwiki:XWiki.Other"))
+            .thenReturn(new DocumentReference("xwiki", "XWiki", "Other"));
+        XWikiDocument document = mock(XWikiDocument.class);
+        when(document.getContent()).thenReturn("# Disabled users\nxwiki:XWiki.Spammer1\n\nXWiki.Spammer2 \n"
+            + "xwiki:XWiki.Other");
+        when(document.getAuthors()).thenReturn(new DefaultDocumentAuthors(document));
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", "AntiSpam", "DisabledUsers"),
+            this.xcontext)).thenReturn(document);
+
+        this.model.removeDisabledUsers(Arrays.asList(spammer1, spammer2));
+
+        // The comments and the other users are kept, whatever the way the references are written.
+        verify(document).setContent("# Disabled users\n\nxwiki:XWiki.Other");
+        verify(this.xwiki).saveDocument(document,
+            "Removing users [xwiki:XWiki.Spammer1, xwiki:XWiki.Spammer2]", true, this.xcontext);
     }
 
     @Test

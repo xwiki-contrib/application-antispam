@@ -147,7 +147,7 @@ The pages modified during the last 2 days are scanned every day, and all the use
   #if ($scanTestKeywords)
     #set ($discard = $scanDoneParameters.put('keywords', "$!request.keywords"))
   #end
-  &lt;div class="antispam-scan-running"
+  &lt;div class="antispam-job-running"
     data-done-url="$escapetool.xml($doc.getURL('view', $escapetool.url($scanDoneParameters)))"&gt;
   #displayJobStatus($scanJobStatus)
   &lt;/div&gt;
@@ -264,8 +264,9 @@ The pages modified during the last 2 days are scanned every day, and all the use
     </property>
     <property>
       <code>require(['jquery'], function($) {
-  // Once the scan is done, reload the page to display its results (the job status only says that it's done).
-  $('.antispam-scan-running').each(function() {
+  // Once the job (scan or cleanup) is done, reload the page to display its results (the job status only says that
+  // it's done).
+  $('.antispam-job-running').each(function() {
     var container = this;
     var showResults = function() {
       if (!container.querySelector('.ui-progress')) {

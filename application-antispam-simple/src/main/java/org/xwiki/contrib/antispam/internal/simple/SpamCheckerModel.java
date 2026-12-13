@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.util.Collection;
 import java.util.List;
 
 import org.xwiki.component.annotation.Role;
@@ -47,6 +48,14 @@ public interface SpamCheckerModel
     void logSpamAddress(String ip) throws AntiSpamException;
 
     void logDisabledUser(DocumentReference authorReference) throws AntiSpamException;
+
+    /**
+     * Remove users from the list of the users disabled as spammers, e.g. once they've been deleted.
+     *
+     * @param userReferences the users to remove from the list
+     * @throws AntiSpamException if the list cannot be updated
+     */
+    void removeDisabledUsers(Collection<DocumentReference> userReferences) throws AntiSpamException;
 
     void disableUser(DocumentReference authorReference) throws AntiSpamException;
 
