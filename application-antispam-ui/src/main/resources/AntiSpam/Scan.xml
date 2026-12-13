@@ -71,7 +71,9 @@ The pages modified during the last 2 days are scanned every day, and all the use
 #if ($scanJobRunning)
   &lt;p&gt;Scanning...&lt;/p&gt;
 #else
-  &lt;form id="scan" class="xform" method="post"&gt;
+  ## Post to the page without the parameters of the current URL (e.g. the keywords tested last), which would
+  ## override the values of the form.
+  &lt;form id="scan" class="xform" method="post" action="$escapetool.xml($doc.getURL())"&gt;
     &lt;dl&gt;
       &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="changes" checked="checked"/&gt;
         Pages modified during the last&lt;/label&gt;
@@ -104,8 +106,153 @@ $escapetool.xml($logEvent.formattedMessage)&lt;/li&gt;
   #end
 #end
 #if ($scanJobRunning)
+  #set ($discard = $xwiki.jsx.use('AntiSpam.Scan'))
+  ## The URL displaying the results once the scan is done, keeping the keywords being tested.
+  #set ($scanDoneParameters = {'findTab': 'scan'})
+  #if ($scanTestKeywords)
+    #set ($discard = $scanDoneParameters.put('keywords', "$!request.keywords"))
+  #end
+  &lt;div class="antispam-scan-running"
+    data-done-url="$escapetool.xml($doc.getURL('view', $escapetool.url($scanDoneParameters)))"&gt;
   #displayJobStatus($scanJobStatus)
+  &lt;/div&gt;
 #end
 {{/html}}
 {{/velocity}}</content>
+  <object>
+    <name>AntiSpam.Scan</name>
+    <number>0</number>
+    <className>XWiki.JavaScriptExtension</className>
+    <guid>0247d6ef-8bf3-49cf-980d-3d05bbc809b6</guid>
+    <class>
+      <name>XWiki.JavaScriptExtension</name>
+      <customClass/>
+      <customMapping/>
+      <defaultViewSheet/>
+      <defaultEditSheet/>
+      <defaultWeb/>
+      <nameField/>
+      <validationScript/>
+      <cache>
+        <cache>0</cache>
+        <customDisplay/>
+        <defaultValue>long</defaultValue>
+        <disabled>0</disabled>
+        <displayType>select</displayType>
+        <freeText>forbidden</freeText>
+        <largeStorage>0</largeStorage>
+        <multiSelect>0</multiSelect>
+        <name>cache</name>
+        <number>5</number>
+        <picker>0</picker>
+        <prettyName>Caching policy</prettyName>
+        <relationalStorage>0</relationalStorage>
+        <separator> </separator>
+        <separators>|, </separators>
+        <size>1</size>
+        <sort>none</sort>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <values>long|short|default|forbid</values>
+        <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
+      </cache>
+      <code>
+        <contenttype>PureText</contenttype>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <editor>PureText</editor>
+        <name>code</name>
+        <number>2</number>
+        <picker>0</picker>
+        <prettyName>Code</prettyName>
+        <rows>20</rows>
+        <size>50</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.TextAreaClass</classType>
+      </code>
+      <name>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <name>name</name>
+        <number>1</number>
+        <picker>0</picker>
+        <prettyName>Name</prettyName>
+        <size>30</size>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+      </name>
+      <parse>
+        <customDisplay/>
+        <defaultValue/>
+        <disabled>0</disabled>
+        <displayFormType>select</displayFormType>
+        <displayType>yesno</displayType>
+        <name>parse</name>
+        <number>4</number>
+        <prettyName>Parse content</prettyName>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <classType>com.xpn.xwiki.objects.classes.BooleanClass</classType>
+      </parse>
+      <use>
+        <cache>0</cache>
+        <customDisplay/>
+        <disabled>0</disabled>
+        <displayType>select</displayType>
+        <freeText>forbidden</freeText>
+        <largeStorage>0</largeStorage>
+        <multiSelect>0</multiSelect>
+        <name>use</name>
+        <number>3</number>
+        <picker>0</picker>
+        <prettyName>Use this extension</prettyName>
+        <relationalStorage>0</relationalStorage>
+        <separator> </separator>
+        <separators>|, </separators>
+        <size>1</size>
+        <sort>none</sort>
+        <unmodifiable>0</unmodifiable>
+        <validationMessage/>
+        <validationRegExp/>
+        <values>currentPage|onDemand|always</values>
+        <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
+      </use>
+    </class>
+    <property>
+      <cache>long</cache>
+    </property>
+    <property>
+      <code>require(['jquery'], function($) {
+  // Once the scan is done, reload the page to display its results (the job status only says that it's done).
+  $('.antispam-scan-running').each(function() {
+    var container = this;
+    var showResults = function() {
+      if (!container.querySelector('.ui-progress')) {
+        observer.disconnect();
+        window.location.href = container.getAttribute('data-done-url');
+      }
+    };
+    var observer = new MutationObserver(showResults);
+    observer.observe(container, {childList: true, subtree: true});
+    showResults();
+  });
+});
+</code>
+    </property>
+    <property>
+      <name/>
+    </property>
+    <property>
+      <parse>0</parse>
+    </property>
+    <property>
+      <use>onDemand</use>
+    </property>
+  </object>
 </xwikidoc>
