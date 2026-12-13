@@ -29,7 +29,10 @@ import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.job.Job;
 import org.xwiki.job.event.status.JobStatus;
+import org.xwiki.logging.LogLevel;
 import org.xwiki.logging.LogQueue;
+import org.xwiki.logging.event.LogEvent;
+import org.xwiki.logging.marker.TranslationMarker;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.script.service.ScriptService;
 import org.xwiki.test.page.HTML50ComponentList;
@@ -96,6 +99,22 @@ class CleanupPageTest extends PageTest
         verify(this.antiSpamScriptService).cleanUp();
         assertTrue(html.select("#cleanup").isEmpty(), html.html());
         assertTrue(html.text().contains("Cleaning up..."), html.text());
+        // Once done, the page is reloaded to display the results of the cleanup.
+        assertEquals("/xwiki/bin/view/AntiSpam/Cleanup", html.select(".antispam-job-running").attr("data-done-url"));
+    }
+
+    @Test
+    void listTheUsersToDelete() throws Exception
+    {
+        // The spammers are deleted after 30 days when the configuration doesn't say otherwise.
+        when(this.antiSpamScriptService.getDisabledSpammers(30))
+            .thenReturn(List.of(new DocumentReference("xwiki", "XWiki", "Spammer [[x]]")));
+
+        Document html = renderHTMLPage(CLEANUP_REFERENCE);
+
+        assertEquals("Users disabled as spammers deleted by the next cleanup",
+            html.select("#antispamUsersToDelete").text());
+        assertEquals(List.of("xwiki:XWiki.Spammer [[x]]"), html.select("#antispamUsersToDeleteList a").eachText());
     }
 
     @Test
@@ -115,8 +134,13 @@ class CleanupPageTest extends PageTest
     {
         String special = "{{/html}}{{info}}x{{/info}}<b>y</b>";
         LogQueue log = new LogQueue();
+        log.add(new LogEvent(new TranslationMarker("job.log.begin"), LogLevel.INFO, "Starting job", null, null));
         log.info("User [{}] has been removed.", special);
+        log.warn("SQL Warning Code: {}, SQLState: {}", -1100, "02000");
+        log.warn("no data");
         log.error("Failed");
+        // A stored job status has lost the translation keys.
+        log.info("Finished job of type [{}] with identifier [{}]", "antispamCleanup", "antispamCleanup");
         JobStatus jobStatus = mock(JobStatus.class);
         when(jobStatus.getState()).thenReturn(JobStatus.State.FINISHED);
         when(jobStatus.getEndDate()).thenReturn(new Date());

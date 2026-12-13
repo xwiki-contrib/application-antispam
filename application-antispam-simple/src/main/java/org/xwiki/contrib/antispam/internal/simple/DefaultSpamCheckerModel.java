@@ -24,10 +24,12 @@ import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
 import javax.inject.Inject;
+import javax.inject.Named;
 import javax.inject.Provider;
 import javax.inject.Singleton;
 
@@ -39,6 +41,7 @@ import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.model.EntityType;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.model.reference.EntityReference;
 import org.xwiki.model.reference.EntityReferenceSerializer;
 import org.xwiki.model.reference.SpaceReference;
@@ -107,6 +110,10 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
 
     @Inject
     private EntityReferenceSerializer<String> entityReferenceSerializer;
+
+    @Inject
+    @Named("user")
+    private DocumentReferenceResolver<String> userDocumentReferenceResolver;
 
     @Override
     public List<String> getSpamAddresses()
@@ -202,6 +209,32 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
         } catch (Exception e) {
             throw new AntiSpamException(String.format("Failed to log disabled spam user [%s] to [%s]",
                 authorReference, DISABLED_USERS_DOCUMENT_REFERENCE), e);
+        }
+    }
+
+    @Override
+    public void removeDisabledUsers(Collection<DocumentReference> userReferences) throws AntiSpamException
+    {
+        try {
+            XWikiContext xcontext = getXWikiContext();
+            XWikiDocument disabledUsersDocument = getDocument(DISABLED_USERS_DOCUMENT_REFERENCE, xcontext);
+            // Keep the comments and the other users, whatever the way their reference is written.
+            List<String> keptLines = new ArrayList<>();
+            for (String line : IOUtils.readLines(new StringReader(disabledUsersDocument.getContent()))) {
+                if (StringUtils.isBlank(line) || line.startsWith("#")
+                    || !userReferences.contains(this.userDocumentReferenceResolver.resolve(line.trim())))
+                {
+                    keptLines.add(line);
+                }
+            }
+            String content = String.join("\n", keptLines);
+            if (!content.equals(disabledUsersDocument.getContent())) {
+                disabledUsersDocument.setContent(content);
+                saveDocument(disabledUsersDocument, String.format("Removing users %s", userReferences), xcontext);
+            }
+        } catch (Exception e) {
+            throw new AntiSpamException(String.format("Failed to remove users %s from [%s]", userReferences,
+                DISABLED_USERS_DOCUMENT_REFERENCE), e);
         }
     }
 

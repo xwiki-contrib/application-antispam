@@ -118,7 +118,7 @@ class ScanPageTest extends PageTest
         assertTrue(html.text().contains("Scanning..."), html.text());
         // Once done, the page is reloaded to display the results of the scan.
         assertEquals("/xwiki/bin/view/AntiSpam/Scan?findTab=scan",
-            html.select(".antispam-scan-running").attr("data-done-url"));
+            html.select(".antispam-job-running").attr("data-done-url"));
     }
 
     @Test
@@ -168,7 +168,7 @@ class ScanPageTest extends PageTest
         verify(this.antiSpamScriptService).testKeywords("casino\nbet", null, true);
         // The results are displayed with the keywords tested, to adjust them.
         assertEquals("/xwiki/bin/view/AntiSpam/Scan?findTab=scan&keywords=casino%0Abet",
-            html.select(".antispam-scan-running").attr("data-done-url"));
+            html.select(".antispam-job-running").attr("data-done-url"));
         verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
     }
 

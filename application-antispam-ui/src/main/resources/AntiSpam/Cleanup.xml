@@ -55,9 +55,40 @@ They're moved to the recycle bin, from where they can be restored.
 
 This is done every day by the scheduler job [[Clean Up Users&gt;&gt;CleanupJob]].
 
+#set ($config = $xwiki.getDocument('AntiSpam.AntiSpamConfig').getObject('AntiSpam.AntiSpamConfigClass'))
+#set ($deletionDelay = $numbertool.toNumber("$!config.getValue('disabledUserDeletionDelay')"))
+#if ("$!deletionDelay" == '')
+  #set ($deletionDelay = 30)
+#end
+#if ($deletionDelay &gt; 0)
+  #set ($usersToDelete = $services.antispam.getDisabledSpammers($deletionDelay.intValue()))
+(% id="antispamUsersToDelete" %)
+== Users disabled as spammers deleted by the next cleanup ==
+
+  #if ($usersToDelete.isEmpty())
+None.
+  #else
+Enable again the users disabled by mistake (from their profile or from the users section of the administration) so that they're not deleted:
+
+{{html}}
+&lt;ul id="antispamUsersToDeleteList"&gt;
+    #foreach ($userToDelete in $usersToDelete)
+  &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($userToDelete))"&gt;$escapetool.xml("$userToDelete")&lt;/a&gt;&lt;/li&gt;
+    #end
+&lt;/ul&gt;
+{{/html}}
+  #end
+
+#end
+
 {{html}}
 #if ($jobRunning)
   &lt;p&gt;Cleaning up...&lt;/p&gt;
+  ## Display the results once the cleanup is done.
+  #set ($discard = $xwiki.jsx.use('AntiSpam.Scan'))
+  &lt;div class="antispam-job-running" data-done-url="$escapetool.xml($doc.getURL())"&gt;
+    #displayJobStatus($jobStatus)
+  &lt;/div&gt;
 #else
   &lt;form id="cleanup" class="xform" method="post"&gt;
     ## CSRF protection
@@ -68,15 +99,27 @@ This is done every day by the scheduler job [[Clean Up Users&gt;&gt;CleanupJob]]
   #if ("$!jobStatus" != '')
     &lt;p&gt;Last cleanup, finished on $escapetool.xml($xwiki.formatDate($jobStatus.endDate)):&lt;/p&gt;
     &lt;ul id="cleanupResult"&gt;
+    #set ($skipNextLogEvent = false)
     #foreach ($logEvent in $jobStatus.logTail)
-      &lt;li class="log-item log-item-$escapetool.xml($logEvent.level.toString().toLowerCase())"&gt;##
+      #set ($translationKey = "$!logEvent.translationKey")
+      #set ($message = "$!logEvent.message")
+      #if ($skipNextLogEvent)
+        ## The detail of a database warning.
+        #set ($skipNextLogEvent = false)
+      #elseif ($message.startsWith('SQL Warning Code'))
+        ## Skip the warnings that some databases log when the deletion of a user deletes nothing in a table, and
+        ## their detail, which is the next message.
+        #set ($skipNextLogEvent = true)
+      #elseif (!$translationKey.startsWith('job.log.') &amp;&amp; !$message.startsWith('Starting job of type [')
+          &amp;&amp; !$message.startsWith('Finished job of type ['))
+        ## Skip the messages of the job framework (start and end of the job), also by their text since the job status
+        ## loses the translation keys once stored.
+        &lt;li class="log-item log-item-$escapetool.xml($logEvent.level.toString().toLowerCase())"&gt;##
 $escapetool.xml($logEvent.formattedMessage)&lt;/li&gt;
+      #end
     #end
     &lt;/ul&gt;
   #end
-#end
-#if ($jobRunning)
-  #displayJobStatus($jobStatus)
 #end
 {{/html}}
 {{/velocity}}</content>
