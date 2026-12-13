@@ -304,6 +304,19 @@ class SpamScanJobTest
             + "[casino = [...best<NL>casino...]]", "Scanned [2] pages, the keywords match [1] of them.");
     }
 
+    @Test
+    void testInvalidKeywords() throws Exception
+    {
+        when(this.model.parseKeywords("casino\n(\nbet[")).thenReturn(List.of("casino", "(", "bet["));
+
+        runScan(null, false, "casino\n(\nbet[");
+
+        verifyNoInteractions(this.queryManager, this.detector);
+        assertLogs("The keyword [(] is not a valid regular expression: Unclosed group",
+            "The keyword [bet[] is not a valid regular expression: Unclosed character class",
+            "No page has been checked. Please fix the keywords and test them again.");
+    }
+
     private void runScan(Date since, boolean profilesOnly)
     {
         runScan(since, profilesOnly, null);
