@@ -48,7 +48,7 @@
 #end
 The following users are deleted, unless they're protected, once the number of days set for them in the AntiSpam configuration has passed:
 
-* the users disabled because they contributed spam (listed in [[Disabled Users&gt;&gt;DisabledUsers]]), unless they've been enabled again, when their own profile is their only contribution: they're deleted for good, with the history of their profile and their events, so that no trace of their spam remains. The ones who changed other pages are kept until an admin confirms their spam in the [[Spam Log&gt;&gt;SpamLog.WebHome]], which deletes them with their changes: a spam keyword can match changes that aren't spam, and these deletions cannot be undone.
+* the users disabled because they contributed spam (listed in [[Disabled Users&gt;&gt;DisabledUsers]]), unless they've been enabled again, when their own profile is their only contribution: they're deleted for good, with the history of their profile and their events, so that no trace of their spam remains. The ones who changed other pages are kept until an admin confirms their spam in the [[Spam Log&gt;&gt;AntiSpam.SpamLog.WebHome]], which deletes them with their changes: a spam keyword can match changes that aren't spam, and these deletions cannot be undone.
 * if enabled in the AntiSpam configuration (it's not by default), the users who haven't contributed, as listed by [[Find Inactive Users&gt;&gt;CleanInactiveUsers]], except the ones with an avatar. They're moved to the recycle bin, from where they can be restored.
 
 This is done every day by the scheduler job [[Clean Up Users&gt;&gt;CleanupJob]].
@@ -93,7 +93,7 @@ None.
   #if ($usersToConfirm.isEmpty())
 None.
   #else
-They've changed other pages than their profile: confirm their spam in the [[Spam Log&gt;&gt;SpamLog.WebHome]] to delete them with their changes.
+They've changed other pages than their profile: confirm their spam in the [[Spam Log&gt;&gt;AntiSpam.SpamLog.WebHome]] to delete them with their changes.
 
 {{html}}
 &lt;ul id="antispamUsersToConfirmList"&gt;
