@@ -416,6 +416,15 @@
   #set ($discard = $reviewStateObject.set('reviewDate', $datetool.date))
   #set ($discard = $reviewStateDoc.setHidden(true))
   #set ($discard = $reviewStateDoc.save('Marked the recent changes as reviewed'))
+  ## Display the page without the review parameters, so that reloading it (or going back to it) doesn't record an
+  ## older review state again, e.g. after another admin marked more changes as reviewed.
+  #set ($redirectParameters = {})
+  #foreach ($parameter in $request.parameterMap.entrySet())
+    #if ($parameter.key != 'reviewedUpTo' &amp;&amp; $parameter.key != 'form_token')
+      #set ($discard = $redirectParameters.put($parameter.key, $parameter.value.get(0)))
+    #end
+  #end
+  #set ($discard = $response.sendRedirect($doc.getURL('view', $escapetool.url($redirectParameters))))
 #end
 #set ($reviewStateObject = $reviewStateDoc.getObject('AntiSpam.ReviewStateClass'))
 #set ($reviewedUpTo = $reviewStateObject.getValue('reviewedUpTo'))
@@ -514,8 +523,8 @@
   #if ($toReviewCount &gt; 0)
     &lt;div id="antispamToReview" class="antispam-card antispam-card-warning"&gt;
       &lt;div class="antispam-card-value"&gt;$toReviewCount&lt;/div&gt;
-      &lt;div&gt;spam log entries to review: spam left in pages of &lt;strong&gt;protected users&lt;/strong&gt;, who couldn't be
-        disabled.&lt;/div&gt;
+      &lt;div&gt;#if ($toReviewCount == 1)spam log entry#{else}spam log entries#end to review: spam left in pages of
+        &lt;strong&gt;protected users&lt;/strong&gt;, who couldn't be disabled.&lt;/div&gt;
       &lt;a class="btn btn-warning btn-sm"
         href="$escapetool.xml($xwiki.getURL('AntiSpam.SpamLog.WebHome', 'view', 'toReview=true'))"&gt;Review them&lt;/a&gt;
     &lt;/div&gt;
@@ -523,9 +532,11 @@
   #if (!$spammersToDelete.isEmpty())
     &lt;div id="antispamSpammersToDelete" class="antispam-card"&gt;
       &lt;div class="antispam-card-value"&gt;$spammersToDelete.size()&lt;/div&gt;
-      &lt;div&gt;users disabled as spammers for more than $deletionDelay days will be moved to the recycle bin by the
-        next cleanup: enable again the ones disabled by mistake before.&lt;/div&gt;
-      &lt;a class="btn btn-default btn-sm" href="$escapetool.xml($xwiki.getURL('AntiSpam.DisabledUsers'))"&gt;See the
+      &lt;div&gt;#if ($spammersToDelete.size() == 1)user#{else}users#end disabled as spammers for more than
+        $deletionDelay #if ($deletionDelay == 1)day#{else}days#end will be moved to the recycle bin by the next
+        cleanup: enable again the ones disabled by mistake before.&lt;/div&gt;
+      &lt;a class="btn btn-default btn-sm"
+        href="$escapetool.xml($xwiki.getURL('AntiSpam.Cleanup', 'view', '', 'antispamUsersToDelete'))"&gt;See the
         list&lt;/a&gt;
     &lt;/div&gt;
   #end
@@ -538,9 +549,11 @@
 {{html}}
 &lt;div id="antispamStatistics" class="antispam-cards"&gt;
   #set ($toReviewURL = $xwiki.getURL('AntiSpam.SpamLog.WebHome', 'view', 'toReview=true'))
-  #foreach ($statistic in [[$blockedCount, 'saves of spam blocked', $spamLogURL, $previousBlockedCount],
+  #foreach ($statistic in [[$blockedCount, "#if ($blockedCount == 1)save#{else}saves#end of spam blocked",
+        $spamLogURL, $previousBlockedCount],
       [$scannedCount, 'spam found by the scans', $spamLogURL, $previousScannedCount],
-      [$toReviewCount, 'spam log entries to review', $toReviewURL]])
+      [$toReviewCount, "#if ($toReviewCount == 1)spam log entry#{else}spam log entries#end to review",
+        $toReviewURL]])
     &lt;a class="antispam-card antispam-stat" href="$escapetool.xml($statistic.get(2))"&gt;
       &lt;span class="antispam-card-value"&gt;$!statistic.get(0)&lt;/span&gt;
       &lt;span&gt;$statistic.get(1)&lt;/span&gt;
@@ -561,9 +574,11 @@
 {{html}}
 &lt;ul class="nav nav-tabs" role="tablist"&gt;
   &lt;li role="presentation"#if (!$scanTab) class="active"#end&gt;&lt;a href="#antispamSearchPane" id="antispamSearchTab"
-    aria-controls="antispamSearchPane" role="tab" data-toggle="tab"&gt;Search pages and users&lt;/a&gt;&lt;/li&gt;
+    aria-controls="antispamSearchPane" role="tab" data-toggle="tab" aria-selected="#if ($scanTab)false#{else}true#end"
+    #if ($scanTab)tabindex="-1"#end&gt;Search pages and users&lt;/a&gt;&lt;/li&gt;
   &lt;li role="presentation"#if ($scanTab) class="active"#end&gt;&lt;a href="#antispamScanPane" id="antispamScanForSpam"
-    aria-controls="antispamScanPane" role="tab" data-toggle="tab"&gt;Test keywords and scan&lt;/a&gt;&lt;/li&gt;
+    aria-controls="antispamScanPane" role="tab" data-toggle="tab" aria-selected="#if ($scanTab)true#{else}false#end"
+    #if (!$scanTab)tabindex="-1"#end&gt;Test keywords and scan&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;
 {{/html}}
 
@@ -777,7 +792,12 @@ Links
     #foreach ($link in [['AntiSpam.Keywords', 'Spam Keywords'], ['AntiSpam.AllowedDomains', 'Allowed Link Domains'],
         ['AntiSpam.Excludes', 'Space Excludes'], ['AntiSpam.KnownUsers', 'Known Users'],
         ['AntiSpam.KnownGroups', 'Known Groups'], ['AntiSpam.HomeLinks', 'Links of this page']])
-      &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($link.get(0)))"&gt;$link.get(1)&lt;/a&gt;
+      #set ($linkURL = $xwiki.getURL($link.get(0)))
+      #if ($link.get(0) == 'AntiSpam.HomeLinks' &amp;&amp; $homeLinksDoc.isNew())
+        ## The page holding the links of the Links panel doesn't exist until an admin adds links.
+        #set ($linkURL = $xwiki.getURL($link.get(0), 'edit', 'editor=wiki&amp;parent=AntiSpam.WebHome'))
+      #end
+      &lt;li&gt;&lt;a href="$escapetool.xml($linkURL)"&gt;$link.get(1)&lt;/a&gt;
         #if ($link.get(0) == 'AntiSpam.Keywords' || $link.get(0) == 'AntiSpam.AllowedDomains')
           #antispamCountLines($link.get(0))
           ($lineCount)
@@ -900,13 +920,25 @@ Links
       <cache>long</cache>
     </property>
     <property>
-      <code>require(['jquery'], function($) {
+      <code>require(['jquery', 'bootstrap'], function($) {
   $('#onlyNotReviewed, #filterKnownUsers, #filterUserPages, #filterPlaygrounds, #filterAntispamPages,'
     + ' #filterCreateEvents').change(function() {
       // Go back to the first page of events since a different filter means a different list of events.
       $('#eventsOffset').val(0);
       $('#events').submit();
-    })
+    });
+  // Tell assistive technologies which tab is selected, and move between the tabs with the arrow keys.
+  $('.antispam-panel [role=tab]').on('shown.bs.tab', function(event) {
+    $(event.target).attr({'aria-selected': 'true', 'tabindex': null});
+    $(event.relatedTarget).attr({'aria-selected': 'false', 'tabindex': '-1'});
+  }).on('keydown', function(event) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      var tabs = $(this).closest('[role=tablist]').find('[role=tab]');
+      var index = tabs.index(this) + (event.key === 'ArrowRight' ? 1 : -1);
+      tabs.eq((index + tabs.length) % tabs.length).tab('show').focus();
+      event.preventDefault();
+    }
+  });
 });
 
 </code>
@@ -1182,6 +1214,11 @@ a.antispam-card:focus {
   td {
     overflow-wrap: anywhere;
   }
+  // The Page and Author columns, which hold long names, must not shrink to a few letters.
+  td:nth-child(3),
+  td:nth-child(4) {
+    min-width: 12em;
+  }
   th {
     background-color: @well-bg;
     font-size: 12px;
@@ -1226,7 +1263,8 @@ a.antispam-card:focus {
 }
 .antispam-badge-warning {
   background-color: @brand-warning;
-  color: #fff;
+  // White on the warning color doesn't have enough contrast.
+  color: @text-color;
 }
 </code>
     </property>
