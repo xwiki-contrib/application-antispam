@@ -24,6 +24,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 import javax.inject.Inject;
 import javax.inject.Named;
@@ -136,6 +138,9 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
         String testedKeywords = this.request.getTestedKeywords();
         if (testedKeywords != null) {
             this.keywords = this.model.parseKeywords(testedKeywords);
+            if (!areValidKeywords(this.keywords)) {
+                return;
+            }
         } else if (!this.model.iSpamCheckingActive()) {
             this.logger.info("Spam checking is not active, the pages are not scanned.");
             return;
@@ -158,6 +163,30 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
             xcontext.setUserReference(userReference);
             xcontext.remove(SimpleSpamCheckerListener.XCONTEXT_MARKER_KEY);
         }
+    }
+
+    /**
+     * Report the keywords that are not valid regular expressions, since a single one would make the check of every
+     * page fail without saying which keyword is wrong.
+     *
+     * @return {@code true} if all the keywords are valid regular expressions
+     */
+    private boolean areValidKeywords(List<String> keywords)
+    {
+        boolean valid = true;
+        for (String keyword : keywords) {
+            try {
+                Pattern.compile(keyword);
+            } catch (PatternSyntaxException e) {
+                this.logger.error("The keyword [{}] is not a valid regular expression: {}", keyword,
+                    e.getDescription());
+                valid = false;
+            }
+        }
+        if (!valid) {
+            this.logger.error("No page has been checked. Please fix the keywords and test them again.");
+        }
+        return valid;
     }
 
     /**
