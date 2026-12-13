@@ -62,6 +62,53 @@
   #end
   #set ($entry = $doc.getObject('AntiSpam.LogEntryClass'))
   #set ($pageReference = "$!entry.getValue('document')")
+  #set ($authorReference = "$!entry.getValue('author')")
+  ## The links of a profile, or the text matching the spam keywords, as serialized by the spam log: one per line, each
+  ## followed by its context.
+  #set ($matches = [])
+  #set ($matchesText = "$!entry.getValue('matches')")
+  #foreach ($line in $matchesText.split('\n'))
+    #set ($match = $stringtool.substringBefore($line, ' = [...'))
+    #if ($match != '')
+      #set ($discard = $matches.add($match))
+    #end
+  #end
+  ## Handle the actions offered once the entry is reviewed.
+  #if ($canReview &amp;&amp; ("$!request.disableAuthor" != '' || "$!request.allowDomain" != ''))
+    #if (!$services.csrf.isTokenValid($request.form_token))
+      {{error}}Nothing has been done since the request has expired. Please try again.{{/error}}
+
+    #elseif ("$!request.disableAuthor" != '')
+      #set ($authorDocument = $xwiki.getDocument($authorReference))
+      #set ($authorObject = $authorDocument.getObject('XWiki.XWikiUsers'))
+      #if ($authorReference == '' || !$authorObject || !$xwiki.hasAccessLevel('edit', $xcontext.user, $authorDocument.fullName))
+        {{error}}The author cannot be disabled.{{/error}}
+
+      #else
+        #set ($discard = $authorObject.set('active', 0))
+        #set ($discard = $authorDocument.save('Disabled the author of the spam'))
+        {{success}}The author has been disabled.{{/success}}
+
+      #end
+    #else
+      #set ($domain = "$!request.allowDomain")
+      #set ($domainsDocument = $xwiki.getDocument('AntiSpam.AllowedDomains'))
+      #if (!$domain.matches('[A-Za-z0-9.-]+') || !$xwiki.hasAccessLevel('edit', $xcontext.user, $domainsDocument.fullName))
+        {{error}}The domain cannot be allowed.{{/error}}
+
+      #else
+        #if (!$domainsDocument.content.split('\r?\n').contains($domain))
+          #set ($domainsContent = $domainsDocument.content.replaceAll('\s+$', ''))
+          #set ($discard = $domainsDocument.setContent("$domainsContent
+$domain
+"))
+          #set ($discard = $domainsDocument.save("Allowed the domain $domain"))
+        #end
+        {{success}}The domain is allowed.{{/success}}
+
+      #end
+    #end
+  #end
   (% class="xform" %)
   (((
   #foreach ($property in ['date', 'status', 'author', 'document', 'reason', 'matches', 'ip', 'source', 'userDisabled',
@@ -83,6 +130,57 @@
   &lt;/p&gt;
   #if ($canReview)
     #set ($currentStatus = "$!entry.getValue('status')")
+    #set ($authorObject = $NULL)
+    #if ($authorReference != '')
+      #set ($authorObject = $xwiki.getDocument($authorReference).getObject('XWiki.XWikiUsers'))
+    #end
+    #if ($currentStatus == 'spam')
+      &lt;h2&gt;Handle the spam&lt;/h2&gt;
+      &lt;ul id="spamLogEntryActions"&gt;
+        #if ($pageReference != '' &amp;&amp; $xwiki.exists($pageReference))
+          &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($pageReference, 'view', 'viewer=history'))"&gt;Revert the
+            change&lt;/a&gt;: roll the page back to the version before it, from the page history.&lt;/li&gt;
+          &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($pageReference, 'delete'))"&gt;Delete the page&lt;/a&gt;, when it only
+            holds spam.&lt;/li&gt;
+        #end
+        #if ($authorObject &amp;&amp; "$!authorObject.getValue('active')" != '0')
+          &lt;li&gt;
+            &lt;form class="antispam-inline-action" method="post" action="$escapetool.xml($doc.getURL())"&gt;
+              &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
+              &lt;input type="submit" class="button" name="disableAuthor" value="Disable the author"/&gt;
+            &lt;/form&gt;
+            so that they cannot log in anymore.
+          &lt;/li&gt;
+        #end
+        #if ($authorObject)
+          &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.WebHome', 'view',
+            "user=$escapetool.url($authorReference)"))"&gt;Find the other changes of the author&lt;/a&gt;, to delete them
+            with the author.&lt;/li&gt;
+        #end
+      &lt;/ul&gt;
+    #elseif ($currentStatus == 'not_spam')
+      &lt;h2&gt;Avoid this false positive&lt;/h2&gt;
+      &lt;ul id="spamLogEntryActions"&gt;
+        #if ("$!entry.getValue('reason')" == 'profile_links')
+          #foreach ($link in $matches)
+            #set ($domain = $link.replaceAll('^(?i)[a-z]+://(?:[^/?#@]*@)?([^/?#:]+).*$', '$1').toLowerCase())
+            &lt;li&gt;
+              &lt;form class="antispam-inline-action" method="post" action="$escapetool.xml($doc.getURL())"&gt;
+                &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
+                &lt;input type="hidden" name="allowDomain" value="$escapetool.xml($domain)"/&gt;
+                &lt;input type="submit" class="button" value="Allow $escapetool.xml($domain)"/&gt;
+              &lt;/form&gt;
+              in the profiles of untrusted users.
+            &lt;/li&gt;
+          #end
+        #elseif ("$!entry.getValue('reason')" == 'keywords')
+          &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.Keywords', 'edit', 'editor=wiki'))"&gt;Edit the spam
+            keywords&lt;/a&gt; matching
+            #foreach ($match in $matches)#if ($foreach.index &gt; 0), #end"$escapetool.xml($match)"#end, e.g. to only
+            match whole words or a longer sentence.&lt;/li&gt;
+        #end
+      &lt;/ul&gt;
+    #end
     &lt;h2&gt;Review&lt;/h2&gt;
     &lt;form id="spamLogEntryReview" class="xform" method="post" action="$escapetool.xml($doc.getURL())"&gt;
       &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;

@@ -28,6 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.script.ModelScriptService;
 import org.xwiki.rendering.internal.macro.message.ErrorMessageMacro;
 import org.xwiki.rendering.internal.macro.message.InfoMessageMacro;
@@ -77,6 +78,8 @@ class LogEntrySheetPageTest extends PageTest
     private static final String SPECIAL_TEXT = "{{/html}}{{info}}x{{/info}}<b>y</b>";
 
     private static final String STATUS = "status";
+
+    private static final String ACTIVE = "active";
 
     @BeforeEach
     void setUp() throws Exception
@@ -156,14 +159,120 @@ class LogEntrySheetPageTest extends PageTest
             .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS)));
     }
 
+    @Test
+    void handleConfirmedSpam() throws Exception
+    {
+        allowEdit();
+        DocumentReference authorReference = new DocumentReference("xwiki", "XWiki", "Spammer");
+        XWikiDocument author = new XWikiDocument(authorReference);
+        author.newXObject(new LocalDocumentReference("XWiki", "XWikiUsers"), this.context).setIntValue(ACTIVE, 1);
+        this.xwiki.getUserClass(this.context);
+        this.xwiki.saveDocument(author, this.context);
+        this.xwiki.saveDocument(new XWikiDocument(new DocumentReference("xwiki", "Sandbox", "Spam")), this.context);
+        setEntryValues("author", "xwiki:XWiki.Spammer", "document", "xwiki:Sandbox.Spam", STATUS, "spam");
+
+        Document html = render();
+
+        assertEquals(Arrays.asList("Revert the change: roll the page back to the version before it, from the page "
+            + "history.", "Delete the page, when it only holds spam.", "so that they cannot log in anymore.",
+            "Find the other changes of the author, to delete them with the author."),
+            html.select("#spamLogEntryActions li").eachText());
+
+        this.request.put("disableAuthor", "Disable the author");
+        this.request.put("form_token", "token");
+        html = render();
+
+        assertTrue(html.text().contains("The author has been disabled."), html.text());
+        assertEquals(0, this.xwiki.getDocument(authorReference, this.context)
+            .getXObject(new LocalDocumentReference("XWiki", "XWikiUsers")).getIntValue(ACTIVE));
+        // A disabled author isn't offered to be disabled again.
+        assertTrue(html.select("#spamLogEntryActions input[name=disableAuthor]").isEmpty(), html.html());
+    }
+
+    @Test
+    void allowTheDomainOfAFalsePositive() throws Exception
+    {
+        allowEdit();
+        XWikiDocument domains = new XWikiDocument(new DocumentReference("xwiki", "AntiSpam", "AllowedDomains"));
+        domains.setContent("# Allowed domains\ngithub.com\n");
+        this.xwiki.saveDocument(domains, this.context);
+        setEntryValues("reason", "profile_links", STATUS, "not_spam");
+        setEntryValues("matches", "https://user@Company.Example:8080/about = [...link added to a user profile by an "
+            + "untrusted user...]");
+
+        Document html = render();
+
+        assertEquals("company.example", html.select("#spamLogEntryActions input[name=allowDomain]").val());
+
+        this.request.put("allowDomain", "company.example");
+        this.request.put("form_token", "token");
+        html = render();
+
+        assertTrue(html.text().contains("The domain is allowed."), html.text());
+        assertEquals("# Allowed domains\ngithub.com\ncompany.example\n",
+            this.xwiki.getDocument(domains.getDocumentReference(), this.context).getContent());
+
+    }
+
+    @Test
+    void allowNothingButADomainWithAValidToken() throws Exception
+    {
+        allowEdit();
+        XWikiDocument domains = new XWikiDocument(new DocumentReference("xwiki", "AntiSpam", "AllowedDomains"));
+        domains.setContent("github.com");
+        this.xwiki.saveDocument(domains, this.context);
+        this.request.put("allowDomain", "evil.example/x");
+        this.request.put("form_token", "token");
+
+        assertTrue(render().text().contains("The domain cannot be allowed."));
+        assertEquals("github.com", this.xwiki.getDocument(domains.getDocumentReference(), this.context).getContent());
+    }
+
+    @Test
+    void allowADomainWithAnInvalidToken() throws Exception
+    {
+        allowEdit();
+        this.request.put("allowDomain", "other.example");
+        this.request.put("form_token", "invalid");
+
+        assertTrue(render().text().contains("Nothing has been done since the request has expired."));
+        assertTrue(this.xwiki.getDocument(new DocumentReference("xwiki", "AntiSpam", "AllowedDomains"), this.context)
+            .isNew());
+    }
+
+    @Test
+    void editTheKeywordsOfAFalsePositive() throws Exception
+    {
+        allowEdit();
+        setEntryValues(STATUS, "not_spam", "matches", "displayer runs = [...the displayer runs...]");
+
+        Document html = render();
+
+        assertEquals("Edit the spam keywords matching \"displayer runs\", e.g. to only match whole words or a longer "
+            + "sentence.", html.select("#spamLogEntryActions li").text());
+    }
+
+    private void setEntryValues(String... namesAndValues) throws Exception
+    {
+        XWikiDocument sheet = this.xwiki.getDocument(SHEET_REFERENCE, this.context);
+        BaseObject entry = sheet.getXObject(LOG_ENTRY_CLASS_REFERENCE);
+        for (int i = 0; i < namesAndValues.length; i += 2) {
+            if ("matches".equals(namesAndValues[i])) {
+                entry.setLargeStringValue(namesAndValues[i], namesAndValues[i + 1]);
+            } else {
+                entry.setStringValue(namesAndValues[i], namesAndValues[i + 1]);
+            }
+        }
+        this.xwiki.saveDocument(sheet, this.context);
+    }
+
     private void allowEdit() throws Exception
     {
         this.context.setUserReference(new DocumentReference("xwiki", "XWiki", "Admin"));
-        when(this.oldcore.getMockRightService().hasAccessLevel(eq("edit"), any(), any(), any())).thenReturn(true);
-        when(this.oldcore.getMockContextualAuthorizationManager().hasAccess(Right.EDIT, SHEET_REFERENCE))
-            .thenReturn(true);
-        when(this.oldcore.getMockAuthorizationManager().hasAccess(eq(Right.EDIT), any(), eq(SHEET_REFERENCE)))
-            .thenReturn(true);
+        // The reviewer can also view and edit the author and the allowed domains.
+        when(this.oldcore.getMockRightService().hasAccessLevel(any(), any(), any(), any())).thenReturn(true);
+        when(this.oldcore.getMockContextualAuthorizationManager().hasAccess(eq(Right.EDIT), any())).thenReturn(true);
+        when(this.oldcore.getMockAuthorizationManager().hasAccess(eq(Right.EDIT), any(), any())).thenReturn(true);
     }
 
     private Document render() throws Exception
