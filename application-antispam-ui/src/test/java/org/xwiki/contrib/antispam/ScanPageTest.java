@@ -26,11 +26,15 @@ import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.job.Job;
 import org.xwiki.job.event.status.JobStatus;
+import org.xwiki.logging.LogLevel;
 import org.xwiki.logging.LogQueue;
+import org.xwiki.logging.event.LogEvent;
+import org.xwiki.logging.marker.TranslationMarker;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.script.service.ScriptService;
 import org.xwiki.test.page.HTML50ComponentList;
@@ -184,23 +188,52 @@ class ScanPageTest extends PageTest
     void displayLastScanMessages() throws Exception
     {
         String special = "{{/html}}{{info}}x{{/info}}<b>y</b>";
+        DocumentReference pageReference = new DocumentReference("xwiki", "Space", "Page <i>z</i>");
         LogQueue log = new LogQueue();
+        log.add(new LogEvent(new TranslationMarker("job.log.begin"), LogLevel.INFO, "Starting job", null, null));
         log.info("The keywords match [{}], last modified by [{}]", special, "xwiki:XWiki.Author");
-        log.warn("Found spam");
+        log.warn("Found spam in [{}]", pageReference);
+        // A stored job status has lost the translation keys.
+        log.info("Finished job of type [{}] with identifier [{}]", "antispamScan", "antispamScan");
         JobStatus jobStatus = mock(JobStatus.class);
         when(jobStatus.getState()).thenReturn(JobStatus.State.FINISHED);
         when(jobStatus.getEndDate()).thenReturn(new Date());
+        SpamScanRequest request = new SpamScanRequest();
+        request.setTestedKeywords("casino");
+        request.setProfilesOnly(true);
+        when(jobStatus.getRequest()).thenReturn(request);
         when(jobStatus.getLogTail()).thenReturn(log);
         when(this.antiSpamScriptService.getCurrentScanJobStatus()).thenReturn(jobStatus);
 
         Document html = renderHTMLPage(SCAN_REFERENCE);
 
-        assertTrue(html.select("b").isEmpty(), html.html());
+        assertTrue(html.select("b, i").isEmpty(), html.html());
+        assertTrue(html.select("#scanLastRun").text().startsWith("Last keywords test of all the user profiles, "
+            + "finished on "), html.html());
+        // The messages of the job framework are skipped, and the pages found are linked.
         assertEquals(List.of("The keywords match [" + special + "], last modified by [xwiki:XWiki.Author]",
-            "Found spam"), html.select("#scanResult li").eachText());
+            "Found spam in [xwiki:Space.Page <i>z</i>]"), html.select("#scanResult li").eachText());
+        assertEquals("/xwiki/bin/view/Space/Page%20%3Ci%3Ez%3C%2Fi%3E",
+            html.select("#scanResult li a").attr("href"));
         assertEquals("log-item log-item-warn", html.select("#scanResult li").get(1).className());
         // The form is displayed to start another scan.
         assertFalse(html.select("#scan").isEmpty(), html.html());
+    }
+
+    @Test
+    void scanWhileAnotherScanRuns() throws Exception
+    {
+        JobStatus jobStatus = mock(JobStatus.class);
+        when(jobStatus.getState()).thenReturn(JobStatus.State.RUNNING);
+        when(jobStatus.getRequest()).thenReturn(new SpamScanRequest());
+        when(this.antiSpamScriptService.getCurrentScanJobStatus()).thenReturn(jobStatus);
+        submit("all");
+
+        Document html = renderHTMLPage(SCAN_REFERENCE);
+
+        verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
+        assertTrue(html.select(".warningmessage").text().startsWith("Another scan (or keywords test) is already "
+            + "running, so yours hasn't been started"), html.html());
     }
 
     @Test

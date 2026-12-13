@@ -42,7 +42,10 @@
 #set ($scanJobStatus = $services.antispam.currentScanJobStatus)
 #set ($scanJobRunning = "$!scanJobStatus" != '' &amp;&amp; $scanJobStatus.state != 'FINISHED')
 #set ($scanTestKeywords = "$!request.testKeywords" != '')
-#if (!$scanJobRunning &amp;&amp; ("$!request.scan" != '' || $scanTestKeywords) &amp;&amp; $services.csrf.isTokenValid($request.form_token))
+#set ($scanRequested = ("$!request.scan" != '' || $scanTestKeywords) &amp;&amp; $services.csrf.isTokenValid($request.form_token))
+## Only one scan runs at a time: tell the admins who ask for another one that theirs isn't started.
+#set ($scanAlreadyRunning = $scanJobRunning &amp;&amp; $scanRequested)
+#if (!$scanJobRunning &amp;&amp; $scanRequested)
   #set ($scanSince = $NULL)
   #set ($scanProfilesOnly = false)
   #if ($request.scope == 'profiles')
@@ -68,6 +71,10 @@ The scan runs the checks done when saving pages on existing pages, to find the s
 The pages modified during the last 2 days are scanned every day, and all the user profiles every week, by the scheduler jobs [[Scan Recent Changes for Spam&gt;&gt;ScanJob]] and [[Scan User Profiles for Spam&gt;&gt;ProfileScanJob]].
 
 {{html}}
+#if ($scanAlreadyRunning)
+  &lt;div class="box warningmessage"&gt;Another scan (or keywords test) is already running, so yours hasn't been started:
+    start it again once this one is done.&lt;/div&gt;
+#end
 #if ($scanJobRunning)
   &lt;p&gt;Scanning...&lt;/p&gt;
 #else
@@ -95,12 +102,40 @@ The pages modified during the last 2 days are scanned every day, and all the use
       class="button secondary"/&gt;&lt;/span&gt;
   &lt;/form&gt;
   #if ("$!scanJobStatus" != '')
-    ## Display all the messages of the last scan, since they list the pages found.
-    &lt;p&gt;Last scan, finished on $escapetool.xml($xwiki.formatDate($scanJobStatus.endDate)):&lt;/p&gt;
+    ## Display the messages of the last scan, since they list the pages found.
+    #set ($scanLastRequest = $scanJobStatus.request)
+    #set ($scanLastRun = 'Last scan')
+    #if ("$!scanLastRequest.testedKeywords" != '')
+      #set ($scanLastRun = 'Last keywords test')
+    #end
+    #if ($scanLastRequest.profilesOnly)
+      #set ($scanLastScope = 'of all the user profiles')
+    #elseif ($scanLastRequest.since)
+      #set ($scanLastScope = "of the pages modified since $xwiki.formatDate($scanLastRequest.since)")
+    #else
+      #set ($scanLastScope = 'of all the pages')
+    #end
+    &lt;p id="scanLastRun"&gt;$scanLastRun $escapetool.xml($scanLastScope), finished on
+      $escapetool.xml($xwiki.formatDate($scanJobStatus.endDate)).&lt;/p&gt;
     &lt;ul id="scanResult"&gt;
     #foreach ($logEvent in $scanJobStatus.logTail)
-      &lt;li class="log-item log-item-$escapetool.xml($logEvent.level.toString().toLowerCase())"&gt;##
-$escapetool.xml($logEvent.formattedMessage)&lt;/li&gt;
+      ## Skip the messages of the job framework (start and end of the job), also by their text since the job status
+      ## loses the translation keys once stored.
+      #set ($scanTranslationKey = "$!logEvent.translationKey")
+      #set ($scanRawMessage = "$!logEvent.message")
+      #if (!$scanTranslationKey.startsWith('job.log.') &amp;&amp; !$scanRawMessage.startsWith('Starting job of type [')
+          &amp;&amp; !$scanRawMessage.startsWith('Finished job of type ['))
+        #set ($scanMessage = $escapetool.xml($logEvent.formattedMessage))
+        ## Link the pages found.
+        #foreach ($scanArgument in $logEvent.argumentArray)
+          #if ($scanArgument.class.name == 'org.xwiki.model.reference.DocumentReference')
+            #set ($scanEscapedReference = $escapetool.xml("$scanArgument"))
+            #set ($scanMessage = $scanMessage.replace("[$scanEscapedReference]",
+              "[&lt;a href='$escapetool.xml($xwiki.getURL($scanArgument))'&gt;$scanEscapedReference&lt;/a&gt;]"))
+          #end
+        #end
+        &lt;li class="log-item log-item-$escapetool.xml($logEvent.level.toString().toLowerCase())"&gt;$scanMessage&lt;/li&gt;
+      #end
     #end
     &lt;/ul&gt;
   #end
