@@ -123,6 +123,10 @@ class CleanupPageTest extends PageTest
             html.select("#antispamUsersToConfirm").text());
         assertEquals(List.of("xwiki:XWiki.Contributor <b>y</b>"),
             html.select("#antispamUsersToConfirmList a").eachText());
+        // Their spam is confirmed from the spam log of the AntiSpam application (the page test renders the links with
+        // their reference as written, which must be absolute since the page isn't a sibling of the spam log).
+        assertEquals(List.of("AntiSpam.SpamLog.WebHome", "AntiSpam.SpamLog.WebHome"),
+            html.select("a:contains(Spam Log)").eachAttr("href"));
     }
 
     @Test
