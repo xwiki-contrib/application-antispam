@@ -158,6 +158,20 @@ class SpamCleanupJobTest
             "User [xwiki:XWiki.User] is being removed...", "User [xwiki:XWiki.User] has been removed.");
     }
 
+    @Test
+    void cleanUpOnlyDeletesTheUsersListedAsInactive() throws Exception
+    {
+        // The "Find Inactive Users" page lists the users inactive for more than 30 days: a shorter delay doesn't delete
+        // users that it doesn't list.
+        when(this.model.getDisabledUserDeletionDelay()).thenReturn(0);
+        when(this.model.getInactiveUserDeletionDelay()).thenReturn(1);
+
+        runCleanup();
+
+        verify(this.cleaner).getInactiveAuthors(30, false, 1000);
+        assertLogs("Found [0] users who haven't contributed for more than [30] days.", "No user to delete.");
+    }
+
     private void runCleanup()
     {
         this.job.initialize(new SpamCleanupRequest());

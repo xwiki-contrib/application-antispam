@@ -52,6 +52,12 @@ public class SpamCleanupJob extends DeleteAuthorsJob
      */
     private static final int MAX_INACTIVE_USERS = 1000;
 
+    /**
+     * The number of days without contribution after which the "Find Inactive Users" page lists a user: the cleanup
+     * never deletes a user that this page doesn't list, so that admins can see who is going to be deleted.
+     */
+    private static final int MIN_INACTIVE_DAYS = 30;
+
     @Inject
     private SpamCheckerModel model;
 
@@ -97,8 +103,9 @@ public class SpamCleanupJob extends DeleteAuthorsJob
     private List<DocumentReference> getInactiveAuthors() throws AntiSpamException
     {
         List<DocumentReference> authorReferences = new ArrayList<>();
-        int delay = this.model.getInactiveUserDeletionDelay();
-        if (delay > 0) {
+        int configuredDelay = this.model.getInactiveUserDeletionDelay();
+        if (configuredDelay > 0) {
+            int delay = Math.max(configuredDelay, MIN_INACTIVE_DAYS);
             // The users listed by the "Find Inactive Users" page (which excludes the protected users), except the ones
             // with an avatar, which is a sign of a real person who may just not edit pages.
             authorReferences.addAll(this.cleaner.getInactiveAuthors(delay, false, MAX_INACTIVE_USERS));
