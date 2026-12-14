@@ -33,6 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.ArgumentCaptor;
+import org.xwiki.bridge.event.DocumentCreatingEvent;
 import org.xwiki.bridge.event.DocumentUpdatingEvent;
 import org.xwiki.container.Container;
 import org.xwiki.container.servlet.ServletRequest;
@@ -191,6 +192,40 @@ class SimpleSpamCheckerListenerTest
         this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
 
         verify(this.checker).isSpam(any(Reader.class), any(Map.class));
+    }
+
+    @Test
+    void onEventWhenUpdatingComparesWithThePreviousVersion() throws Exception
+    {
+        DocumentReference documentReference = new DocumentReference("wiki", "Space", "Page");
+        XWikiContext xcontext = setUpSave();
+        XWikiDocument document = createDocument(documentReference, xcontext);
+        XWikiDocument previousDocument = createDocument(documentReference, xcontext);
+        when(previousDocument.toXML(true, false, false, false, xcontext)).thenReturn("previous xml");
+        when(document.getOriginalDocument()).thenReturn(previousDocument);
+
+        this.listener.onEvent(new DocumentUpdatingEvent(), document, xcontext);
+
+        ArgumentCaptor<Map<String, Object>> parametersCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(this.checker).isSpam(any(Reader.class), parametersCaptor.capture());
+        assertEquals("previous xml", parametersCaptor.getValue().get("previousContent"));
+    }
+
+    @Test
+    void onEventWhenCreatingChecksTheWholeContent() throws Exception
+    {
+        DocumentReference documentReference = new DocumentReference("wiki", "Space", "Page");
+        XWikiContext xcontext = setUpSave();
+        XWikiDocument document = createDocument(documentReference, xcontext);
+        XWikiDocument previousDocument = createDocument(documentReference, xcontext);
+        when(previousDocument.isNew()).thenReturn(true);
+        when(document.getOriginalDocument()).thenReturn(previousDocument);
+
+        this.listener.onEvent(new DocumentCreatingEvent(), document, xcontext);
+
+        ArgumentCaptor<Map<String, Object>> parametersCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(this.checker).isSpam(any(Reader.class), parametersCaptor.capture());
+        assertFalse(parametersCaptor.getValue().containsKey("previousContent"));
     }
 
     @Test

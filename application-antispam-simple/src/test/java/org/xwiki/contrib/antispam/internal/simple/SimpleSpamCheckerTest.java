@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
@@ -131,6 +132,24 @@ class SimpleSpamCheckerTest
     }
 
     @Test
+    void isSpamWithPreviousContentOnlyConsidersTheKeywordsAdded() throws Exception
+    {
+        when(this.model.getSpamKeywords()).thenReturn(Arrays.asList("casino", "hotline"));
+        Map<String, Object> parameters = new HashMap<>();
+        // The spam already there (e.g. saved before the keywords were added) isn't the doing of the change author.
+        parameters.put("previousContent", "Casino hotline");
+
+        assertFalse(this.spamChecker.isSpam(new StringReader("Casino hotline, typo fixed"), parameters).isSpam());
+
+        SpamCheckerResult result =
+            this.spamChecker.isSpam(new StringReader("Casino hotline, and another casino"), parameters);
+
+        assertTrue(result.isSpam());
+        // Only the keyword matching more times than before: all its occurrences are listed, whatever their case.
+        assertEquals(Set.of("Casino", "casino"), result.getMatchedContent().keySet());
+    }
+
+    @Test
     void isSpamWithoutWholeWordsMatchesInsideWords() throws Exception
     {
         when(this.model.getSpamKeywords()).thenReturn(Arrays.asList("player ru"));
@@ -178,6 +197,25 @@ class SimpleSpamCheckerTest
         assertTrue(result.isSpam());
         assertEquals(1, result.getMatchedContent().size());
         assertEquals("spam1 " + StringUtils.repeat('a', 29), result.getMatchedContent().get("spam1"));
+        assertEquals(1, this.logCapture.size());
+        assertTrue(this.logCapture.getMessage(0).startsWith("Stopped looking for spam keywords"));
+    }
+
+    @Test
+    void isSpamWhenMatchingThePreviousContentTakesTooLong() throws Exception
+    {
+        FieldUtils.writeField(this.spamChecker, "matchTimeout", 100L, true);
+        when(this.model.getSpamKeywords()).thenReturn(Arrays.asList("spam1", "a.*z"));
+
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("documentReference", new DocumentReference("wiki", "Space", "Page"));
+        // The keyword may have been there already: the author of the change isn't blamed for it.
+        parameters.put("previousContent", SLOW_CONTENT + " spam1");
+
+        SpamCheckerResult result = assertTimeoutPreemptively(Duration.ofSeconds(10),
+            () -> this.spamChecker.isSpam(new StringReader("spam1 and more"), parameters));
+
+        assertFalse(result.isSpam());
         assertEquals(1, this.logCapture.size());
         assertTrue(this.logCapture.getMessage(0).startsWith("Stopped looking for spam keywords"));
     }

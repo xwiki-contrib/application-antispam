@@ -20,8 +20,10 @@
 package org.xwiki.contrib.antispam.internal.simple;
 
 import java.io.Reader;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -55,6 +57,13 @@ public class SimpleSpamChecker implements SpamChecker
      * expressions), e.g. to test new keywords.
      */
     private static final String KEYWORDS_PARAMETER = "keywords";
+
+    /**
+     * The parameter holding the previous version of the content (a String), when the content checked is a change of
+     * it: only the keywords that the change adds (that match more times than in the previous version) are spam, so
+     * that the author of a change isn't held responsible for the spam that was already there.
+     */
+    private static final String PREVIOUS_CONTENT_PARAMETER = "previousContent";
 
     private static final int CONTEXT_SIZE = 30;
 
@@ -101,21 +110,18 @@ public class SimpleSpamChecker implements SpamChecker
                 ? (List<String>) parameters.get(KEYWORDS_PARAMETER) : this.model.getSpamKeywords();
             if (!keywords.isEmpty()) {
                 Pattern pattern = compileKeywords(keywords, this.model.isKeywordWholeWordMatching());
-                // Bound the time spent matching since some keyword regexes can take a very long time to evaluate
-                // on some content.
-                Matcher matcher = pattern.matcher(new TimeBoundedCharSequence(contentAsString, this.matchTimeout));
                 Map<String, String> matchedContent = new LinkedHashMap<>();
+                Map<String, Integer> matchCounts = new HashMap<>();
                 try {
-                    while (matcher.find()) {
-                        matchedContent.put(matcher.group(), extractContext(contentAsString, matcher.start(),
-                            matcher.end()));
-                    }
+                    findKeywords(pattern, contentAsString, matchedContent, matchCounts);
                 } catch (MatchTimeoutException e) {
                     // Keep the keywords matched so far, if any, and consider the rest of the content as not spam,
                     // in the same way as content that cannot be checked because of an error.
-                    this.logger.warn("Stopped looking for spam keywords in the content of [{}] after [{}] ms. Only "
-                        + "the keywords found before that have been considered. Please verify if the content contains "
-                        + "spam manually.", parameters.get(DOCUMENT_PARAMETER), this.matchTimeout);
+                    logTimeout(parameters);
+                }
+                String previousContent = (String) parameters.get(PREVIOUS_CONTENT_PARAMETER);
+                if (previousContent != null && !matchedContent.isEmpty()) {
+                    keepAddedKeywords(pattern, previousContent, matchedContent, matchCounts, parameters);
                 }
                 if (!matchedContent.isEmpty()) {
                     return new SpamCheckerResult(true, matchedContent);
@@ -126,6 +132,32 @@ public class SimpleSpamChecker implements SpamChecker
         }
 
         return new SpamCheckerResult(false);
+    }
+
+    /**
+     * Keep only the keywords matching more times than in the previous content, i.e. the ones added to it.
+     */
+    private void keepAddedKeywords(Pattern pattern, String previousContent, Map<String, String> matchedContent,
+        Map<String, Integer> matchCounts, Map<String, Object> parameters)
+    {
+        Map<String, Integer> previousCounts = new HashMap<>();
+        try {
+            findKeywords(pattern, previousContent, new LinkedHashMap<>(), previousCounts);
+        } catch (MatchTimeoutException e) {
+            // The keywords added cannot be told from the ones that were already there: don't blame the author of the
+            // change for spam they may not have added.
+            logTimeout(parameters);
+            matchedContent.clear();
+        }
+        matchedContent.keySet().removeIf(match -> matchCounts.get(normalize(match))
+            <= previousCounts.getOrDefault(normalize(match), 0));
+    }
+
+    private void logTimeout(Map<String, Object> parameters)
+    {
+        this.logger.warn("Stopped looking for spam keywords in the content of [{}] after [{}] ms. Only the keywords "
+            + "found before that have been considered. Please verify if the content contains spam manually.",
+            parameters.get(DOCUMENT_PARAMETER), this.matchTimeout);
     }
 
     /**
@@ -153,6 +185,31 @@ public class SimpleSpamChecker implements SpamChecker
             }
         }
         return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    }
+
+    /**
+     * Find the text matching the keywords in some content.
+     *
+     * @param matchedContent the text matching the keywords, with the content around its last occurrence, filled by
+     *        this method
+     * @param matchCounts the number of occurrences of each text matching the keywords, ignoring the case, filled by
+     *        this method
+     */
+    private void findKeywords(Pattern pattern, String content, Map<String, String> matchedContent,
+        Map<String, Integer> matchCounts)
+    {
+        // Bound the time spent matching since some keyword regexes can take a very long time to evaluate on some
+        // content.
+        Matcher matcher = pattern.matcher(new TimeBoundedCharSequence(content, this.matchTimeout));
+        while (matcher.find()) {
+            matchedContent.put(matcher.group(), extractContext(content, matcher.start(), matcher.end()));
+            matchCounts.merge(normalize(matcher.group()), 1, Integer::sum);
+        }
+    }
+
+    private String normalize(String match)
+    {
+        return match.toLowerCase(Locale.ROOT);
     }
 
     private String extractContext(String contentAsString, int start, int end)
