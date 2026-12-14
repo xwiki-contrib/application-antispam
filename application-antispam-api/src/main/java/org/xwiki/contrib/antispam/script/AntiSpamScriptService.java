@@ -491,11 +491,7 @@ public class AntiSpamScriptService implements ScriptService
 
     private Job executeScan(SpamScanRequest request) throws AntiSpamException
     {
-        try {
-            return this.jobExecutor.execute(SpamScanRequest.JOB_TYPE, request);
-        } catch (Exception e) {
-            throw new AntiSpamException("Failed to start the spam scan job", e);
-        }
+        return startJob(SpamScanRequest.JOB_TYPE, request, "Failed to start the spam scan job");
     }
 
     /**
