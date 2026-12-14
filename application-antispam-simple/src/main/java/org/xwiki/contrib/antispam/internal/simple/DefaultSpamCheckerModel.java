@@ -156,7 +156,7 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     {
         try {
             XWikiContext xcontext = getXWikiContext();
-            XWikiDocument addressDocument = getDocument(ADDRESSES_DOCUMENT_REFERENCE, xcontext);
+            XWikiDocument addressDocument = getDocumentForUpdate(ADDRESSES_DOCUMENT_REFERENCE, xcontext);
             // Make sure the log is stored as plain text
             addressDocument.setSyntax(Syntax.PLAIN_1_0);
             // Only log the IP if it's not already in the list
@@ -176,7 +176,7 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     {
         try {
             XWikiContext xcontext = getXWikiContext();
-            XWikiDocument authorDocument = getDocument(authorReference, xcontext);
+            XWikiDocument authorDocument = getDocumentForUpdate(authorReference, xcontext);
             if (!authorDocument.isNew()) {
                 BaseObject xwikiUserObject = authorDocument.getXObject(USER_XCLASS_REFERENCE);
                 xwikiUserObject.set("active", 0, xcontext);
@@ -192,7 +192,7 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     {
         try {
             XWikiContext xcontext = getXWikiContext();
-            XWikiDocument disabledUsersDocument = getDocument(DISABLED_USERS_DOCUMENT_REFERENCE, xcontext);
+            XWikiDocument disabledUsersDocument = getDocumentForUpdate(DISABLED_USERS_DOCUMENT_REFERENCE, xcontext);
             // Make sure the log is stored as plain text
             disabledUsersDocument.setSyntax(Syntax.PLAIN_1_0);
             // Only log the user if he's not already in the list
@@ -213,7 +213,7 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     {
         try {
             XWikiContext xcontext = getXWikiContext();
-            XWikiDocument disabledUsersDocument = getDocument(DISABLED_USERS_DOCUMENT_REFERENCE, xcontext);
+            XWikiDocument disabledUsersDocument = getDocumentForUpdate(DISABLED_USERS_DOCUMENT_REFERENCE, xcontext);
             // Keep the comments and the other users, whatever the way their reference is written.
             List<String> keptLines = new ArrayList<>();
             for (String line : IOUtils.readLines(new StringReader(disabledUsersDocument.getContent()))) {
@@ -401,6 +401,16 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     {
         XWiki xwiki = xcontext.getWiki();
         return xwiki.getDocument(reference, xcontext);
+    }
+
+    /**
+     * The documents returned by {@link XWiki#getDocument(EntityReference, XWikiContext)} are shared through the
+     * document cache: a document to modify must be cloned, so that the other threads don't see the modifications
+     * before they're saved (or at all if the save fails).
+     */
+    private XWikiDocument getDocumentForUpdate(EntityReference reference, XWikiContext xcontext) throws Exception
+    {
+        return getDocument(reference, xcontext).clone();
     }
 
     private XWikiContext getXWikiContext()

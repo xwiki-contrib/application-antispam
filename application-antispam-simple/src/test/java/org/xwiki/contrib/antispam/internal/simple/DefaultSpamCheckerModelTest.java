@@ -32,6 +32,7 @@ import org.xwiki.model.internal.document.DefaultDocumentAuthors;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.model.reference.EntityReference;
+import org.xwiki.model.reference.EntityReferenceSerializer;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
@@ -45,7 +46,9 @@ import com.xpn.xwiki.objects.BaseObject;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -66,6 +69,9 @@ class DefaultSpamCheckerModelTest
     @MockComponent
     @Named("user")
     private DocumentReferenceResolver<String> userDocumentReferenceResolver;
+
+    @MockComponent
+    private EntityReferenceSerializer<String> entityReferenceSerializer;
 
     private XWikiContext xcontext;
 
@@ -95,10 +101,14 @@ class DefaultSpamCheckerModelTest
         when(userDocument.getAuthors()).thenReturn(authors);
         BaseObject userObject = mock(BaseObject.class);
         when(userDocument.getXObject(any(EntityReference.class))).thenReturn(userObject);
-        when(this.xwiki.getDocument((EntityReference) userReference, this.xcontext)).thenReturn(userDocument);
+        XWikiDocument cachedUserDocument = mock(XWikiDocument.class);
+        when(cachedUserDocument.clone()).thenReturn(userDocument);
+        when(this.xwiki.getDocument((EntityReference) userReference, this.xcontext)).thenReturn(cachedUserDocument);
 
         this.model.disableUser(userReference);
 
+        // The cached document, shared with the other threads, is not modified: its clone is.
+        verify(cachedUserDocument, never()).getXObject(any(EntityReference.class));
         verify(userObject).set("active", 0, this.xcontext);
         verify(this.xwiki).saveDocument(userDocument, "Disabling user considered as spammer", true, this.xcontext);
         assertEquals(userUserReference, authors.getEffectiveMetadataAuthor());
@@ -115,6 +125,7 @@ class DefaultSpamCheckerModelTest
         when(this.userDocumentReferenceResolver.resolve("XWiki.Spammer2")).thenReturn(spammer2);
         when(this.userDocumentReferenceResolver.resolve("xwiki:XWiki.Other"))
             .thenReturn(new DocumentReference("xwiki", "XWiki", "Other"));
+        XWikiDocument cachedDocument = mock(XWikiDocument.class);
         XWikiDocument document = mock(XWikiDocument.class);
         when(document.getContent()).thenReturn("""
             # Disabled users
@@ -124,14 +135,59 @@ class DefaultSpamCheckerModelTest
             xwiki:XWiki.Other""");
         when(document.getAuthors()).thenReturn(new DefaultDocumentAuthors(document));
         when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "DisabledUsers"),
-            this.xcontext)).thenReturn(document);
+            this.xcontext)).thenReturn(cachedDocument);
+        when(cachedDocument.clone()).thenReturn(document);
 
         this.model.removeDisabledUsers(Arrays.asList(spammer1, spammer2));
+
+        // The cached document, shared with the other threads, is not modified: its clone is.
+        verify(cachedDocument, never()).setContent(anyString());
 
         // The comments and the other users are kept, whatever the way the references are written.
         verify(document).setContent("# Disabled users\n\nxwiki:XWiki.Other");
         verify(this.xwiki).saveDocument(document,
             "Removing users [xwiki:XWiki.Spammer1, xwiki:XWiki.Spammer2]", true, this.xcontext);
+    }
+
+    @Test
+    void logSpamAddress() throws Exception
+    {
+        XWikiDocument cachedDocument = mock(XWikiDocument.class);
+        XWikiDocument document = mock(XWikiDocument.class);
+        when(cachedDocument.clone()).thenReturn(document);
+        when(document.getContent()).thenReturn("10.0.0.1");
+        when(document.getAuthors()).thenReturn(new DefaultDocumentAuthors(document));
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", List.of("AntiSpam", "Code"),
+            "IPAddresses"), this.xcontext)).thenReturn(cachedDocument);
+
+        this.model.logSpamAddress("10.0.0.2");
+
+        // The cached document, shared with the other threads, is not modified: its clone is.
+        verify(cachedDocument, never()).setContent(anyString());
+        verify(document).setContent("10.0.0.1\n10.0.0.2");
+        verify(this.xwiki).saveDocument(document, "Adding new spammer ip", true, this.xcontext);
+    }
+
+    @Test
+    void logDisabledUser() throws Exception
+    {
+        DocumentReference spammer = new DocumentReference("xwiki", "XWiki", "Spammer");
+        XWikiDocument cachedDocument = mock(XWikiDocument.class);
+        XWikiDocument document = mock(XWikiDocument.class);
+        when(cachedDocument.clone()).thenReturn(document);
+        when(document.getContent()).thenReturn("xwiki:XWiki.Other");
+        when(document.getAuthors()).thenReturn(new DefaultDocumentAuthors(document));
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", List.of("AntiSpam", "Code"),
+            "DisabledUsers"), this.xcontext)).thenReturn(cachedDocument);
+
+        when(this.entityReferenceSerializer.serialize(spammer)).thenReturn("xwiki:XWiki.Spammer");
+
+        this.model.logDisabledUser(spammer);
+
+        // The cached document, shared with the other threads, is not modified: its clone is.
+        verify(cachedDocument, never()).setContent(anyString());
+        verify(document).setContent("xwiki:XWiki.Other\nxwiki:XWiki.Spammer");
+        verify(this.xwiki).saveDocument(document, "Adding user [xwiki:XWiki.Spammer]", true, this.xcontext);
     }
 
     @Test
