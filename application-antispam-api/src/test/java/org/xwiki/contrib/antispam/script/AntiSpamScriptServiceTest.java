@@ -302,6 +302,23 @@ class AntiSpamScriptServiceTest
     }
 
     @Test
+    void scanWhenAlreadyRunning() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job runningJob = mock(Job.class);
+        JobStatus runningStatus = mock(JobStatus.class);
+        when(runningJob.getStatus()).thenReturn(runningStatus);
+        when(runningStatus.getState()).thenReturn(JobStatus.State.RUNNING);
+        when(this.jobExecutor.getJob(List.of(SpamScanRequest.JOB_TYPE))).thenReturn(runningJob);
+
+        // A form submitted twice doesn't start a second scan: the running one is followed instead.
+        assertSame(runningJob, this.scriptService.scan(null, false));
+        assertSame(runningJob, this.scriptService.testKeywords("casino", null, false));
+
+        verify(this.jobExecutor, never()).execute(any(), any());
+    }
+
+    @Test
     void cleanAuthorsOnceTheLastOneIsFinished() throws Exception
     {
         when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
