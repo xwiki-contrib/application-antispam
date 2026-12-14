@@ -53,7 +53,7 @@ import com.xpn.xwiki.XWikiContext;
 @Singleton
 public class DefaultSpamScanNotifier implements SpamScanNotifier
 {
-    private static final String SPAM_LOG = "xwiki:AntiSpam.SpamLog.WebHome";
+    private static final String SPAM_LOG = "xwiki:AntiSpam.Code.SpamLog.WebHome";
 
     @Inject
     private Logger logger;

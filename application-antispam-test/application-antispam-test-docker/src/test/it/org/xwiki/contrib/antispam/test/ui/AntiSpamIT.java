@@ -79,6 +79,15 @@ class AntiSpamIT
 {
     private static final String USER_CLASS = "XWiki.XWikiUsers";
 
+    private static final List<String> CODE_SPACE = List.of("AntiSpam", "Code");
+
+    private static final LocalDocumentReference IP_ADDRESSES = new LocalDocumentReference(CODE_SPACE, "IPAddresses");
+
+    private static final LocalDocumentReference DISABLED_USERS =
+        new LocalDocumentReference(CODE_SPACE, "DisabledUsers");
+
+    private static final LocalDocumentReference OLD_LOGS = new LocalDocumentReference(CODE_SPACE, "Logs");
+
     @Test
     @Order(1)
     void verifyHomePageFeatures(TestUtils setup, TestReference testReference, XWikiWebDriver driver) throws Exception
@@ -114,7 +123,7 @@ class AntiSpamIT
         // Test that we can navigate to the IPAddresses page from the AntiSpam home page and that its parent is set ok.
         // Note: since we delete this page later in the test, make sure it exists so that we can execute this test
         // several times in a row
-        setup.createPage("AntiSpam", "IPAddresses", "", "");
+        setup.createPage(IP_ADDRESSES, "", "");
         home = AntiSpamHomePage.gotoPage();
         vp = home.clickBannedIPAddresses();
         // Click the breadcrumbs to go back to the home page
@@ -164,11 +173,11 @@ class AntiSpamIT
 
         // Verify that the IP address has been logged
         setup.loginAsSuperAdmin();
-        vp = setup.gotoPage("AntiSpam", "IPAddresses");
+        vp = setup.gotoPage(IP_ADDRESSES);
         assertTrue(StringUtils.isNotEmpty(vp.getContent()));
 
         // Delete the IP page for the next test as otherwise the spam checker would not even check the content!
-        setup.deletePage("AntiSpam", "IPAddresses");
+        setup.deletePage(IP_ADDRESSES);
 
         // Try again creating a page with spam but this time with the superadmin user, to verify the error message
         // raised and also to verify that the IP Addresses page has not been created.
@@ -178,7 +187,7 @@ class AntiSpamIT
             + "[xwiki:XWiki.superadmin] has been cancelled since it contains spam. Found spam: "
             + "[[hotline = [...line1 great hotline line2...]]"),
             "Got: [" + vp.getErrorContent() + "]");
-        assertFalse(setup.pageExists("AntiSpam", "IPAddresses"));
+        assertFalse(setup.pageExists(CODE_SPACE, "IPAddresses"));
 
         // Delete page that will be created by the spam user below, using the superadmin creds (the spam user doesn't
         // have permissions to delete pages)
@@ -201,11 +210,11 @@ class AntiSpamIT
 
         // Verify that the IP address has been logged
         setup.loginAsSuperAdmin();
-        vp = setup.gotoPage("AntiSpam", "IPAddresses");
+        vp = setup.gotoPage(IP_ADDRESSES);
         assertTrue(StringUtils.isNotEmpty(vp.getContent()));
 
         // Delete the IP page for the next test as otherwise the spam checker would not even check the content!
-        setup.deletePage("AntiSpam", "IPAddresses");
+        setup.deletePage(IP_ADDRESSES);
 
         // Delete page that will be created by the spam user below, using the superadmin creds (the spam user doesn't
         // have permissions to delete pages)
@@ -228,11 +237,11 @@ class AntiSpamIT
 
         // Verify that the IP address has been logged
         setup.loginAsSuperAdmin();
-        vp = setup.gotoPage("AntiSpam", "IPAddresses");
+        vp = setup.gotoPage(IP_ADDRESSES);
         assertTrue(StringUtils.isNotEmpty(vp.getContent()));
 
         // Delete the IP page for the next test as otherwise the spam checker would not even check the content!
-        setup.deletePage("AntiSpam", "IPAddresses");
+        setup.deletePage(IP_ADDRESSES);
 
         // Delete page that will be created by the spam user below, using the superadmin creds (the spam user doesn't
         // have permissions to delete pages)
@@ -271,13 +280,13 @@ class AntiSpamIT
             entries.get(0).getMatches());
 
         // Verify that the spam user has been banned and the ip logged
-        vp = setup.gotoPage("AntiSpam", "IPAddresses");
+        vp = setup.gotoPage(IP_ADDRESSES);
         assertTrue(StringUtils.isNotEmpty(vp.getContent()));
         // Remove the IP so that we can navigate to the Admin page below (strangely the admin page does a save)
         wep = vp.editWiki();
         wep.setContent("");
         wep.clickSaveAndContinue();
-        vp = setup.gotoPage("AntiSpam", "DisabledUsers");
+        vp = setup.gotoPage(DISABLED_USERS);
         assertEquals("xwiki:XWiki.spamuser", vp.getContent());
 
         // Verify that we can disable the Spam Checking feature. Note that we also need to do this so that the
@@ -452,7 +461,7 @@ class AntiSpamIT
         assertEquals("Links in the profile of an untrusted user", entry.getReason());
 
         // Clean up so that the IP address of the test doesn't make the saves of the following tests fail.
-        setup.deletePage("AntiSpam", "IPAddresses");
+        setup.deletePage(IP_ADDRESSES);
         setSpamCheckingActive(false);
     }
 
@@ -505,9 +514,9 @@ class AntiSpamIT
 
         // The log of the versions older than 1.14 is only linked when it exists.
         assertFalse(logPage.hasOldLogLink());
-        setup.createPage("AntiSpam", "Logs", "old entries", "Old Logs");
+        setup.createPage(OLD_LOGS, "old entries", "Old Logs");
         assertTrue(AntiSpamLogPage.gotoPage().hasOldLogLink());
-        setup.deletePage("AntiSpam", "Logs");
+        setup.deletePage(OLD_LOGS);
 
         // Scanning the same pages again doesn't log their spam again.
         int entryCount = AntiSpamLogPage.gotoPage().getEntries().size();

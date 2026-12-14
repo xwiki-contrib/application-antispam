@@ -97,10 +97,10 @@ class WebHomePageTest extends PageTest
     private static final DocumentReference WEB_HOME_REFERENCE = new DocumentReference("xwiki", "AntiSpam", "WebHome");
 
     private static final DocumentReference REVIEW_STATE_REFERENCE =
-        new DocumentReference("xwiki", "AntiSpam", "ReviewState");
+        new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "ReviewState");
 
     private static final DocumentReference REVIEW_STATE_CLASS_REFERENCE =
-        new DocumentReference("xwiki", "AntiSpam", "ReviewStateClass");
+        new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "ReviewStateClass");
 
     private static final String SPECIAL_NAME = "a]]{{info}}x{{/info}}<b>y</b>[[z";
 
@@ -219,7 +219,7 @@ class WebHomePageTest extends PageTest
         when(this.antiSpamScriptService.getDisabledSpammers(30))
             .thenReturn(Arrays.asList(new DocumentReference("xwiki", "XWiki", "Spammer")));
 
-        loadPage(new DocumentReference("xwiki", "AntiSpam", "Scan"));
+        loadPage(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "Scan"));
 
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
         // A view without any form sent doesn't check the CSRF token, which would log a warning.
@@ -243,7 +243,7 @@ class WebHomePageTest extends PageTest
         assertTrue(html.select("#antispamSpammersToDelete").text().startsWith("1 user disabled as spammers for "
             + "more than 30 days"), html.html());
         // The users to delete are listed by the Cleanup page.
-        assertEquals("/xwiki/bin/view/AntiSpam/Cleanup#antispamUsersToDelete",
+        assertEquals("/xwiki/bin/view/AntiSpam/Code/Cleanup#antispamUsersToDelete",
             html.select("#antispamSpammersToDelete a").attr("href"));
         // The selected tab is exposed to assistive technologies.
         assertEquals(List.of("true", "false"), html.select("[role=tab]").eachAttr("aria-selected"));
@@ -264,7 +264,7 @@ class WebHomePageTest extends PageTest
         this.context.setUserReference(new DocumentReference("xwiki", "XWiki", "Admin"));
         for (String right : Arrays.asList("view", "edit")) {
             when(this.oldcore.getMockRightService().hasAccessLevel(eq(right), any(),
-                eq("xwiki:AntiSpam.ReviewState"), any())).thenReturn(true);
+                eq("xwiki:AntiSpam.Code.ReviewState"), any())).thenReturn(true);
         }
         when(this.oldcore.getMockContextualAuthorizationManager().hasAccess(Right.EDIT, REVIEW_STATE_REFERENCE))
             .thenReturn(true);

@@ -20,10 +20,12 @@
 package org.xwiki.contrib.antispam.internal.simple;
 
 import java.io.StringReader;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import javax.inject.Inject;
@@ -58,7 +60,13 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
 {
     private static final String ANTISPAM_SPACE = "AntiSpam";
 
-    private static final String SPAM_LOG_SPACE = "SpamLog";
+    private static final String CODE_SPACE = "Code";
+
+    /**
+     * The spaces holding the application's own pages, as lists of space names starting with the top-level one.
+     */
+    private static final Set<List<String>> APPLICATION_SPACES = Set.of(List.of(ANTISPAM_SPACE),
+        List.of(ANTISPAM_SPACE, CODE_SPACE), List.of(ANTISPAM_SPACE, CODE_SPACE, "SpamLog"));
 
     private static final String DOCUMENT_PARAMETER = "documentReference";
 
@@ -186,19 +194,19 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
 
     /**
      * @param documentReference the reference to the document being saved
-     * @return {@code true} if the document is located directly in the application's top-level {@code AntiSpam} space
-     *         (e.g. {@code AntiSpam.Keywords}) or in the {@code AntiSpam.SpamLog} space holding the spam log entries
-     *         (which contain the spam they log), {@code false} otherwise (e.g. for {@code Sandbox.AntiSpam.Page} or
-     *         {@code AntiSpam.Other.Page})
+     * @return {@code true} if the document is one of the application's own pages: located directly in its top-level
+     *         {@code AntiSpam} space (e.g. {@code AntiSpam.WebHome}), in its {@code AntiSpam.Code} space (e.g.
+     *         {@code AntiSpam.Code.Keywords}, whose keywords would match themselves) or in the
+     *         {@code AntiSpam.Code.SpamLog} space holding the spam log entries (which contain the spam they log);
+     *         {@code false} otherwise (e.g. for {@code Sandbox.AntiSpam.Page} or {@code AntiSpam.Other.Page})
      */
     private boolean isInAntiSpamSpace(DocumentReference documentReference)
     {
-        EntityReference spaceReference = documentReference.getParent();
-        EntityReference parentReference = spaceReference.getParent();
-        if (parentReference.getType() == EntityType.WIKI) {
-            return ANTISPAM_SPACE.equals(spaceReference.getName());
+        List<String> spaceNames = new ArrayList<>();
+        for (EntityReference reference = documentReference.getParent(); reference.getType() == EntityType.SPACE;
+            reference = reference.getParent()) {
+            spaceNames.add(0, reference.getName());
         }
-        return SPAM_LOG_SPACE.equals(spaceReference.getName()) && ANTISPAM_SPACE.equals(parentReference.getName())
-            && parentReference.getParent().getType() == EntityType.WIKI;
+        return APPLICATION_SPACES.contains(spaceNames);
     }
 }

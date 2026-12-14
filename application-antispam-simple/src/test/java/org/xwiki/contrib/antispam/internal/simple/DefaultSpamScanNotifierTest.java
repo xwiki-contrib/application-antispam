@@ -119,7 +119,7 @@ class DefaultSpamScanNotifierTest
         XWiki xwiki = mock(XWiki.class);
         when(this.contextProvider.get()).thenReturn(xcontext);
         when(xcontext.getWiki()).thenReturn(xwiki);
-        when(xwiki.getExternalURL("xwiki:AntiSpam.SpamLog.WebHome", "view", xcontext))
+        when(xwiki.getExternalURL("xwiki:AntiSpam.Code.SpamLog.WebHome", "view", xcontext))
             .thenReturn("https://wiki.example.org/xwiki/bin/view/AntiSpam/SpamLog/");
 
         SpamLogEntry disabledEntry = new SpamLogEntry(AUTHOR_REFERENCE, new DocumentReference("xwiki", "XWiki",

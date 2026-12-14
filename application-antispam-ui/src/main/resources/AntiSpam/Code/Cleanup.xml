@@ -20,8 +20,8 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3">
-  <web>AntiSpam</web>
+<xwikidoc version="1.3" reference="AntiSpam.Code.Cleanup" locale="">
+  <web>AntiSpam.Code</web>
   <name>Cleanup</name>
   <language/>
   <defaultLanguage/>
@@ -48,12 +48,12 @@
 #end
 The following users are deleted, unless they're protected, once the number of days set for them in the AntiSpam configuration has passed:
 
-* the users disabled because they contributed spam (listed in [[Disabled Users&gt;&gt;DisabledUsers]]), unless they've been enabled again, when their own profile is their only contribution: they're deleted for good, with the history of their profile and their events, so that no trace of their spam remains. The ones who changed other pages are kept until an admin confirms their spam in the [[Spam Log&gt;&gt;AntiSpam.SpamLog.WebHome]], which deletes them with their changes: a spam keyword can match changes that aren't spam, and these deletions cannot be undone.
+* the users disabled because they contributed spam (listed in [[Disabled Users&gt;&gt;DisabledUsers]]), unless they've been enabled again, when their own profile is their only contribution: they're deleted for good, with the history of their profile and their events, so that no trace of their spam remains. The ones who changed other pages are kept until an admin confirms their spam in the [[Spam Log&gt;&gt;AntiSpam.Code.SpamLog.WebHome]], which deletes them with their changes: a spam keyword can match changes that aren't spam, and these deletions cannot be undone.
 * if enabled in the AntiSpam configuration (it's not by default), the users who haven't contributed, as listed by [[Find Inactive Users&gt;&gt;CleanInactiveUsers]], except the ones with an avatar. They're moved to the recycle bin, from where they can be restored.
 
 This is done every day by the scheduler job [[Clean Up Users&gt;&gt;CleanupJob]].
 
-#set ($config = $xwiki.getDocument('AntiSpam.AntiSpamConfig').getObject('AntiSpam.AntiSpamConfigClass'))
+#set ($config = $xwiki.getDocument('AntiSpam.Code.AntiSpamConfig').getObject('AntiSpam.Code.AntiSpamConfigClass'))
 #set ($deletionDelay = $numbertool.toNumber("$!config.getValue('disabledUserDeletionDelay')"))
 #if ("$!deletionDelay" == '')
   #set ($deletionDelay = 30)
@@ -93,7 +93,7 @@ None.
   #if ($usersToConfirm.isEmpty())
 None.
   #else
-They've changed other pages than their profile: confirm their spam in the [[Spam Log&gt;&gt;AntiSpam.SpamLog.WebHome]] to delete them with their changes.
+They've changed other pages than their profile: confirm their spam in the [[Spam Log&gt;&gt;AntiSpam.Code.SpamLog.WebHome]] to delete them with their changes.
 
 {{html}}
 &lt;ul id="antispamUsersToConfirmList"&gt;
@@ -110,7 +110,7 @@ They've changed other pages than their profile: confirm their spam in the [[Spam
 #if ($jobRunning)
   &lt;p&gt;Cleaning up...&lt;/p&gt;
   ## Display the results once the cleanup is done.
-  #set ($discard = $xwiki.jsx.use('AntiSpam.Scan'))
+  #set ($discard = $xwiki.jsx.use('AntiSpam.Code.Scan'))
   &lt;div class="antispam-job-running" data-done-url="$escapetool.xml($doc.getURL())"&gt;
     #displayJobStatus($jobStatus)
   &lt;/div&gt;

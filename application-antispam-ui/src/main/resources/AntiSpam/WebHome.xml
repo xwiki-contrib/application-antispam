@@ -407,13 +407,13 @@
 ## token logs a warning, and most views of the page don't send any form.
 #set ($validCSRFToken = "$!request.form_token" != '' &amp;&amp; $services.csrf.isTokenValid($request.form_token))
 ## ------------------------------------------------------------------------------------------------------------
-## Record until when the recent changes have been reviewed. The state is a date stored in AntiSpam.ReviewState,
+## Record until when the recent changes have been reviewed. The state is a date stored in AntiSpam.Code.ReviewState,
 ## so that reviewing doesn't modify the events, which belong to the event stream.
 ## ------------------------------------------------------------------------------------------------------------
-#set ($reviewStateDoc = $xwiki.getDocument('AntiSpam.ReviewState'))
+#set ($reviewStateDoc = $xwiki.getDocument('AntiSpam.Code.ReviewState'))
 #set ($reviewedUpToMillis = $numbertool.toNumber("$!request.reviewedUpTo"))
 #if ($validCSRFToken &amp;&amp; $reviewedUpToMillis)
-  #set ($reviewStateObject = $reviewStateDoc.getObject('AntiSpam.ReviewStateClass', true))
+  #set ($reviewStateObject = $reviewStateDoc.getObject('AntiSpam.Code.ReviewStateClass', true))
   #set ($discard = $reviewStateObject.set('reviewedUpTo', $datetool.toDate($reviewedUpToMillis.longValue())))
   #set ($discard = $reviewStateObject.set('reviewer', $services.model.serialize($xcontext.userReference, 'default')))
   #set ($discard = $reviewStateObject.set('reviewDate', $datetool.date))
@@ -429,7 +429,7 @@
   #end
   #set ($discard = $response.sendRedirect($doc.getURL('view', $escapetool.url($redirectParameters))))
 #end
-#set ($reviewStateObject = $reviewStateDoc.getObject('AntiSpam.ReviewStateClass'))
+#set ($reviewStateObject = $reviewStateDoc.getObject('AntiSpam.Code.ReviewStateClass'))
 #set ($reviewedUpTo = $reviewStateObject.getValue('reviewedUpTo'))
 ## The filters are checked by default: the hidden field tells that the form has been submitted.
 #set ($filtersSubmitted = "$!request.filtersSubmitted" != '')
@@ -439,7 +439,7 @@
 ## ------------------------------------------------------------------------------------------------------------
 #macro (antispamJobState $jobName)
   #set ($jobState = '')
-  #set ($jobObject = $xwiki.getDocument("AntiSpam.$jobName").getObject('XWiki.SchedulerJobClass'))
+  #set ($jobObject = $xwiki.getDocument("AntiSpam.Code.$jobName").getObject('XWiki.SchedulerJobClass'))
   #if ($jobObject &amp;&amp; "$!xwiki.scheduler" != '')
     #set ($jobState = "$!xwiki.scheduler.getJobStatus($jobObject).value")
   #end
@@ -457,7 +457,7 @@
   &lt;span class="label #if ($isOn)label-success#{else}label-default#end"&gt;$escapetool.xml($label):
     #if ($isOn)on#{else}off#end&lt;/span&gt;
 #end
-#set ($config = $xwiki.getDocument('AntiSpam.AntiSpamConfig').getObject('AntiSpam.AntiSpamConfigClass'))
+#set ($config = $xwiki.getDocument('AntiSpam.Code.AntiSpamConfig').getObject('AntiSpam.Code.AntiSpamConfigClass'))
 #set ($checkingActive = "$!config.getValue('active')" == '1')
 #set ($jobStates = {})
 #set ($jobRuns = {})
@@ -489,7 +489,7 @@
 #set ($previousSince = $sinceCalendar.time)
 #set ($previousBlockedCount = $services.antispam.countLogEntries($previousSince, 'SAVE', $NULL) - $blockedCount)
 #set ($previousScannedCount = $services.antispam.countLogEntries($previousSince, 'SCAN', $NULL) - $scannedCount)
-#set ($spamLogURL = $xwiki.getURL('AntiSpam.SpamLog.WebHome'))
+#set ($spamLogURL = $xwiki.getURL('AntiSpam.Code.SpamLog.WebHome'))
 #set ($adminURL = $xwiki.getURL('XWiki.XWikiPreferences', 'admin', 'editor=globaladmin&amp;section=AntiSpam'))
 #set ($enabledJobCount = 0)
 #foreach ($jobOn in $jobStates.values())
@@ -529,7 +529,7 @@
       &lt;div&gt;#if ($toReviewCount == 1)spam log entry#{else}spam log entries#end to review: spam left in pages of
         &lt;strong&gt;protected users&lt;/strong&gt;, who couldn't be disabled.&lt;/div&gt;
       &lt;a class="btn btn-warning btn-sm"
-        href="$escapetool.xml($xwiki.getURL('AntiSpam.SpamLog.WebHome', 'view', 'toReview=true'))"&gt;Review them&lt;/a&gt;
+        href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.SpamLog.WebHome', 'view', 'toReview=true'))"&gt;Review them&lt;/a&gt;
     &lt;/div&gt;
   #end
   #if (!$spammersToDelete.isEmpty())
@@ -539,7 +539,7 @@
         $deletionDelay #if ($deletionDelay == 1)day#{else}days#end: the next cleanup deletes for good the ones who
         only changed their profile. Enable again the ones disabled by mistake before.&lt;/div&gt;
       &lt;a class="btn btn-default btn-sm"
-        href="$escapetool.xml($xwiki.getURL('AntiSpam.Cleanup', 'view', '', 'antispamUsersToDelete'))"&gt;See the
+        href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.Cleanup', 'view', '', 'antispamUsersToDelete'))"&gt;See the
         list&lt;/a&gt;
     &lt;/div&gt;
   #end
@@ -551,7 +551,7 @@
 
 {{html}}
 &lt;div id="antispamStatistics" class="antispam-cards"&gt;
-  #set ($toReviewURL = $xwiki.getURL('AntiSpam.SpamLog.WebHome', 'view', 'toReview=true'))
+  #set ($toReviewURL = $xwiki.getURL('AntiSpam.Code.SpamLog.WebHome', 'view', 'toReview=true'))
   #foreach ($statistic in [[$blockedCount, "#if ($blockedCount == 1)save#{else}saves#end of spam blocked",
         $spamLogURL, $previousBlockedCount],
       [$scannedCount, 'spam found by the scans', $spamLogURL, $previousScannedCount],
@@ -620,7 +620,7 @@
 
 (% id="antispamScanPane" class="tab-pane#if ($scanTab) active#end" role="tabpanel" %)
 (((
-{{include reference="AntiSpam.Scan"/}}
+{{include reference="AntiSpam.Code.Scan"/}}
 )))
 )))
 )))
@@ -656,7 +656,7 @@
     #set ($query = $query.after($reviewedUpTo))
   #end
   ## Recording the review is a change that doesn't need any review.
-  #set ($query = $query.not().eq('document', 'xwiki:AntiSpam.ReviewState'))
+  #set ($query = $query.not().eq('document', 'xwiki:AntiSpam.Code.ReviewState'))
   ## Only display "Pages" application events since for spam we're only interested in doc modifications
   #set ($query = $query.eq('application', 'xwiki'))
   #if ($filterUserPages)
@@ -664,7 +664,7 @@
   #end
   #if ($filterAntispamPages)
     #set ($query = $query.not().eq('space', 'AntiSpam'))
-    #set ($query = $query.not().eq('space', 'AntiSpam.SpamLog'))
+    #set ($query = $query.not().eq('space', 'AntiSpam.Code.SpamLog'))
   #end
   #if ($filterPlaygrounds)
     #set ($query = $query.not().eq('wiki', 'playground'))
@@ -748,11 +748,11 @@
     &lt;li&gt;&lt;a href="$escapetool.xml($spamLogURL)"&gt;Spam Log&lt;/a&gt;
       #if ($toReviewCount &gt; 0)&lt;span class="antispam-badge antispam-badge-warning"&gt;$toReviewCount to review&lt;/span&gt;#end
     &lt;/li&gt;
-    #antispamCountLines('AntiSpam.DisabledUsers')
-    &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.DisabledUsers'))"&gt;Disabled Spam Users&lt;/a&gt; ($lineCount)&lt;/li&gt;
-    #antispamCountLines('AntiSpam.IPAddresses')
-    &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.IPAddresses'))"&gt;Banned IP Addresses&lt;/a&gt; ($lineCount)&lt;/li&gt;
-    &lt;li&gt;&lt;a id="antispamFindInactiveUsers" href="$escapetool.xml($xwiki.getURL('AntiSpam.CleanInactiveUsers'))"&gt;Find
+    #antispamCountLines('AntiSpam.Code.DisabledUsers')
+    &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.DisabledUsers'))"&gt;Disabled Spam Users&lt;/a&gt; ($lineCount)&lt;/li&gt;
+    #antispamCountLines('AntiSpam.Code.IPAddresses')
+    &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.IPAddresses'))"&gt;Banned IP Addresses&lt;/a&gt; ($lineCount)&lt;/li&gt;
+    &lt;li&gt;&lt;a id="antispamFindInactiveUsers" href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.CleanInactiveUsers'))"&gt;Find
       Inactive Users&lt;/a&gt;&lt;/li&gt;
   &lt;/ul&gt;
 &lt;/div&gt;
@@ -763,7 +763,7 @@
         ['CleanupJob', 'Clean Up Users']])
       &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL("AntiSpam.$job.get(0)"))"&gt;$job.get(1)&lt;/a&gt;:
         #if ($jobStates.get($job.get(0)))on#{else}off#end#if ($job.get(0) == 'CleanupJob') (&lt;a
-          id="antispamCleanUpUsers" href="$escapetool.xml($xwiki.getURL('AntiSpam.Cleanup'))"&gt;clean up now&lt;/a&gt;)#end
+          id="antispamCleanUpUsers" href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.Cleanup'))"&gt;clean up now&lt;/a&gt;)#end
         #set ($jobRun = $jobRuns.get($job.get(0)))
         #if ($jobRun)
           &lt;div class="antispam-job-runs"&gt;
@@ -777,14 +777,14 @@
 &lt;/div&gt;
 {{/html}}
 
-#set ($homeLinksDoc = $xwiki.getDocument('AntiSpam.HomeLinks'))
+#set ($homeLinksDoc = $xwiki.getDocument('AntiSpam.Code.HomeLinks'))
 #if (!$homeLinksDoc.isNew() &amp;&amp; "$!homeLinksDoc.content.trim()" != '')
 (% id="antispamLinks" class="antispam-side-panel" %)
 (((
 (% class="antispam-side-title" %)
 Links
 
-{{include reference="AntiSpam.HomeLinks" context="new"/}}
+{{include reference="AntiSpam.Code.HomeLinks" context="new"/}}
 )))
 #end
 
@@ -792,16 +792,16 @@ Links
 &lt;div id="antispamConfiguration" class="antispam-side-panel"&gt;
   &lt;h3&gt;Configuration&lt;/h3&gt;
   &lt;ul&gt;
-    #foreach ($link in [['AntiSpam.Keywords', 'Spam Keywords'], ['AntiSpam.AllowedDomains', 'Allowed Link Domains'],
-        ['AntiSpam.Excludes', 'Space Excludes'], ['AntiSpam.KnownUsers', 'Known Users'],
-        ['AntiSpam.KnownGroups', 'Known Groups'], ['AntiSpam.HomeLinks', 'Links of this page']])
+    #foreach ($link in [['AntiSpam.Code.Keywords', 'Spam Keywords'], ['AntiSpam.Code.AllowedDomains', 'Allowed Link Domains'],
+        ['AntiSpam.Code.Excludes', 'Space Excludes'], ['AntiSpam.Code.KnownUsers', 'Known Users'],
+        ['AntiSpam.Code.KnownGroups', 'Known Groups'], ['AntiSpam.Code.HomeLinks', 'Links of this page']])
       #set ($linkURL = $xwiki.getURL($link.get(0)))
-      #if ($link.get(0) == 'AntiSpam.HomeLinks' &amp;&amp; $homeLinksDoc.isNew())
+      #if ($link.get(0) == 'AntiSpam.Code.HomeLinks' &amp;&amp; $homeLinksDoc.isNew())
         ## The page holding the links of the Links panel doesn't exist until an admin adds links.
         #set ($linkURL = $xwiki.getURL($link.get(0), 'edit', 'editor=wiki&amp;parent=AntiSpam.WebHome'))
       #end
       &lt;li&gt;&lt;a href="$escapetool.xml($linkURL)"&gt;$link.get(1)&lt;/a&gt;
-        #if ($link.get(0) == 'AntiSpam.Keywords' || $link.get(0) == 'AntiSpam.AllowedDomains')
+        #if ($link.get(0) == 'AntiSpam.Code.Keywords' || $link.get(0) == 'AntiSpam.Code.AllowedDomains')
           #antispamCountLines($link.get(0))
           ($lineCount)
         #end
@@ -1146,7 +1146,7 @@ a.antispam-card:focus {
   .tab-content {
     padding: 16px;
   }
-  // The scan form, included from AntiSpam.Scan.
+  // The scan form, included from AntiSpam.Code.Scan.
   .xform dt label {
     text-transform: none;
     font-weight: normal;

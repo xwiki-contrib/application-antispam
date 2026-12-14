@@ -31,14 +31,14 @@ import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
- * Represents the {@code AntiSpam.SpamLog.WebHome} page, which lists the entries of the spam log.
+ * Represents the {@code AntiSpam.Code.SpamLog.WebHome} page, which lists the entries of the spam log.
  *
  * @version $Id$
  */
 public class AntiSpamLogPage extends ViewPage
 {
     private static final LocalDocumentReference SPAM_LOG_REFERENCE =
-        new LocalDocumentReference(Arrays.asList("AntiSpam", "SpamLog"), "WebHome");
+        new LocalDocumentReference(Arrays.asList("AntiSpam", "Code", "SpamLog"), "WebHome");
 
     private final TableLayoutElement table;
 
@@ -182,7 +182,7 @@ public class AntiSpamLogPage extends ViewPage
     public boolean hasOldLogLink()
     {
         return !getDriver().findElementsWithoutWaiting(
-            By.cssSelector("#xwikicontent a[href*='AntiSpam/Logs']")).isEmpty();
+            By.cssSelector("#xwikicontent a[href*='AntiSpam/Code/Logs']")).isEmpty();
     }
 
     /**

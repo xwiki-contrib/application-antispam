@@ -18,17 +18,17 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
  */
 package org.xwiki.antispam.test.po;
-
 import java.util.ArrayList;
 import java.util.List;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.FindBy;
+import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
- * Represents the {@code AntiSpam.CleanInactiveUsers} page.
+ * Represents the {@code AntiSpam.Code.CleanInactiveUsers} page.
  *
  * @version $Id$
  */
@@ -39,7 +39,7 @@ public class AntiSpamInactiveUsersPage extends ViewPage
 
     public static AntiSpamInactiveUsersPage gotoPage()
     {
-        getUtil().gotoPage("AntiSpam", "CleanInactiveUsers");
+        getUtil().gotoPage(new LocalDocumentReference(List.of("AntiSpam", "Code"), "CleanInactiveUsers"));
         return new AntiSpamInactiveUsersPage();
     }
 

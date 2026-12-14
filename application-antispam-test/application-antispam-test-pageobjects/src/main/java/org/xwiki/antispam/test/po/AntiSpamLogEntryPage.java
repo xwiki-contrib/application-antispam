@@ -27,7 +27,7 @@ import org.openqa.selenium.WebElement;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
- * Represents the page of an entry of the spam log, displayed by the {@code AntiSpam.LogEntrySheet} page.
+ * Represents the page of an entry of the spam log, displayed by the {@code AntiSpam.Code.LogEntrySheet} page.
  *
  * @version $Id$
  */

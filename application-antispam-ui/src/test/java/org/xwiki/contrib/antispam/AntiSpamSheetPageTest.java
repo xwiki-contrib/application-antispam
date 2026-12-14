@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam;
 
+import java.util.List;
 import org.jsoup.nodes.Document;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Page test for the document {@code AntiSpam.AntiSpamSheet}.
+ * Page test for the document {@code AntiSpam.Code.AntiSpamSheet}.
  *
  * @version $Id$
  */
@@ -48,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AntiSpamSheetPageTest extends PageTest
 {
     private static final DocumentReference SHEET_REFERENCE =
-        new DocumentReference("xwiki", "AntiSpam", "AntiSpamSheet");
+        new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "AntiSpamSheet");
 
     @Test
     void displayContentAsText() throws Exception
@@ -58,7 +59,7 @@ class AntiSpamSheetPageTest extends PageTest
 
         XWikiDocument sheetDocument = loadPage(SHEET_REFERENCE);
 
-        XWikiDocument document = new XWikiDocument(new DocumentReference("xwiki", "AntiSpam", "Keywords"));
+        XWikiDocument document = new XWikiDocument(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "Keywords"));
         document.setSyntax(Syntax.PLAIN_1_0);
         document.setContent(content);
         this.xwiki.saveDocument(document, this.context);

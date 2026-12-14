@@ -53,7 +53,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Page test for the document {@code AntiSpam.Scan}.
+ * Page test for the document {@code AntiSpam.Code.Scan}.
  *
  * @version $Id$
  */
@@ -61,7 +61,7 @@ import static org.mockito.Mockito.when;
 @XWikiSyntax21ComponentList
 class ScanPageTest extends PageTest
 {
-    private static final DocumentReference SCAN_REFERENCE = new DocumentReference("xwiki", "AntiSpam", "Scan");
+    private static final DocumentReference SCAN_REFERENCE = new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "Scan");
 
     private static final long DAY = 24L * 60 * 60 * 1000;
 
@@ -99,7 +99,7 @@ class ScanPageTest extends PageTest
         assertEquals("btn btn-primary", html.select("#scan input[name=scan]").attr("class"));
         assertEquals("btn btn-default", html.select("#scan input[name=testKeywords]").attr("class"));
         // The parameters of the current URL (e.g. the keywords tested last) must not override the form values.
-        assertEquals("/xwiki/bin/view/AntiSpam/Scan", html.select("#scan").attr("action"));
+        assertEquals("/xwiki/bin/view/AntiSpam/Code/Scan", html.select("#scan").attr("action"));
         verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
     }
 
@@ -120,7 +120,7 @@ class ScanPageTest extends PageTest
         assertTrue(html.select("#scan").isEmpty(), html.html());
         assertTrue(html.text().contains("Scanning..."), html.text());
         // Once done, the page is reloaded to display the results of the scan.
-        assertEquals("/xwiki/bin/view/AntiSpam/Scan?findTab=scan",
+        assertEquals("/xwiki/bin/view/AntiSpam/Code/Scan?findTab=scan",
             html.select(".antispam-job-running").attr("data-done-url"));
     }
 
@@ -170,7 +170,7 @@ class ScanPageTest extends PageTest
 
         verify(this.antiSpamScriptService).testKeywords("casino\nbet", null, true);
         // The results are displayed with the keywords tested, to adjust them.
-        assertEquals("/xwiki/bin/view/AntiSpam/Scan?findTab=scan&keywords=casino%0Abet",
+        assertEquals("/xwiki/bin/view/AntiSpam/Code/Scan?findTab=scan&keywords=casino%0Abet",
             html.select(".antispam-job-running").attr("data-done-url"));
         verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
     }

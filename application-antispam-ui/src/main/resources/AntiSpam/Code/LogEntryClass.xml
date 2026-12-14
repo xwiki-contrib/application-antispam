@@ -20,8 +20,8 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3">
-  <web>AntiSpam</web>
+<xwikidoc version="1.3" reference="AntiSpam.Code.LogEntryClass" locale="">
+  <web>AntiSpam.Code</web>
   <name>LogEntryClass</name>
   <language/>
   <defaultLanguage/>
@@ -38,7 +38,7 @@
   <hidden>true</hidden>
   <content/>
   <class>
-    <name>AntiSpam.LogEntryClass</name>
+    <name>AntiSpam.Code.LogEntryClass</name>
     <customClass/>
     <customMapping/>
     <defaultViewSheet/>
@@ -278,7 +278,7 @@
     </reviewNote>
   </class>
   <object>
-    <name>AntiSpam.LogEntryClass</name>
+    <name>AntiSpam.Code.LogEntryClass</name>
     <number>0</number>
     <className>XWiki.ClassSheetBinding</className>
     <guid>08b27f3c-91b8-46e6-96ba-ce824c9d966d</guid>
@@ -306,7 +306,7 @@
       </sheet>
     </class>
     <property>
-      <sheet>AntiSpam.LogEntrySheet</sheet>
+      <sheet>AntiSpam.Code.LogEntrySheet</sheet>
     </property>
   </object>
 </xwikidoc>

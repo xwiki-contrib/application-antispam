@@ -34,7 +34,7 @@ import org.xwiki.administration.test.po.AdministrationSectionPage;
  */
 public class AntiSpamAdministrationSectionPage extends AdministrationSectionPage
 {
-    @FindBy(id = "AntiSpam.AntiSpamConfig_AntiSpam.AntiSpamConfigClass_0_active")
+    @FindBy(id = "AntiSpam.Code.AntiSpamConfig_AntiSpam.Code.AntiSpamConfigClass_0_active")
     private WebElement isActiveCheckbox;
 
     public AntiSpamAdministrationSectionPage()

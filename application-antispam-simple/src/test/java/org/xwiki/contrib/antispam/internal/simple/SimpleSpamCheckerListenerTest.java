@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.util.List;
 import java.io.Reader;
 import java.util.Arrays;
 import java.util.Collections;
@@ -136,7 +137,7 @@ class SimpleSpamCheckerListenerTest
     @Test
     void onEventWhenDocumentInAntiSpamSpace() throws Exception
     {
-        DocumentReference documentReference = new DocumentReference("wiki", "AntiSpam", "Keywords");
+        DocumentReference documentReference = new DocumentReference("wiki", List.of("AntiSpam", "Code"), "Keywords");
         XWikiContext xcontext = setUpSave();
 
         this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
@@ -172,7 +173,7 @@ class SimpleSpamCheckerListenerTest
     void onEventWhenDocumentInSpamLogSpace() throws Exception
     {
         DocumentReference documentReference =
-            new DocumentReference("wiki", Arrays.asList("AntiSpam", "SpamLog"), "Entry-20261212-091500-123");
+            new DocumentReference("wiki", Arrays.asList("AntiSpam", "Code", "SpamLog"), "Entry-20261212-091500-123");
         XWikiContext xcontext = setUpSave();
 
         this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);

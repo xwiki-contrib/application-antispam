@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam;
 
+import java.util.List;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashSet;
@@ -58,7 +59,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Page test for the document {@code AntiSpam.LogEntrySheet}, which displays an entry of the spam log and records its
+ * Page test for the document {@code AntiSpam.Code.LogEntrySheet}, which displays an entry of the spam log and records its
  * review.
  *
  * @version $Id$
@@ -75,10 +76,10 @@ import static org.mockito.Mockito.when;
 class LogEntrySheetPageTest extends PageTest
 {
     private static final DocumentReference SHEET_REFERENCE =
-        new DocumentReference("xwiki", "AntiSpam", "LogEntrySheet");
+        new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "LogEntrySheet");
 
     private static final DocumentReference LOG_ENTRY_CLASS_REFERENCE =
-        new DocumentReference("xwiki", "AntiSpam", "LogEntryClass");
+        new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "LogEntryClass");
 
     private static final String SPECIAL_TEXT = "{{/html}}{{info}}x{{/info}}<b>y</b>";
 
@@ -242,7 +243,7 @@ class LogEntrySheetPageTest extends PageTest
     void allowTheDomainOfAFalsePositive() throws Exception
     {
         allowEdit();
-        XWikiDocument domains = new XWikiDocument(new DocumentReference("xwiki", "AntiSpam", "AllowedDomains"));
+        XWikiDocument domains = new XWikiDocument(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "AllowedDomains"));
         domains.setContent("# Allowed domains\ngithub.com\n");
         this.xwiki.saveDocument(domains, this.context);
         setEntryValues("reason", "profile_links", STATUS, "not_spam");
@@ -269,7 +270,7 @@ class LogEntrySheetPageTest extends PageTest
     void allowNothingButADomainWithAValidToken() throws Exception
     {
         allowEdit();
-        XWikiDocument domains = new XWikiDocument(new DocumentReference("xwiki", "AntiSpam", "AllowedDomains"));
+        XWikiDocument domains = new XWikiDocument(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "AllowedDomains"));
         domains.setContent("github.com");
         this.xwiki.saveDocument(domains, this.context);
         this.stubRequest.put("allowDomain", "evil.example/x");
@@ -287,7 +288,7 @@ class LogEntrySheetPageTest extends PageTest
         this.stubRequest.put("form_token", "invalid");
 
         assertTrue(render().text().contains("Nothing has been done since the request has expired."));
-        assertTrue(this.xwiki.getDocument(new DocumentReference("xwiki", "AntiSpam", "AllowedDomains"), this.context)
+        assertTrue(this.xwiki.getDocument(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "AllowedDomains"), this.context)
             .isNew());
     }
 

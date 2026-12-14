@@ -48,7 +48,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Page test for the document {@code AntiSpam.Cleanup}.
+ * Page test for the document {@code AntiSpam.Code.Cleanup}.
  *
  * @version $Id$
  */
@@ -56,7 +56,7 @@ import static org.mockito.Mockito.when;
 @XWikiSyntax21ComponentList
 class CleanupPageTest extends PageTest
 {
-    private static final DocumentReference CLEANUP_REFERENCE = new DocumentReference("xwiki", "AntiSpam", "Cleanup");
+    private static final DocumentReference CLEANUP_REFERENCE = new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "Cleanup");
 
     private AntiSpamScriptService antiSpamScriptService;
 
@@ -101,7 +101,7 @@ class CleanupPageTest extends PageTest
         assertTrue(html.select("#cleanup").isEmpty(), html.html());
         assertTrue(html.text().contains("Cleaning up..."), html.text());
         // Once done, the page is reloaded to display the results of the cleanup.
-        assertEquals("/xwiki/bin/view/AntiSpam/Cleanup", html.select(".antispam-job-running").attr("data-done-url"));
+        assertEquals("/xwiki/bin/view/AntiSpam/Code/Cleanup", html.select(".antispam-job-running").attr("data-done-url"));
     }
 
     @Test
@@ -126,7 +126,7 @@ class CleanupPageTest extends PageTest
             html.select("#antispamUsersToConfirmList a").eachText());
         // Their spam is confirmed from the spam log of the AntiSpam application (the page test renders the links with
         // their reference as written, which must be absolute since the page isn't a sibling of the spam log).
-        assertEquals(List.of("AntiSpam.SpamLog.WebHome", "AntiSpam.SpamLog.WebHome"),
+        assertEquals(List.of("AntiSpam.Code.SpamLog.WebHome", "AntiSpam.Code.SpamLog.WebHome"),
             html.select("a:contains(Spam Log)").eachAttr("href"));
     }
 

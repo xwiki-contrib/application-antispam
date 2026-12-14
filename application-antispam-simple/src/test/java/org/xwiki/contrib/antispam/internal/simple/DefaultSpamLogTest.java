@@ -73,9 +73,9 @@ class DefaultSpamLogTest
     private static final DocumentReference DOCUMENT_REFERENCE = new DocumentReference("xwiki", "Space", "Page");
 
     private static final DocumentReference LOG_ENTRY_CLASS_REFERENCE =
-        new DocumentReference("xwiki", "AntiSpam", "LogEntryClass");
+        new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "LogEntryClass");
 
-    private static final List<String> SPAM_LOG_SPACES = Arrays.asList("AntiSpam", "SpamLog");
+    private static final List<String> SPAM_LOG_SPACES = Arrays.asList("AntiSpam", "Code", "SpamLog");
 
     @InjectMockComponents
     private DefaultSpamLog spamLog;
@@ -178,8 +178,8 @@ class DefaultSpamLogTest
 
         List<SpamLogEntry> entries = this.spamLog.getEntries(10, 5, true);
 
-        verify(this.queryManager).createQuery("select doc.name from Document doc, doc.object(AntiSpam.LogEntryClass) "
-            + "as entry where doc.space = 'AntiSpam.SpamLog' and entry.status = 'to_review' "
+        verify(this.queryManager).createQuery("select doc.name from Document doc, doc.object(AntiSpam.Code.LogEntryClass) "
+            + "as entry where doc.space = 'AntiSpam.Code.SpamLog' and entry.status = 'to_review' "
             + "order by entry.date desc, doc.name desc", Query.XWQL);
         verify(query).setOffset(10);
         verify(query).setLimit(5);
@@ -214,10 +214,10 @@ class DefaultSpamLogTest
         assertEquals(0, this.spamLog.countEntries(null, null, null));
 
         verify(this.queryManager).createQuery("select count(doc.name) from Document doc, "
-            + "doc.object(AntiSpam.LogEntryClass) as entry where doc.space = 'AntiSpam.SpamLog' "
+            + "doc.object(AntiSpam.Code.LogEntryClass) as entry where doc.space = 'AntiSpam.Code.SpamLog' "
             + "and entry.date >= :since and entry.source = :source and entry.status = :status", Query.XWQL);
         verify(this.queryManager).createQuery("select count(doc.name) from Document doc, "
-            + "doc.object(AntiSpam.LogEntryClass) as entry where doc.space = 'AntiSpam.SpamLog'", Query.XWQL);
+            + "doc.object(AntiSpam.Code.LogEntryClass) as entry where doc.space = 'AntiSpam.Code.SpamLog'", Query.XWQL);
         verify(query).bindValue("since", since);
         verify(query).bindValue("source", "save");
         verify(query).bindValue("status", "to_review");

@@ -20,8 +20,8 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3">
-  <web>AntiSpam</web>
+<xwikidoc version="1.3" reference="AntiSpam.Code.Translations" locale="">
+  <web>AntiSpam.Code</web>
   <name>Translations</name>
   <language/>
   <defaultLanguage>en</defaultLanguage>
@@ -39,15 +39,15 @@
   <content>antispam.applicationsPanelEntryLabel=AntiSpam
 
 # Administration section
-AntiSpam.AntiSpamConfigClass_active.hint=Checks every saved page for spam keywords, blocks the save on a match and disables its author, unless protected. Off stops all the checks. Default: on.
-AntiSpam.AntiSpamConfigClass_xffHeaderIPPosition.hint=Counted from the end: 0 is the address added by the closest proxy. Leave empty (the default, same as 0) when XWiki isn't behind a reverse proxy.
-AntiSpam.AntiSpamConfigClass_checkProfileLinks.hint=Blocks the save and disables the user when an untrusted user adds a link to their profile, except to the allowed domains. Default: on.
-AntiSpam.AntiSpamConfigClass_preventUntrustedProfileIndexing.hint=Adds a noindex directive to these profiles, so that spammers gain nothing from links put there. Default: on.
-AntiSpam.AntiSpamConfigClass_trustedUserMinimumContributions.hint=Number of changes to pages other than their own profile after which the profile checks above no longer apply to a user, even if these pages are deleted later. Default: 1.
-AntiSpam.AntiSpamConfigClass_matchWholeWords.hint=When checked (the default), "tefl" doesn't match "deleteFlamingo". Uncheck it to also match keywords inside words.
-AntiSpam.AntiSpamConfigClass_scanNotificationEmails.hint=Separated with commas. Leave empty (the default) to not send any email.
-AntiSpam.AntiSpamConfigClass_disabledUserDeletionDelay.hint=The daily cleanup deletes for good, with their profile history and events, the ones who only changed their profile, unless enabled again meanwhile; the others wait for their spam to be confirmed. 0 (or less) never deletes them. Default: 30.
-AntiSpam.AntiSpamConfigClass_inactiveUserDeletionDelay.hint=Only the users listed by Find Inactive Users are deleted, except those with an avatar: since it lists the users who haven't contributed for 30 days, a lower value counts as 30. 0 (the default) or less never deletes them.
+AntiSpam.Code.AntiSpamConfigClass_active.hint=Checks every saved page for spam keywords, blocks the save on a match and disables its author, unless protected. Off stops all the checks. Default: on.
+AntiSpam.Code.AntiSpamConfigClass_xffHeaderIPPosition.hint=Counted from the end: 0 is the address added by the closest proxy. Leave empty (the default, same as 0) when XWiki isn't behind a reverse proxy.
+AntiSpam.Code.AntiSpamConfigClass_checkProfileLinks.hint=Blocks the save and disables the user when an untrusted user adds a link to their profile, except to the allowed domains. Default: on.
+AntiSpam.Code.AntiSpamConfigClass_preventUntrustedProfileIndexing.hint=Adds a noindex directive to these profiles, so that spammers gain nothing from links put there. Default: on.
+AntiSpam.Code.AntiSpamConfigClass_trustedUserMinimumContributions.hint=Number of changes to pages other than their own profile after which the profile checks above no longer apply to a user, even if these pages are deleted later. Default: 1.
+AntiSpam.Code.AntiSpamConfigClass_matchWholeWords.hint=When checked (the default), "tefl" doesn't match "deleteFlamingo". Uncheck it to also match keywords inside words.
+AntiSpam.Code.AntiSpamConfigClass_scanNotificationEmails.hint=Separated with commas. Leave empty (the default) to not send any email.
+AntiSpam.Code.AntiSpamConfigClass_disabledUserDeletionDelay.hint=The daily cleanup deletes for good, with their profile history and events, the ones who only changed their profile, unless enabled again meanwhile; the others wait for their spam to be confirmed. 0 (or less) never deletes them. Default: 30.
+AntiSpam.Code.AntiSpamConfigClass_inactiveUserDeletionDelay.hint=Only the users listed by Find Inactive Users are deleted, except those with an avatar: since it lists the users who haven't contributed for 30 days, a lower value counts as 30. 0 (the default) or less never deletes them.
 
 # Spam Log
 antispam.spamLog.emptyvalue=
@@ -63,7 +63,7 @@ antispam.spamLog.userDisabled=User Disabled
 antispam.spamLog.reviewer=Reviewer
 antispam.spamLog.reviewNote=Review Note</content>
   <object>
-    <name>AntiSpam.Translations</name>
+    <name>AntiSpam.Code.Translations</name>
     <number>0</number>
     <className>XWiki.TranslationDocumentClass</className>
     <guid>c1ad4177-6266-4b5b-9f51-c55ab951c667</guid>

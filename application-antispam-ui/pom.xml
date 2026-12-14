@@ -132,47 +132,38 @@
         <configuration>
           <entries>
             <entry>
-              <document>AntiSpam.Keywords</document>
+              <document>AntiSpam.Code.Keywords</document>
               <type>customizable</type>
             </entry>
             <entry>
-              <document>AntiSpam.Excludes</document>
+              <document>AntiSpam.Code.Excludes</document>
               <type>customizable</type>
             </entry>
             <entry>
-              <document>AntiSpam.AllowedDomains</document>
+              <document>AntiSpam.Code.AllowedDomains</document>
               <type>customizable</type>
             </entry>
             <entry>
-              <document>AntiSpam.KnownUsers</document>
+              <document>AntiSpam.Code.KnownUsers</document>
               <type>customizable</type>
             </entry>
             <entry>
-              <document>AntiSpam.KnownGroups</document>
+              <document>AntiSpam.Code.KnownGroups</document>
               <type>customizable</type>
             </entry>
             <entry>
-              <document>AntiSpam.IPAddresses</document>
+              <document>AntiSpam.Code.IPAddresses</document>
               <type>customizable</type>
             </entry>
             <entry>
-              <document>AntiSpam.DisabledUsers</document>
+              <document>AntiSpam.Code.DisabledUsers</document>
               <type>customizable</type>
             </entry>
             <entry>
-              <document>AntiSpam.AntiSpamConfig</document>
+              <document>AntiSpam.Code.AntiSpamConfig</document>
               <type>configuration</type>
             </entry>
           </entries>
-          <visibleTechnicalPages>
-            <visibleTechnicalPage>.*/AntiSpam/Keywords\.xml</visibleTechnicalPage>
-            <visibleTechnicalPage>.*/AntiSpam/Excludes\.xml</visibleTechnicalPage>
-            <visibleTechnicalPage>.*/AntiSpam/AllowedDomains\.xml</visibleTechnicalPage>
-            <visibleTechnicalPage>.*/AntiSpam/KnownUsers\.xml</visibleTechnicalPage>
-            <visibleTechnicalPage>.*/AntiSpam/KnownGroups\.xml</visibleTechnicalPage>
-            <visibleTechnicalPage>.*/AntiSpam/IPAddresses\.xml</visibleTechnicalPage>
-            <visibleTechnicalPage>.*/AntiSpam/DisabledUsers\.xml</visibleTechnicalPage>
-          </visibleTechnicalPages>
         </configuration>
       </plugin>
     </plugins>
