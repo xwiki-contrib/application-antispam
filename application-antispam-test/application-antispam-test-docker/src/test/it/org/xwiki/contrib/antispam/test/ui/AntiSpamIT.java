@@ -534,17 +534,9 @@ class AntiSpamIT
         AntiSpamScanPage.gotoPage().scanRecentChanges(1);
         assertEquals(entryCount, AntiSpamLogPage.gotoPage().getEntries().size());
 
-        // Test a keyword: the pages matching it are listed, without logging nor disabling anything. The pages of
-        // disabled users are not listed since their spam has already been handled.
-        String messages =
-            String.join("\n", AntiSpamScanPage.gotoPage().testKeywords("hotline", 1).getLastScanMessages());
-        assertTrue(messages.contains("The keywords match [" + adminSpamReference + "]"), messages);
-        assertFalse(messages.contains(userSpamReference.toString()), messages);
-        assertEquals(entryCount, AntiSpamLogPage.gotoPage().getEntries().size());
-
         // The spammer that has just been disabled is not deleted, to leave time to enable it again if needed, and the
         // inactive users are not deleted by default.
-        messages = String.join("\n",
+        String messages = String.join("\n",
             AntiSpamHomePage.gotoPage().clickCleanUpUsers().cleanUpNow().getLastCleanupMessages());
         assertTrue(messages.contains("Found [0] users disabled as spammers more than [30] days ago."), messages);
         assertFalse(messages.contains("haven't contributed"), messages);

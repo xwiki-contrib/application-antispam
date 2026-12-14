@@ -78,7 +78,6 @@ class ScanPageTest extends PageTest
         JobStatus jobStatus = mock(JobStatus.class);
         when(job.getStatus()).thenReturn(jobStatus);
         when(this.antiSpamScriptService.scan(any(), anyBoolean())).thenReturn(job);
-        when(this.antiSpamScriptService.testKeywords(any(), any(), anyBoolean())).thenReturn(job);
 
         this.csrfScriptService = mock(CSRFTokenScriptService.class);
         this.componentManager.registerComponent(ScriptService.class, "csrf", this.csrfScriptService);
@@ -97,8 +96,7 @@ class ScanPageTest extends PageTest
         assertEquals("changes", html.select("#scan input[name=scope][checked]").attr("value"));
         // The buttons use the standard XWiki styles.
         assertEquals("btn btn-primary", html.select("#scan input[name=scan]").attr("class"));
-        assertEquals("btn btn-default", html.select("#scan input[name=testKeywords]").attr("class"));
-        // The parameters of the current URL (e.g. the keywords tested last) must not override the form values.
+        assertTrue(html.select("#scan textarea").isEmpty(), html.html());
         assertEquals("/xwiki/bin/view/AntiSpam/Code/Scan", html.select("#scan").attr("action"));
         verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
     }
@@ -159,35 +157,6 @@ class ScanPageTest extends PageTest
     }
 
     @Test
-    void testKeywordsInAllProfiles() throws Exception
-    {
-        this.stubRequest.put("testKeywords", "Test Keywords");
-        this.stubRequest.put("scope", "profiles");
-        this.stubRequest.put("keywords", "casino\nbet");
-        this.stubRequest.put("form_token", "token");
-
-        Document html = renderHTMLPage(SCAN_REFERENCE);
-
-        verify(this.antiSpamScriptService).testKeywords("casino\nbet", null, true);
-        // The results are displayed with the keywords tested, to adjust them.
-        assertEquals("/xwiki/bin/view/AntiSpam/Code/Scan?findTab=scan&keywords=casino%0Abet",
-            html.select(".antispam-job-running").attr("data-done-url"));
-        verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
-    }
-
-    @Test
-    void displayFormWithSpecialCharactersInKeywords() throws Exception
-    {
-        String keywords = "</textarea>{{/html}}{{info}}x{{/info}}<b>y</b>";
-        this.stubRequest.put("keywords", keywords);
-
-        Document html = renderHTMLPage(SCAN_REFERENCE);
-
-        assertTrue(html.select("b").isEmpty(), html.html());
-        assertEquals(keywords, html.select("#scan textarea[name=keywords]").val());
-    }
-
-    @Test
     void displayLastScanMessages() throws Exception
     {
         String special = "{{/html}}{{info}}x{{/info}}<b>y</b>";
@@ -202,7 +171,6 @@ class ScanPageTest extends PageTest
         when(jobStatus.getState()).thenReturn(JobStatus.State.FINISHED);
         when(jobStatus.getEndDate()).thenReturn(new Date());
         SpamScanRequest request = new SpamScanRequest();
-        request.setTestedKeywords("casino");
         request.setProfilesOnly(true);
         when(jobStatus.getRequest()).thenReturn(request);
         when(jobStatus.getLogTail()).thenReturn(log);
@@ -211,7 +179,7 @@ class ScanPageTest extends PageTest
         Document html = renderHTMLPage(SCAN_REFERENCE);
 
         assertTrue(html.select("b, i").isEmpty(), html.html());
-        assertTrue(html.select("#scanLastRun").text().startsWith("Last keywords test of all the user profiles, "
+        assertTrue(html.select("#scanLastRun").text().startsWith("Last scan of all the user profiles, "
             + "finished on "), html.html());
         // The messages of the job framework are skipped, and the pages found are linked.
         assertEquals(List.of("The keywords match [" + special + "], last modified by [xwiki:XWiki.Author]",
@@ -235,8 +203,7 @@ class ScanPageTest extends PageTest
         Document html = renderHTMLPage(SCAN_REFERENCE);
 
         verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
-        assertTrue(html.select(".warningmessage").text().startsWith("Another scan (or keywords test) is already "
-            + "running, so yours hasn't been started"), html.html());
+        assertTrue(html.select(".warningmessage").text().startsWith("Another scan is already running, so yours hasn't been started"), html.html());
     }
 
     @Test

@@ -509,28 +509,6 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
-     * Test spam keywords in a job: list the pages matching them in the job log, without disabling nor logging
-     * anything, so that the keywords matching legitimate content can be fixed before being used.
-     *
-     * @param keywords the spam keywords to test, written as in the spam keywords page (one regular expression per line,
-     *        the empty lines and the lines starting with {@code #} being ignored)
-     * @param since the date since when the pages to check have been modified, {@code null} to check all pages
-     * @param profilesOnly {@code true} to only check the user profiles
-     * @return the job testing the keywords
-     * @throws AntiSpamException if the current author doesn't have Programming Rights or the job cannot be started
-     * @since 1.14
-     */
-    @Unstable
-    @Programming
-    public Job testKeywords(String keywords, Date since, boolean profilesOnly) throws AntiSpamException
-    {
-        checkForProgrammingRights();
-        SpamScanRequest request = createScanRequest(since, profilesOnly);
-        request.setTestedKeywords(keywords == null ? "" : keywords);
-        return executeScan(request);
-    }
-
-    /**
      * @return the status of the current or last spam scan job (or keywords test), or {@code null} if none or if the
      *         current author doesn't have Programming Rights
      * @since 1.14
