@@ -115,6 +115,12 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
         // the document is used in the messages logged.
         parameters.put("authorReference", authorReference);
         parameters.put(DOCUMENT_PARAMETER, document.getDocumentReference());
+        // When saving, only the spam keywords that the save adds are the author's doing: the spam that was already
+        // there (e.g. saved before a matching keyword was added) is not.
+        XWikiDocument previousDocument = document.getOriginalDocument();
+        if (source == SpamLogEntry.Source.SAVE && previousDocument != null && !previousDocument.isNew()) {
+            parameters.put("previousContent", toXML(previousDocument));
+        }
 
         // Note: we serialize the document to XML to have its full content including xobjects, xclass definition,
         // title, name, etc.
