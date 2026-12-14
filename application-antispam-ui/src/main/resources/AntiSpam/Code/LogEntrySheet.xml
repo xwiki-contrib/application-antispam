@@ -67,25 +67,60 @@
     #elseif ($purge &amp;&amp; "$!request.confirmPurge" == '')
       #set ($purgeConfirmationNeeded = true)
     #else
+      ## Deleting a spammer who changed many pages takes longer than a request is allowed to: it's done by a job, and
+      ## only one runs at a time.
+      #set ($purgeJob = $NULL)
       #if ($purge)
-        #set ($discard = $services.antispam.purgeAuthor($spamAuthorReference))
-        #set ($spamAuthorExists = false)
+        #set ($purgeJob = $services.antispam.purgeAuthors([$spamAuthorReference]))
       #end
-      #set ($discard = $entry.set('status', $status))
-      #set ($discard = $entry.set('reviewer', $services.model.serialize($xcontext.userReference, 'default')))
-      #set ($discard = $entry.set('reviewDate', $datetool.date))
-      #set ($discard = $entry.set('reviewNote', "$!request.note"))
-      #set ($discard = $doc.save('Reviewed the spam log entry'))
-      #if ($purge)
-        {{success}}The review has been saved, and the author of the spam has been deleted with their changes, their profile history and their events.{{/success}}
-
-      #elseif ($status == 'spam' &amp;&amp; $spamAuthorProtected)
-        {{success}}The review has been saved. The author is protected, so nothing of theirs has been deleted.{{/success}}
+      #if ($purge &amp;&amp; !$purgeJob)
+        {{error}}The review hasn't been saved since other spam authors are being deleted. Please try again once it's done.{{/error}}
 
       #else
-        {{success}}The review has been saved.{{/success}}
+        #set ($discard = $entry.set('status', $status))
+        #set ($discard = $entry.set('reviewer', $services.model.serialize($xcontext.userReference, 'default')))
+        #set ($discard = $entry.set('reviewDate', $datetool.date))
+        #set ($discard = $entry.set('reviewNote', "$!request.note"))
+        #set ($discard = $doc.save('Reviewed the spam log entry'))
+        #if ($purge)
+          ## Display the progress of the deletion on a page that doesn't send the form again when reloaded.
+          #set ($discard = $response.sendRedirect($doc.getURL('view', 'purged=true')))
+          #stop
+        #elseif ($status == 'spam' &amp;&amp; $spamAuthorProtected)
+          {{success}}The review has been saved. The author is protected, so nothing of theirs has been deleted.{{/success}}
 
+        #else
+          {{success}}The review has been saved.{{/success}}
+
+        #end
       #end
+    #end
+  #end
+  ## The deletion of the author once the spam is confirmed (see above).
+  #set ($purgeJobStatus = $NULL)
+  #if ("$!request.purged" == 'true')
+    #set ($purgeJobStatus = $services.antispam.currentPurgeJobStatus)
+  #end
+  #if ("$!purgeJobStatus" != '' &amp;&amp; $purgeJobStatus.state != 'FINISHED')
+    #set ($discard = $xwiki.jsx.use('AntiSpam.Code.Scan'))
+    {{html}}
+    ## Loaded in the HTML, where the blank lines of the template aren't displayed as empty paragraphs.
+    #template('job_macros.vm')
+    &lt;div id="spamLogEntryPurging" class="antispam-job-running"
+      data-done-url="$escapetool.xml($doc.getURL('view', 'purged=true'))"&gt;
+      &lt;p&gt;The review has been saved. Deleting the author of the spam with their changes, their profile history and
+        their events...&lt;/p&gt;
+      #displayJobStatus($purgeJobStatus)
+    &lt;/div&gt;
+    {{/html}}
+
+  #elseif ("$!purgeJobStatus" != '')
+    #if ($purgeJobStatus.logTail.hasLogLevel('error'))
+      {{error}}The review has been saved, but the deletion of the author of the spam failed: see the logs.{{/error}}
+
+    #else
+      {{success}}The review has been saved, and the author of the spam has been deleted with their changes, their profile history and their events.{{/success}}
+
     #end
   #end
   #set ($entry = $doc.getObject('AntiSpam.Code.LogEntryClass'))

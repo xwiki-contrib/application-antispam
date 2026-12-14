@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -28,10 +29,15 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.xwiki.container.servlet.HttpServletResponseStub;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.eventstream.Event;
 import org.xwiki.eventstream.query.SimpleEventQuery;
+import org.xwiki.job.event.status.JobStatus;
+import org.xwiki.logging.LogLevel;
+import org.xwiki.logging.tail.LogTail;
+import org.xwiki.job.Job;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.script.ModelScriptService;
 import org.xwiki.rendering.internal.macro.message.ErrorMessageMacro;
@@ -47,6 +53,7 @@ import org.xwiki.user.internal.document.CurrentUserReferenceResolver;
 
 import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
+import com.xpn.xwiki.web.XWikiServletResponseStub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -178,7 +185,7 @@ class LogEntrySheetPageTest extends PageTest
         Document html = confirmSpam(false);
 
         // Nothing is deleted nor recorded before the confirmation.
-        verify(this.antiSpamScriptService, never()).purgeAuthor(any());
+        verify(this.antiSpamScriptService, never()).purgeAuthors(any());
         assertEquals("to_review", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
             .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS));
         assertEquals(Arrays.asList("their profile xwiki:XWiki.Spammer, with its history",
@@ -201,14 +208,64 @@ class LogEntrySheetPageTest extends PageTest
     {
         allowEdit();
         DocumentReference spammerReference = mockSpammer();
+        when(this.antiSpamScriptService.purgeAuthors(List.of(spammerReference))).thenReturn(mock(Job.class));
+        List<String> redirects = recordRedirects();
+
+        confirmSpam(true);
+
+        verify(this.antiSpamScriptService).purgeAuthors(List.of(spammerReference));
+        assertEquals("spam", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
+            .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS));
+        // Reloading the page displaying the deletion doesn't send the form again.
+        assertEquals(List.of("/xwiki/bin/view/AntiSpam/Code/LogEntrySheet?purged=true"), redirects);
+    }
+
+    @Test
+    void confirmSpamWhileOtherAuthorsAreBeingDeleted() throws Exception
+    {
+        allowEdit();
+        DocumentReference spammerReference = mockSpammer();
+        // Only one deletion runs at a time.
+        when(this.antiSpamScriptService.purgeAuthors(List.of(spammerReference))).thenReturn(null);
+        List<String> redirects = recordRedirects();
 
         Document html = confirmSpam(true);
 
-        verify(this.antiSpamScriptService).purgeAuthor(spammerReference);
-        assertTrue(html.text().contains("the author of the spam has been deleted with their changes"), html.text());
-        assertEquals("spam", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
+        // The spam isn't confirmed, since its author hasn't been deleted.
+        assertEquals("The review hasn't been saved since other spam authors are being deleted. Please try again once "
+            + "it's done.", html.select(".errormessage").text());
+        assertEquals("to_review", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
             .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS));
-        assertTrue(html.select("#spamLogEntryPurge").isEmpty(), html.html());
+        assertTrue(redirects.isEmpty());
+    }
+
+    @Test
+    void displayThePurgeOfTheAuthor() throws Exception
+    {
+        allowEdit();
+        JobStatus jobStatus = mock(JobStatus.class);
+        when(jobStatus.getState()).thenReturn(JobStatus.State.RUNNING);
+        LogTail logTail = mock(LogTail.class);
+        when(jobStatus.getLogTail()).thenReturn(logTail);
+        when(this.antiSpamScriptService.getCurrentPurgeJobStatus()).thenReturn(jobStatus);
+        this.stubRequest.put("purged", "true");
+
+        Document html = render();
+        assertEquals("/xwiki/bin/view/AntiSpam/Code/LogEntrySheet?purged=true",
+            html.select("#spamLogEntryPurging").attr("data-done-url"), html.html());
+        assertTrue(html.select(".box.successmessage").isEmpty(), html.html());
+
+        when(jobStatus.getState()).thenReturn(JobStatus.State.FINISHED);
+        html = render();
+        assertTrue(html.select("#spamLogEntryPurging").isEmpty(), html.html());
+        assertEquals("The review has been saved, and the author of the spam has been deleted with their changes, their "
+            + "profile history and their events.", html.select(".box.successmessage").text(), html.html());
+
+        when(logTail.hasLogLevel(LogLevel.ERROR)).thenReturn(true);
+        html = render();
+        assertTrue(html.select(".box.successmessage").isEmpty(), html.html());
+        assertEquals("The review has been saved, but the deletion of the author of the spam failed: see the logs.",
+            html.select(".box.errormessage").text(), html.html());
     }
 
     @Test
@@ -221,7 +278,7 @@ class LogEntrySheetPageTest extends PageTest
         Document html = confirmSpam(false);
 
         // Recorded at once, without deleting anything.
-        verify(this.antiSpamScriptService, never()).purgeAuthor(any());
+        verify(this.antiSpamScriptService, never()).purgeAuthors(any());
         assertTrue(html.text().contains("The author is protected, so nothing of theirs has been deleted."),
             html.text());
         assertEquals("spam", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
@@ -238,7 +295,7 @@ class LogEntrySheetPageTest extends PageTest
 
         Document html = confirmSpam(true);
 
-        verify(this.antiSpamScriptService, never()).purgeAuthor(any());
+        verify(this.antiSpamScriptService, never()).purgeAuthors(any());
         assertTrue(html.text().contains("Only administrators can confirm this spam"), html.text());
         assertEquals("to_review", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
             .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS));
@@ -360,6 +417,20 @@ class LogEntrySheetPageTest extends PageTest
         when(this.oldcore.getMockRightService().hasAccessLevel(any(), any(), any(), any())).thenReturn(true);
         when(this.oldcore.getMockContextualAuthorizationManager().hasAccess(eq(Right.EDIT), any())).thenReturn(true);
         when(this.oldcore.getMockAuthorizationManager().hasAccess(eq(Right.EDIT), any(), any())).thenReturn(true);
+    }
+
+    private List<String> recordRedirects()
+    {
+        List<String> redirects = new ArrayList<>();
+        this.context.setResponse(new XWikiServletResponseStub(new HttpServletResponseStub()
+        {
+            @Override
+            public void sendRedirect(String location)
+            {
+                redirects.add(location);
+            }
+        }));
+        return redirects;
     }
 
     private Document render() throws Exception
