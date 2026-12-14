@@ -319,6 +319,22 @@ class AntiSpamScriptServiceTest
     }
 
     @Test
+    void cleanUpWhenAlreadyRunning() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job runningJob = mock(Job.class);
+        JobStatus runningStatus = mock(JobStatus.class);
+        when(runningJob.getStatus()).thenReturn(runningStatus);
+        when(runningStatus.getState()).thenReturn(JobStatus.State.RUNNING);
+        when(this.jobExecutor.getJob(List.of(SpamCleanupRequest.JOB_TYPE))).thenReturn(runningJob);
+
+        // The cleanup started by hand while the scheduled one runs follows the running one.
+        assertSame(runningJob, this.scriptService.cleanUp());
+
+        verify(this.jobExecutor, never()).execute(any(), any());
+    }
+
+    @Test
     void cleanAuthorsOnceTheLastOneIsFinished() throws Exception
     {
         when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
