@@ -49,6 +49,14 @@ AntiSpam.Code.AntiSpamConfigClass_scanNotificationEmails.hint=Separated with com
 AntiSpam.Code.AntiSpamConfigClass_disabledUserDeletionDelay.hint=The daily cleanup deletes for good, with their profile history and events, the ones who only changed their profile, unless enabled again meanwhile; the others wait for their spam to be confirmed. 0 (or less) never deletes them. Default: 30.
 AntiSpam.Code.AntiSpamConfigClass_inactiveUserDeletionDelay.hint=Only the users listed by Find Inactive Users are deleted, except those with an avatar: since it lists the users who haven't contributed for 30 days, a lower value counts as 30. 0 (the default) or less never deletes them.
 
+# Home page: the pages left by the upgrade to 1.14
+antispam.home.codeSpaceMigration.title=Pages left by the upgrade to AntiSpam 1.14
+antispam.home.codeSpaceMigration.failed=Moving the pages of the application to the AntiSpam.Code space failed: see the migration log for the cause.
+antispam.home.codeSpaceMigration.leftPages=Since version 1.14 the pages of the application are in the AntiSpam.Code space. The upgrade moved your lists and your configuration there, but left the pages below, which the application no longer uses: either you had customized them, or their new page was edited before they could be moved.
+antispam.home.codeSpaceMigration.action=Compare each of them with its new page, copy the changes you want to keep to the new page, then delete the old page. This message disappears once they are all deleted.
+antispam.home.codeSpaceMigration.showLog=View the migration log
+antispam.home.codeSpaceMigration.hideLog=Hide the migration log
+
 # Spam Log
 antispam.spamLog.emptyvalue=
 antispam.spamLog.date=Date

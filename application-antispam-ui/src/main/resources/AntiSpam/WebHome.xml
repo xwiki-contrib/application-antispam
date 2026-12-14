@@ -506,6 +506,68 @@
   &lt;a class="antispam-pill" href="$escapetool.xml($adminURL)"&gt;Settings&lt;/a&gt;
 &lt;/div&gt;
 {{/html}}
+## ------------------------------------------------------------------------------------------------------------
+## The pages that the upgrade to 1.14 left in the AntiSpam space, which the application no longer uses: the pages of
+## the application that the administrators customized, and the lists whose new page in AntiSpam.Code was edited
+## before the migration could move them. Displayed until they are all deleted, or when the migration failed.
+## ------------------------------------------------------------------------------------------------------------
+#if ($services.security.authorization.hasAccess('admin', $xcontext.userReference, $doc.documentReference.wikiReference))
+  #set ($antispamSpace = $services.model.createSpaceReference('AntiSpam', $doc.documentReference.wikiReference))
+  #set ($codeSpace = $services.model.createSpaceReference('Code', $antispamSpace))
+  #set ($leftPagesStatement = "select doc.name from Document doc where doc.space = 'AntiSpam'")
+  #set ($leftPagesStatement = "$leftPagesStatement and doc.name not in ('WebHome', 'WebPreferences') order by doc.name")
+  #set ($leftPageNames = $services.query.xwql($leftPagesStatement).execute())
+  #set ($migrationStatus = $services.job.getJobStatus(['antispam', 'codeSpaceMigration']))
+  #set ($migrationFailed = "$!migrationStatus.error" != '')
+  #if (!$leftPageNames.isEmpty() || $migrationFailed)
+{{html}}
+&lt;div id="antispamCodeSpaceMigration" class="box warningmessage"&gt;
+  &lt;p&gt;&lt;strong&gt;$escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.title'))&lt;/strong&gt;&lt;/p&gt;
+  #if ($migrationFailed)
+    &lt;p id="antispamCodeSpaceMigrationFailed"&gt;##
+$escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.failed'))&lt;/p&gt;
+  #end
+  #if (!$leftPageNames.isEmpty())
+    &lt;p&gt;$escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.leftPages'))&lt;/p&gt;
+    &lt;ul id="antispamCodeSpaceMigrationPages"&gt;
+    #foreach ($leftPageName in $leftPageNames)
+      #set ($leftPage = $services.model.createDocumentReference($leftPageName, $antispamSpace))
+      #set ($newPage = $services.model.createDocumentReference($leftPageName, $codeSpace))
+      &lt;li&gt;&lt;a class="antispam-left-page" href="$escapetool.xml($xwiki.getURL($leftPage))"&gt;##
+$escapetool.xml($services.model.serialize($leftPage, 'local'))&lt;/a&gt;
+      #if ($xwiki.exists($newPage))
+        &amp;rarr; &lt;a class="antispam-new-page" href="$escapetool.xml($xwiki.getURL($newPage))"&gt;##
+$escapetool.xml($services.model.serialize($newPage, 'local'))&lt;/a&gt;
+      #end
+      &lt;/li&gt;
+    #end
+    &lt;/ul&gt;
+    &lt;p&gt;$escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.action'))&lt;/p&gt;
+  #end
+  #if ($migrationStatus)
+    #if ("$!request.showMigrationLog" == 'true')
+      &lt;ul id="antispamCodeSpaceMigrationLog"&gt;
+      #foreach ($logEvent in $migrationStatus.logTail)
+        #set ($message = "$!logEvent.message")
+        ## Skip the messages of the job framework (start and end of the job).
+        #if (!$message.startsWith('Starting job of type [') &amp;&amp; !$message.startsWith('Finished job of type ['))
+          &lt;li class="log-item log-item-$escapetool.xml($logEvent.level.toString().toLowerCase())"&gt;##
+$escapetool.xml($logEvent.formattedMessage)&lt;/li&gt;
+        #end
+      #end
+      &lt;/ul&gt;
+      &lt;a class="btn btn-default btn-sm" href="$escapetool.xml($doc.getURL())"&gt;##
+$escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.hideLog'))&lt;/a&gt;
+    #else
+      &lt;a id="antispamCodeSpaceMigrationShowLog" class="btn btn-default btn-sm"
+        href="$escapetool.xml($doc.getURL('view', 'showMigrationLog=true'))"&gt;##
+$escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.showLog'))&lt;/a&gt;
+    #end
+  #end
+&lt;/div&gt;
+{{/html}}
+  #end
+#end
 
 (% class="row antispam-home" %)
 (((

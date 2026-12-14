@@ -38,9 +38,16 @@ import org.xwiki.eventstream.Event;
 import org.xwiki.eventstream.query.CompareQueryCondition;
 import org.xwiki.eventstream.query.CompareQueryCondition.CompareType;
 import org.xwiki.eventstream.query.SimpleEventQuery;
+import org.xwiki.job.event.status.JobStatus;
+import org.xwiki.job.script.JobScriptService;
+import org.xwiki.logging.LogLevel;
+import org.xwiki.logging.LogQueue;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.LocalDocumentReference;
+import org.xwiki.model.reference.WikiReference;
 import org.xwiki.model.script.ModelScriptService;
+import org.xwiki.query.internal.ScriptQuery;
+import org.xwiki.query.script.QueryManagerScriptService;
 import org.xwiki.rendering.configuration.ExtendedRenderingConfiguration;
 import org.xwiki.rendering.internal.macro.DefaultMacroIdFactory;
 import org.xwiki.rendering.internal.macro.box.DefaultBoxMacro;
@@ -53,6 +60,7 @@ import org.xwiki.rendering.macro.MacroCategoryManager;
 import org.xwiki.rendering.script.RenderingScriptService;
 import org.xwiki.script.service.ScriptService;
 import org.xwiki.security.authorization.Right;
+import org.xwiki.security.script.SecurityScriptServiceComponentList;
 import org.xwiki.test.annotation.ComponentList;
 import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.test.page.HTML50ComponentList;
@@ -65,8 +73,10 @@ import com.xpn.xwiki.web.XWikiServletRequestStub;
 import com.xpn.xwiki.web.XWikiServletResponseStub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -94,6 +104,7 @@ import static org.mockito.Mockito.when;
 })
 @HTML50ComponentList
 @XWikiSyntax21ComponentList
+@SecurityScriptServiceComponentList
 class WebHomePageTest extends PageTest
 {
     private static final DocumentReference WEB_HOME_REFERENCE = new DocumentReference("xwiki", "AntiSpam", "WebHome");
@@ -118,6 +129,10 @@ class WebHomePageTest extends PageTest
 
     private CSRFTokenScriptService csrfScriptService;
 
+    private QueryManagerScriptService queryScriptService;
+
+    private JobScriptService jobScriptService;
+
     @BeforeEach
     void setUp() throws Exception
     {
@@ -128,6 +143,11 @@ class WebHomePageTest extends PageTest
         this.csrfScriptService = mock(CSRFTokenScriptService.class);
         this.componentManager.registerComponent(ScriptService.class, "csrf", this.csrfScriptService);
         when(this.csrfScriptService.getToken()).thenReturn("token");
+
+        this.queryScriptService = this.componentManager.registerMockComponent(ScriptService.class, "query",
+            QueryManagerScriptService.class, false);
+        this.jobScriptService =
+            this.componentManager.registerMockComponent(ScriptService.class, "job", JobScriptService.class, false);
 
         loadPage(WEB_HOME_REFERENCE);
     }
@@ -172,6 +192,84 @@ class WebHomePageTest extends PageTest
             true)), query.getConditions().toString());
         assertTrue(query.getConditions().contains(new CompareQueryCondition("space", "AntiSpam.",
             CompareType.STARTS_WITH, true)), query.getConditions().toString());
+    }
+
+    @Test
+    void displayThePagesLeftByTheUpgrade() throws Exception
+    {
+        loginAsAdmin();
+        leavePages("AntiSpamSheet", "IPAddresses", SPECIAL_NAME);
+        DocumentReference newIPAddresses = new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "IPAddresses");
+        this.xwiki.saveDocument(new XWikiDocument(newIPAddresses), this.context);
+        LogQueue log = new LogQueue();
+        log.addLogEvent(LogLevel.WARN, "[{}] was edited since the application was installed",
+            new Object[] { "xwiki:AntiSpam.Code.IPAddresses" });
+        finishMigration(log, null);
+
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertNoInterpretedMarkup(html);
+        Elements pages = html.select("#antispamCodeSpaceMigrationPages li");
+        assertEquals(3, pages.size(), html.html());
+        assertEquals("AntiSpam.AntiSpamSheet", pages.get(0).select(".antispam-left-page").text());
+        // A page of the application that the new version doesn't ship has no new page.
+        assertTrue(pages.get(0).select(".antispam-new-page").isEmpty(), pages.outerHtml());
+        assertEquals("AntiSpam.Code.IPAddresses", pages.get(1).select(".antispam-new-page").text());
+        assertEquals("/xwiki/bin/view/AntiSpam/Code/IPAddresses",
+            pages.get(1).select(".antispam-new-page").attr("href"));
+        assertTrue(html.select("#antispamCodeSpaceMigration").text()
+            .contains("antispam.home.codeSpaceMigration.action"), html.html());
+        assertTrue(html.select("#antispamCodeSpaceMigrationFailed").isEmpty(), html.html());
+        assertTrue(html.select("#antispamCodeSpaceMigrationLog").isEmpty(), html.html());
+        assertEquals("/xwiki/bin/view/AntiSpam/?showMigrationLog=true",
+            html.select("#antispamCodeSpaceMigrationShowLog").attr("href"));
+
+        this.stubRequest.put("showMigrationLog", "true");
+        html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        Elements logItems = html.select("#antispamCodeSpaceMigrationLog li");
+        assertEquals(1, logItems.size(), html.html());
+        assertEquals("[xwiki:AntiSpam.Code.IPAddresses] was edited since the application was installed",
+            logItems.text());
+        assertTrue(logItems.hasClass("log-item-warn"), logItems.outerHtml());
+    }
+
+    @Test
+    void displayTheFailureOfTheMigration() throws Exception
+    {
+        loginAsAdmin();
+        leavePages();
+        finishMigration(new LogQueue(), new RuntimeException("error"));
+
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertEquals("antispam.home.codeSpaceMigration.failed",
+            html.select("#antispamCodeSpaceMigrationFailed").text());
+        assertTrue(html.select("#antispamCodeSpaceMigrationPages").isEmpty(), html.html());
+        assertFalse(html.select("#antispamCodeSpaceMigrationShowLog").isEmpty(), html.html());
+    }
+
+    @Test
+    void displayNothingAboutTheMigrationWhenItLeftNothing() throws Exception
+    {
+        loginAsAdmin();
+        leavePages();
+        finishMigration(new LogQueue(), null);
+
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertTrue(html.select("#antispamCodeSpaceMigration").isEmpty(), html.html());
+    }
+
+    @Test
+    void displayNothingAboutTheMigrationToTheUsersWhoArentAdmin() throws Exception
+    {
+        this.context.setUserReference(new DocumentReference("xwiki", "XWiki", "Editor"));
+        leavePages("AntiSpamSheet");
+
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertTrue(html.select("#antispamCodeSpaceMigration").isEmpty(), html.html());
     }
 
     @Test
@@ -374,5 +472,27 @@ class WebHomePageTest extends PageTest
         when(event.getDate()).thenReturn(new Date(0));
         when(event.getType()).thenReturn("update");
         return event;
+    }
+    private void loginAsAdmin()
+    {
+        DocumentReference adminReference = new DocumentReference("xwiki", "XWiki", "Admin");
+        this.context.setUserReference(adminReference);
+        when(this.oldcore.getMockAuthorizationManager().hasAccess(Right.ADMIN, adminReference,
+            new WikiReference("xwiki"))).thenReturn(true);
+    }
+
+    private void leavePages(String... pageNames) throws Exception
+    {
+        ScriptQuery query = mock(ScriptQuery.class);
+        when(this.queryScriptService.xwql(contains("doc.space = 'AntiSpam'"))).thenReturn(query);
+        when(query.execute()).thenReturn(List.of(pageNames));
+    }
+
+    private void finishMigration(LogQueue log, Throwable error)
+    {
+        JobStatus status = mock(JobStatus.class);
+        when(status.getLogTail()).thenReturn(log);
+        when(status.getError()).thenReturn(error);
+        when(this.jobScriptService.getJobStatus(List.of("antispam", "codeSpaceMigration"))).thenReturn(status);
     }
 }
