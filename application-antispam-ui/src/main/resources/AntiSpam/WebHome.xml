@@ -857,7 +857,7 @@ Links
   &lt;h3&gt;Configuration&lt;/h3&gt;
   &lt;ul&gt;
     #foreach ($link in [['AntiSpam.Code.Keywords', 'Spam Keywords'], ['AntiSpam.Code.AllowedDomains', 'Allowed Link Domains'],
-        ['AntiSpam.Code.Excludes', 'Space Excludes'], ['AntiSpam.Code.KnownUsers', 'Known Users'],
+        ['AntiSpam.Code.Excludes', 'Excludes'], ['AntiSpam.Code.KnownUsers', 'Known Users'],
         ['AntiSpam.Code.KnownGroups', 'Known Groups'], ['AntiSpam.Code.HomeLinks', 'Links of this page']])
       #set ($linkURL = $xwiki.getURL($link.get(0)))
       #if ($link.get(0) == 'AntiSpam.Code.HomeLinks' &amp;&amp; $homeLinksDoc.isNew())

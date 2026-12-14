@@ -119,7 +119,7 @@ class SimpleSpamCheckerListenerTest
         when(document.toXML(true, false, false, false, xcontext)).thenReturn("some xml");
 
         when(this.model.iSpamCheckingActive()).thenReturn(true);
-        when(this.model.getExcludedSpaces()).thenReturn(Collections.emptyList());
+        when(this.model.getExcludes()).thenReturn(Collections.emptyList());
 
         when(this.checker.isSpam(any(Reader.class), any(Map.class))).thenReturn(new SpamCheckerResult(true));
 
@@ -339,7 +339,7 @@ class SimpleSpamCheckerListenerTest
         when(this.contextProvider.get()).thenReturn(xcontext);
         when(xcontext.getUserReference()).thenReturn(new DocumentReference("userwiki", "userspace", "userpage"));
         when(this.model.iSpamCheckingActive()).thenReturn(true);
-        when(this.model.getExcludedSpaces()).thenReturn(Collections.emptyList());
+        when(this.model.getExcludes()).thenReturn(Collections.emptyList());
         when(this.checker.isSpam(any(Reader.class), any(Map.class))).thenReturn(new SpamCheckerResult(false));
         return xcontext;
     }
