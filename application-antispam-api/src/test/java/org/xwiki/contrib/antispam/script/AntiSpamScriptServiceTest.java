@@ -36,6 +36,7 @@ import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.contrib.antispam.UserTrustManager;
+import org.xwiki.contrib.antispam.internal.DeleteAuthorsJob;
 import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.job.Job;
@@ -64,6 +65,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -281,6 +283,37 @@ class AntiSpamScriptServiceTest
         assertEquals(since, requestCaptor.getValue().getSince());
         assertTrue(requestCaptor.getValue().isProfilesOnly());
         assertEquals(List.of(SpamScanRequest.JOB_TYPE), requestCaptor.getValue().getId());
+    }
+
+    @Test
+    void cleanAuthorsWhenAlreadyRunning() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job runningJob = mock(Job.class);
+        JobStatus runningStatus = mock(JobStatus.class);
+        when(runningJob.getStatus()).thenReturn(runningStatus);
+        when(runningStatus.getState()).thenReturn(JobStatus.State.RUNNING);
+        when(this.jobExecutor.getJob(List.of(DeleteAuthorsJob.TYPE))).thenReturn(runningJob);
+
+        // A form submitted twice doesn't start a second deletion: the running one is followed instead.
+        assertSame(runningJob, this.scriptService.cleanAuthors(List.of(USER_REFERENCE), true));
+
+        verify(this.jobExecutor, never()).execute(any(), any());
+    }
+
+    @Test
+    void cleanAuthorsOnceTheLastOneIsFinished() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job finishedJob = mock(Job.class);
+        JobStatus finishedStatus = mock(JobStatus.class);
+        when(finishedJob.getStatus()).thenReturn(finishedStatus);
+        when(finishedStatus.getState()).thenReturn(JobStatus.State.FINISHED);
+        when(this.jobExecutor.getJob(List.of(DeleteAuthorsJob.TYPE))).thenReturn(finishedJob);
+        Job job = mock(Job.class);
+        when(this.jobExecutor.execute(eq(DeleteAuthorsJob.TYPE), any())).thenReturn(job);
+
+        assertSame(job, this.scriptService.cleanAuthors(List.of(USER_REFERENCE), true));
     }
 
     @Test
