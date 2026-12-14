@@ -113,6 +113,9 @@ public class CodeSpaceMigration
     private Logger logger;
 
     /**
+     * Says whether the migration has something to move. A list left because its new page was edited keeps this {@code true}: each upgrade then tries to move it again
+     * and logs why it can't.
+     *
      * @return {@code true} when the {@code AntiSpam} space of the main wiki still holds pages to move or the old
      *     configuration
      * @throws AntiSpamException when the pages can't be checked
