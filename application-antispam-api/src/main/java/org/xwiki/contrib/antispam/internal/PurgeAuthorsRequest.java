@@ -21,6 +21,7 @@ package org.xwiki.contrib.antispam.internal;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.xwiki.job.AbstractRequest;
 import org.xwiki.model.reference.DocumentReference;
@@ -41,6 +42,10 @@ public class PurgeAuthorsRequest extends AbstractRequest
     private static final long serialVersionUID = 1L;
 
     private static final String AUTHOR_REFERENCES = "authorReferences";
+
+    private static final String LOGGED_MATCHES = "loggedMatches";
+
+    private static final String REVIEWER_REFERENCE = "reviewerReference";
 
     /**
      * Default constructor.
@@ -64,5 +69,39 @@ public class PurgeAuthorsRequest extends AbstractRequest
     public List<DocumentReference> getAuthorReferences()
     {
         return getProperty(AUTHOR_REFERENCES, Collections.emptyList());
+    }
+
+    /**
+     * @param loggedMatches the spam of each author (the text matching each spam keyword, see
+     *            {@link org.xwiki.contrib.antispam.SpamLogEntry#getMatchedContent()}), to record their deletion in the
+     *            spam log; {@code null} to record nothing
+     */
+    public void setLoggedMatches(Map<DocumentReference, Map<String, String>> loggedMatches)
+    {
+        setProperty(LOGGED_MATCHES, loggedMatches);
+    }
+
+    /**
+     * @return the spam of each author, to record their deletion in the spam log, {@code null} to record nothing
+     */
+    public Map<DocumentReference, Map<String, String>> getLoggedMatches()
+    {
+        return getProperty(LOGGED_MATCHES);
+    }
+
+    /**
+     * @param reviewerReference the administrator who asked for the deletion, recorded in the spam log
+     */
+    public void setReviewerReference(DocumentReference reviewerReference)
+    {
+        setProperty(REVIEWER_REFERENCE, reviewerReference);
+    }
+
+    /**
+     * @return the administrator who asked for the deletion, recorded in the spam log
+     */
+    public DocumentReference getReviewerReference()
+    {
+        return getProperty(REVIEWER_REFERENCE);
     }
 }

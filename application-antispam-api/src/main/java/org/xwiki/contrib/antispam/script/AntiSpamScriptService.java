@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,11 +38,13 @@ import javax.inject.Named;
 import javax.inject.Provider;
 import javax.inject.Singleton;
 
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.component.manager.ComponentLookupException;
 import org.xwiki.component.manager.ComponentManager;
 import org.xwiki.contrib.antispam.AuthorChanges;
+import org.xwiki.contrib.antispam.KeywordMatch;
 import org.xwiki.contrib.antispam.MatchingReference;
 import org.xwiki.contrib.antispam.SpamChecker;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
@@ -52,6 +55,7 @@ import org.xwiki.contrib.antispam.internal.DeleteAuthorRequest;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorsJob;
 import org.xwiki.contrib.antispam.internal.PurgeAuthorsRequest;
 import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
+import org.xwiki.contrib.antispam.internal.SpamScanJobStatus;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
@@ -74,6 +78,7 @@ import org.xwiki.security.authorization.ContextualAuthorizationManager;
 import org.xwiki.security.authorization.Right;
 import org.xwiki.stability.Unstable;
 
+import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.api.Document;
 import com.xpn.xwiki.util.Programming;
 
@@ -96,6 +101,9 @@ public class AntiSpamScriptService implements ScriptService
     @Inject
     @Named("context")
     private Provider<ComponentManager> componentManagerProvider;
+
+    @Inject
+    private Provider<XWikiContext> contextProvider;
 
     @Inject
     private ContextualAuthorizationManager authorizationManager;
@@ -509,8 +517,53 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
-     * @return the status of the current or last spam scan job (or keywords test), or {@code null} if none or if the
-     *         current author doesn't have Programming Rights
+     * Search for spam with keywords in a job, without disabling nor logging anything: the pages matching them, with
+     * their last author, are then given by {@link #getKeywordMatches()}, so that an administrator can choose which
+     * authors to delete. Unlike a scan, the pages of the disabled users are searched too, since their spam is still
+     * there.
+     *
+     * @param keywords the keywords to search, written as in the spam keywords page (one regular expression per line,
+     *        the empty lines and the lines starting with {@code #} being ignored), {@code null} or blank to search the
+     *        spam keywords of the wiki of each page
+     * @param since the date since when the pages to search have been modified, {@code null} to search all pages
+     * @param profilesOnly {@code true} to only search the user profiles
+     * @return the search job, or {@code null} when another search is running (only one runs at a time)
+     * @throws AntiSpamException if the current author doesn't have Programming Rights or the job cannot be started
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public Job findSpam(String keywords, Date since, boolean profilesOnly) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        SpamScanRequest request = createScanRequest(since, profilesOnly);
+        if (StringUtils.isBlank(keywords)) {
+            request.setAllKeywords(true);
+        } else {
+            request.setTestedKeywords(keywords);
+        }
+        // Searches have their own identifier, so that the scans don't replace the pages found.
+        request.setId(Collections.singletonList(SpamScanRequest.SEARCH_JOB_ID));
+        return startNewJob(SpamScanRequest.JOB_TYPE, request, "Failed to start the search for spam");
+    }
+
+    /**
+     * @return the pages found by the current or last search for spam (see {@link #findSpam(String, Date, boolean)}),
+     *         an empty list if there's none or if the current author doesn't have Programming Rights
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public List<KeywordMatch> getKeywordMatches()
+    {
+        JobStatus status = getLastJobStatus(SpamScanRequest.SEARCH_JOB_ID);
+        return status instanceof SpamScanJobStatus scanStatus ? scanStatus.getKeywordMatches()
+            : Collections.emptyList();
+    }
+
+    /**
+     * @return the status of the current or last spam scan job, or {@code null} if none or if the current author
+     *         doesn't have Programming Rights
      * @since 1.14
      */
     @Unstable
@@ -518,6 +571,18 @@ public class AntiSpamScriptService implements ScriptService
     public JobStatus getCurrentScanJobStatus()
     {
         return getLastJobStatus(SpamScanRequest.JOB_TYPE);
+    }
+
+    /**
+     * @return the status of the current or last search for spam (see {@link #findSpam(String, Date, boolean)}), or
+     *         {@code null} if none or if the current author doesn't have Programming Rights
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public JobStatus getCurrentSearchJobStatus()
+    {
+        return getLastJobStatus(SpamScanRequest.SEARCH_JOB_ID);
     }
 
     /**
@@ -565,9 +630,33 @@ public class AntiSpamScriptService implements ScriptService
     @Programming
     public Job purgeAuthors(List<DocumentReference> authorReferences) throws AntiSpamException
     {
+        return purgeAuthors(authorReferences, null);
+    }
+
+    /**
+     * Purge spammers in a background job, as {@link #purgeAuthors(List)} does, and record each deletion in the spam log,
+     * as spam confirmed by the current user.
+     *
+     * @param authorReferences the references to the spammers to purge
+     * @param loggedMatches the spam of each spammer, recorded in the spam log: the text matching each spam keyword
+     *            (see {@link SpamLogEntry#getMatchedContent()}), none when the spammers have been chosen by looking at
+     *            their changes; {@code null} to record nothing
+     * @return the purge job, or {@code null} when another purge job is running (only one runs at a time)
+     * @throws AntiSpamException when the current author doesn't have Programming Rights or the job cannot be started
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public Job purgeAuthors(List<DocumentReference> authorReferences,
+        Map<DocumentReference, Map<String, String>> loggedMatches) throws AntiSpamException
+    {
         checkForProgrammingRights();
         PurgeAuthorsRequest request = new PurgeAuthorsRequest();
         request.setAuthorReferences(new ArrayList<>(authorReferences));
+        if (loggedMatches != null) {
+            request.setLoggedMatches(new HashMap<>(loggedMatches));
+            request.setReviewerReference(this.contextProvider.get().getUserReference());
+        }
         request.setVerbose(true);
         return startNewJob(PurgeAuthorsRequest.JOB_TYPE, request, "Failed to start the purge job");
     }
@@ -622,12 +711,12 @@ public class AntiSpamScriptService implements ScriptService
         }
     }
 
-    private JobStatus getLastJobStatus(String jobType)
+    private JobStatus getLastJobStatus(String id)
     {
         if (!hasProgrammingRights()) {
             return null;
         }
-        List<String> jobId = Collections.singletonList(jobType);
+        List<String> jobId = Collections.singletonList(id);
         Job job = this.jobExecutor.getJob(jobId);
         // The executor only knows the running jobs, the status of the last one being stored once it's finished.
         return job == null ? this.jobStatusStore.getJobStatus(jobId) : job.getStatus();

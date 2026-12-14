@@ -54,7 +54,12 @@ public class SpamLogEntry
         /**
          * An untrusted user added external links to a user profile.
          */
-        PROFILE_LINKS
+        PROFILE_LINKS,
+
+        /**
+         * An administrator chose to delete the author, e.g. after looking at their changes.
+         */
+        ADMINISTRATOR
     }
 
     /**
@@ -70,7 +75,12 @@ public class SpamLogEntry
         /**
          * When scanning existing pages: the spam is still in the page.
          */
-        SCAN
+        SCAN,
+
+        /**
+         * When an administrator searched for spam and deleted its author, with their changes.
+         */
+        MANUAL
     }
 
     /**
@@ -117,6 +127,8 @@ public class SpamLogEntry
     private boolean userDisabled;
 
     private Status status;
+
+    private DocumentReference reviewerReference;
 
     /**
      * @param authorReference the reference to the author of the spam, {@code null} for the guest user
@@ -269,6 +281,25 @@ public class SpamLogEntry
     public SpamLogEntry setUserDisabled(boolean userDisabled)
     {
         this.userDisabled = userDisabled;
+        return this;
+    }
+
+    /**
+     * @return the reference to the user who reviewed the spam, {@code null} if nobody has
+     */
+    public DocumentReference getReviewerReference()
+    {
+        return this.reviewerReference;
+    }
+
+    /**
+     * @param reviewerReference the reference to the user who reviewed the spam, e.g. the administrator who deleted its
+     *            author
+     * @return this entry
+     */
+    public SpamLogEntry setReviewerReference(DocumentReference reviewerReference)
+    {
+        this.reviewerReference = reviewerReference;
         return this;
     }
 }

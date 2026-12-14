@@ -1,0 +1,112 @@
+<?xml version="1.1" encoding="UTF-8"?>
+
+<!--
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+-->
+
+<xwikidoc version="1.3" reference="AntiSpam.Code.UserChanges" locale="">
+  <web>AntiSpam.Code</web>
+  <name>UserChanges</name>
+  <language/>
+  <defaultLanguage/>
+  <translation>0</translation>
+  <creator>xwiki:XWiki.Admin</creator>
+  <parent>AntiSpam.WebHome</parent>
+  <author>xwiki:XWiki.Admin</author>
+  <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
+  <version>1.1</version>
+  <title>Find a User's Changes</title>
+  <comment/>
+  <minorEdit>false</minorEdit>
+  <syntaxId>xwiki/2.1</syntaxId>
+  <hidden>true</hidden>
+  <content>{{velocity}}
+## Lists the changes of a user, so that the administrators can delete the user with their changes. Included in the
+## AntiSpam home page.
+#set ($discard = $xwiki.jsfx.use('uicomponents/suggest/suggestUsersAndGroups.js',
+  {'forceSkinAction': true, 'language': $xcontext.locale}))
+#set ($discard = $xwiki.ssfx.use('uicomponents/suggest/xwiki.selectize.css', true))
+#set ($changesUser = "$!request.user")
+{{html}}
+&lt;form id="antispamUserChanges" class="antispam-search" action="$escapetool.xml($doc.getURL())"&gt;
+  &lt;div class="antispam-search-fields"&gt;
+    &lt;label class="sr-only" for="antispamUser"&gt;User&lt;/label&gt;
+    &lt;input type="text" id="antispamUser" class="form-control suggest-users" name="user"
+      placeholder="A user, e.g. XWiki.jdoe" value="$escapetool.xml($changesUser)"/&gt;
+    &lt;input type="hidden" name="findTab" value="user"/&gt;
+    &lt;input type="submit" value="Find Changes" class="btn btn-primary"/&gt;
+  &lt;/div&gt;
+  &lt;p class="xHint"&gt;Lists the changes of the user, so that you can delete the user with their changes.&lt;/p&gt;
+&lt;/form&gt;
+#if ($changesUser != '')
+  #set ($userReference = $services.model.resolveDocument($changesUser, 'user'))
+  #set ($serializedUser = $services.model.serialize($userReference, 'default'))
+  #set ($isProtected = $services.antispam.isProtectedUser($userReference, $doc.documentReference))
+  #set ($userChanges = $services.antispam.getChanges($userReference, 500))
+  &lt;div id="antispamUserChangesResult"&gt;
+    &lt;h3&gt;#if ($xwiki.exists($userReference))&lt;a href="$escapetool.xml($xwiki.getURL($userReference))"&gt;##
+$escapetool.xml($serializedUser)&lt;/a&gt;#{else}$escapetool.xml($serializedUser)#end
+      #set ($userObject = $xwiki.getDocument($userReference).getObject('XWiki.XWikiUsers'))
+      #if ("$!userObject" != '' &amp;&amp; "$!userObject.getValue('active')" == '0')
+        &lt;span class="antispam-badge antispam-badge-danger"&gt;Disabled&lt;/span&gt;
+      #end
+      #if ($isProtected)&lt;span class="antispam-badge antispam-badge-protected"&gt;Protected&lt;/span&gt;#end
+    &lt;/h3&gt;
+    #if ($userChanges.cleanableDocuments.isEmpty() &amp;&amp; $userChanges.documentsChangedAfterwards.isEmpty())
+      &lt;p class="noitems"&gt;No page changed by this user.&lt;/p&gt;
+    #end
+    #if (!$userChanges.cleanableDocuments.isEmpty())
+      &lt;p&gt;The last changes of these pages are the user's:&lt;/p&gt;
+      &lt;ul id="antispamUserCleanablePages"&gt;
+      #foreach ($documentReference in $userChanges.cleanableDocuments)
+        &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentReference))"&gt;##
+$escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&gt;&lt;/li&gt;
+      #end
+      &lt;/ul&gt;
+    #end
+    #if (!$userChanges.documentsChangedAfterwards.isEmpty())
+      &lt;p&gt;These pages have been changed by someone else afterwards:&lt;/p&gt;
+      &lt;ul id="antispamUserPagesChangedAfterwards"&gt;
+      #foreach ($documentReference in $userChanges.documentsChangedAfterwards)
+        &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentReference, 'view', 'viewer=history'))"&gt;##
+$escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&gt;&lt;/li&gt;
+      #end
+      &lt;/ul&gt;
+    #end
+    #if ($isProtected)
+      &lt;p&gt;The user is protected, so it cannot be deleted.&lt;/p&gt;
+    #else
+      &lt;form id="antispamDeleteUser" method="post" action="$escapetool.xml($xwiki.getURL('AntiSpam.Code.DeleteAuthors'))"&gt;
+        &lt;input type="hidden" name="author" value="$escapetool.xml($serializedUser)"/&gt;
+        &lt;input type="hidden" name="source" value="user"/&gt;
+        ## CSRF protection
+        &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
+        &lt;input type="submit" value="Delete This User" class="btn btn-danger"/&gt;
+      &lt;/form&gt;
+    #end
+    &lt;h4&gt;Events&lt;/h4&gt;
+  &lt;/div&gt;
+#end
+{{/html}}
+
+#if ($changesUser != '')
+{{liveData id="antispamUserEvents" source="antispamEvents" sourceParameters="user=$escapetool.url($serializedUser)" properties="date,page,type,wiki" limit="15"/}}
+#end
+{{/velocity}}</content>
+</xwikidoc>

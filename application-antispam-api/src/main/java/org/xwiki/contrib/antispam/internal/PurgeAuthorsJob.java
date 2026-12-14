@@ -19,13 +19,17 @@
  */
 package org.xwiki.contrib.antispam.internal;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.antispam.SpamCleaner;
+import org.xwiki.contrib.antispam.SpamLog;
+import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.job.AbstractJob;
 import org.xwiki.job.DefaultJobStatus;
 import org.xwiki.model.reference.DocumentReference;
@@ -43,6 +47,9 @@ public class PurgeAuthorsJob extends AbstractJob<PurgeAuthorsRequest, DefaultJob
 {
     @Inject
     private SpamCleaner cleaner;
+
+    @Inject
+    private SpamLog spamLog;
 
     @Override
     public String getType()
@@ -73,12 +80,36 @@ public class PurgeAuthorsJob extends AbstractJob<PurgeAuthorsRequest, DefaultJob
         try {
             if (this.cleaner.purgeAuthor(authorReference)) {
                 this.logger.info("User [{}] has been deleted, with their changes and their events.", authorReference);
+                log(authorReference);
             } else {
                 this.logger.warn("User [{}] hasn't been deleted since it's a protected user.", authorReference);
             }
         } catch (Exception e) {
             // Go on with the other spammers.
             this.logger.error("Failed to delete user [{}].", authorReference, e);
+        }
+    }
+
+    /**
+     * Record the deletion in the spam log, as spam confirmed by the administrator who asked for it.
+     */
+    private void log(DocumentReference authorReference)
+    {
+        Map<DocumentReference, Map<String, String>> loggedMatches = this.request.getLoggedMatches();
+        if (loggedMatches == null) {
+            return;
+        }
+        try {
+            Map<String, String> matches = loggedMatches.getOrDefault(authorReference, Collections.emptyMap());
+            SpamLogEntry entry = new SpamLogEntry(authorReference, authorReference,
+                matches.isEmpty() ? SpamLogEntry.Reason.ADMINISTRATOR : SpamLogEntry.Reason.KEYWORDS,
+                SpamLogEntry.Source.MANUAL);
+            entry.setMatchedContent(matches);
+            entry.setStatus(SpamLogEntry.Status.SPAM);
+            entry.setReviewerReference(this.request.getReviewerReference());
+            this.spamLog.log(entry);
+        } catch (Exception e) {
+            this.logger.error("Failed to record the deletion of user [{}] in the spam log.", authorReference, e);
         }
     }
 }

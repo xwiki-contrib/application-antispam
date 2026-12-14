@@ -26,11 +26,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import javax.inject.Provider;
+
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.xwiki.component.manager.ComponentManager;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.AuthorChanges;
+import org.xwiki.contrib.antispam.KeywordMatch;
 import org.xwiki.contrib.antispam.SpamChecker;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamCheckerResult;
@@ -41,6 +44,7 @@ import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorsJob;
 import org.xwiki.contrib.antispam.internal.PurgeAuthorsRequest;
 import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
+import org.xwiki.contrib.antispam.internal.SpamScanJobStatus;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.job.Job;
 import org.xwiki.job.JobExecutor;
@@ -56,6 +60,7 @@ import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.test.mockito.MockitoComponentManager;
 
+import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.api.Document;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -69,6 +74,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -111,6 +117,9 @@ class AntiSpamScriptServiceTest
 
     @MockComponent
     private UserTrustManager userTrustManager;
+
+    @MockComponent
+    private Provider<XWikiContext> contextProvider;
 
     private SpamChecker spamChecker;
 
@@ -344,6 +353,22 @@ class AntiSpamScriptServiceTest
     }
 
     @Test
+    void findSpamWhenAnotherSearchIsRunning() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job runningJob = mock(Job.class);
+        JobStatus runningStatus = mock(JobStatus.class);
+        when(runningJob.getStatus()).thenReturn(runningStatus);
+        when(runningStatus.getState()).thenReturn(JobStatus.State.RUNNING);
+        when(this.jobExecutor.getJob(List.of(SpamScanRequest.SEARCH_JOB_ID))).thenReturn(runningJob);
+
+        // The caller is told that its search hasn't been started, rather than given the results of another one.
+        assertNull(this.scriptService.findSpam("casino", null, false));
+
+        verify(this.jobExecutor, never()).execute(any(), any());
+    }
+
+    @Test
     void cleanUpWhenAlreadyRunning() throws Exception
     {
         when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
@@ -385,6 +410,73 @@ class AntiSpamScriptServiceTest
     }
 
     @Test
+    void findSpam() throws Exception
+    {
+        assertThrows(AntiSpamException.class, () -> this.scriptService.findSpam("casino", null, false));
+
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job job = mock(Job.class);
+        when(this.jobExecutor.execute(eq(SpamScanRequest.JOB_TYPE), any())).thenReturn(job);
+
+        assertSame(job, this.scriptService.findSpam("casino", null, false));
+        // Without keywords, the spam keywords of each wiki are searched.
+        assertSame(job, this.scriptService.findSpam(" ", null, true));
+
+        ArgumentCaptor<SpamScanRequest> requestCaptor = ArgumentCaptor.forClass(SpamScanRequest.class);
+        verify(this.jobExecutor, times(2)).execute(eq(SpamScanRequest.JOB_TYPE), requestCaptor.capture());
+        SpamScanRequest request = requestCaptor.getAllValues().get(0);
+        assertEquals("casino", request.getTestedKeywords());
+        assertFalse(request.isAllKeywords());
+        assertTrue(request.isSearch());
+        // Searches have their own identifier, so that a scan doesn't replace the pages found.
+        assertEquals(List.of(SpamScanRequest.SEARCH_JOB_ID), request.getId());
+        assertNull(request.getSince());
+        assertFalse(request.isProfilesOnly());
+        request = requestCaptor.getAllValues().get(1);
+        assertNull(request.getTestedKeywords());
+        assertTrue(request.isAllKeywords());
+        assertTrue(request.isSearch());
+        assertTrue(request.isProfilesOnly());
+    }
+
+    @Test
+    void getKeywordMatches()
+    {
+        SpamScanJobStatus status = new SpamScanJobStatus(SpamScanRequest.JOB_TYPE, new SpamScanRequest(), null,
+            null, null);
+        KeywordMatch match = new KeywordMatch(DOCUMENT_REFERENCE, USER_REFERENCE, Map.of("casino", "casino"));
+        status.addKeywordMatch(match);
+        when(this.jobStatusStore.getJobStatus(List.of(SpamScanRequest.SEARCH_JOB_ID))).thenReturn(status);
+
+        assertEquals(List.of(), this.scriptService.getKeywordMatches());
+
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        assertEquals(List.of(match), this.scriptService.getKeywordMatches());
+
+        // No search has been done since the last restart.
+        when(this.jobStatusStore.getJobStatus(List.of(SpamScanRequest.SEARCH_JOB_ID))).thenReturn(null);
+        assertEquals(List.of(), this.scriptService.getKeywordMatches());
+    }
+
+    @Test
+    void purgeAuthorsAndLogThem() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        DocumentReference adminReference = new DocumentReference("xwiki", "XWiki", "Admin");
+        XWikiContext xcontext = mock(XWikiContext.class);
+        when(xcontext.getUserReference()).thenReturn(adminReference);
+        when(this.contextProvider.get()).thenReturn(xcontext);
+        Map<DocumentReference, Map<String, String>> matches = Map.of(USER_REFERENCE, Map.of("casino", "casino"));
+
+        this.scriptService.purgeAuthors(List.of(USER_REFERENCE), matches);
+
+        ArgumentCaptor<PurgeAuthorsRequest> requestCaptor = ArgumentCaptor.forClass(PurgeAuthorsRequest.class);
+        verify(this.jobExecutor).execute(eq(PurgeAuthorsRequest.JOB_TYPE), requestCaptor.capture());
+        assertEquals(matches, requestCaptor.getValue().getLoggedMatches());
+        assertEquals(adminReference, requestCaptor.getValue().getReviewerReference());
+    }
+
+    @Test
     void getCurrentScanJobStatus()
     {
         when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
@@ -398,6 +490,20 @@ class AntiSpamScriptServiceTest
         assertSame(runningJobStatus, this.scriptService.getCurrentScanJobStatus());
         // Once finished, the status of the job comes from the store.
         assertSame(lastJobStatus, this.scriptService.getCurrentScanJobStatus());
+    }
+
+    @Test
+    void getCurrentSearchJobStatus()
+    {
+        assertNull(this.scriptService.getCurrentSearchJobStatus());
+
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        JobStatus searchJobStatus = mock(JobStatus.class);
+        when(this.jobStatusStore.getJobStatus(List.of(SpamScanRequest.SEARCH_JOB_ID))).thenReturn(searchJobStatus);
+        when(this.jobStatusStore.getJobStatus(List.of(SpamScanRequest.JOB_TYPE))).thenReturn(mock(JobStatus.class));
+
+        // The status of the last search, not of the last scan.
+        assertSame(searchJobStatus, this.scriptService.getCurrentSearchJobStatus());
     }
 
     @Test

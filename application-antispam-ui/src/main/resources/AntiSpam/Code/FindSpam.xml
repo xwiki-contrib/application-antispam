@@ -1,0 +1,195 @@
+<?xml version="1.1" encoding="UTF-8"?>
+
+<!--
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+-->
+
+<xwikidoc version="1.3" reference="AntiSpam.Code.FindSpam" locale="">
+  <web>AntiSpam.Code</web>
+  <name>FindSpam</name>
+  <language/>
+  <defaultLanguage/>
+  <translation>0</translation>
+  <creator>xwiki:XWiki.Admin</creator>
+  <parent>AntiSpam.WebHome</parent>
+  <author>xwiki:XWiki.Admin</author>
+  <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
+  <version>1.1</version>
+  <title>Find Spam by Keywords</title>
+  <comment/>
+  <minorEdit>false</minorEdit>
+  <syntaxId>xwiki/2.1</syntaxId>
+  <hidden>true</hidden>
+  <content>{{velocity}}
+## Searches for spam with keywords in a job, then lists the pages found grouped by author, so that the administrators
+## can delete their authors. Included in the AntiSpam home page.
+#set ($findJobStatus = $services.antispam.currentSearchJobStatus)
+#set ($findJobRunning = "$!findJobStatus" != '' &amp;&amp; $findJobStatus.state != 'FINISHED')
+#set ($findRequested = "$!request.findSpam" != '' &amp;&amp; "$!request.form_token" != ''
+  &amp;&amp; $services.csrf.isTokenValid($request.form_token))
+#set ($findDoneURL = $doc.getURL('view', 'findTab=keywords'))
+#if ($findRequested &amp;&amp; !$findJobRunning)
+  #set ($findSince = $NULL)
+  #set ($findProfilesOnly = false)
+  #if ($request.scope == 'profiles')
+    #set ($findProfilesOnly = true)
+  #elseif ($request.scope != 'all')
+    #set ($findDays = $numbertool.toNumber($request.days))
+    #if ("$!findDays" == '' || $findDays &lt; 1)
+      #set ($findDays = 7)
+    #end
+    #set ($findSince = $datetool.toDate($mathtool.sub($datetool.systemTime,
+      $mathtool.mul($findDays.intValue(), 86400000))))
+  #end
+  #set ($findJob = $services.antispam.findSpam($request.keywords, $findSince, $findProfilesOnly))
+  #if ($findJob)
+    ## Display the search without the parameters of the form, so that reloading the page doesn't start it again.
+    #set ($discard = $response.sendRedirect($findDoneURL))
+    #stop
+  #end
+  ## Another search has just been started: only one runs at a time.
+  #set ($findJobStatus = $services.antispam.currentSearchJobStatus)
+  #set ($findJobRunning = true)
+#end
+## The user badges, computed once per user.
+#macro (findSpamUserBadge $userReference)
+  #set ($userObject = $xwiki.getDocument($userReference).getObject('XWiki.XWikiUsers'))
+  #if ("$!userObject" != '' &amp;&amp; "$!userObject.getValue('active')" == '0')
+    &lt;span class="antispam-badge antispam-badge-danger"&gt;Disabled&lt;/span&gt;
+  #elseif ("$!userObject" != '' &amp;&amp; !$services.antispam.isTrustedUser($userReference))
+    &lt;span class="antispam-badge antispam-badge-warning"&gt;Untrusted&lt;/span&gt;
+  #end
+#end
+{{html}}
+## Loaded in the HTML, where the blank lines of the template aren't displayed as empty paragraphs.
+#template('job_macros.vm')
+&lt;p&gt;Lists the pages matching spam keywords, with their last author, so that you can delete the authors of the spam
+  with their changes. Nothing is deleted until you confirm. The pages of the users already disabled as spammers are
+  listed too, since their spam is still there.&lt;/p&gt;
+#if ($findRequested &amp;&amp; $findJobRunning)
+  &lt;div class="box warningmessage"&gt;Another search is already running, so yours hasn't been started: start it again
+    once this one is done.&lt;/div&gt;
+#end
+#if ($findJobRunning)
+  #set ($discard = $xwiki.jsx.use('AntiSpam.Code.Scan'))
+  &lt;div id="antispamFindRunning" class="antispam-job-running" data-done-url="$escapetool.xml($findDoneURL)"&gt;
+    &lt;p&gt;Searching...&lt;/p&gt;
+    #displayJobStatus($findJobStatus)
+  &lt;/div&gt;
+#else
+  &lt;form id="antispamFindSpam" class="xform" method="post" action="$escapetool.xml($doc.getURL())"&gt;
+    &lt;dl&gt;
+      &lt;dt&gt;&lt;label for="antispamFindKeywords"&gt;Keywords&lt;/label&gt;
+        &lt;span class="xHint"&gt;One regular expression per line, as in the spam keywords page. Leave empty to search
+        the spam keywords of the wiki of each page.&lt;/span&gt;&lt;/dt&gt;
+      &lt;dd&gt;&lt;textarea id="antispamFindKeywords" name="keywords" rows="4"&gt;&lt;/textarea&gt;&lt;/dd&gt;
+      &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="changes" checked="checked"/&gt;
+        Pages modified during the last&lt;/label&gt;
+        &lt;input type="number" name="days" value="7" min="1" aria-label="Number of days"/&gt; days&lt;/dt&gt;
+      &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="profiles"/&gt; All user profiles&lt;/label&gt;&lt;/dt&gt;
+      &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="all"/&gt; All pages&lt;/label&gt;&lt;/dt&gt;
+    &lt;/dl&gt;
+    ## CSRF protection
+    &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
+    &lt;input type="submit" name="findSpam" value="Find Spam" class="btn btn-primary"/&gt;
+  &lt;/form&gt;
+  #if ("$!findJobStatus" != '')
+    #set ($findLastRequest = $findJobStatus.request)
+    #if ($findLastRequest.profilesOnly)
+      #set ($findLastScope = 'all the user profiles')
+    #elseif ($findLastRequest.since)
+      #set ($findLastScope = "the pages modified since $xwiki.formatDate($findLastRequest.since)")
+    #else
+      #set ($findLastScope = 'all the pages')
+    #end
+    #if ("$!findLastRequest.testedKeywords" != '')
+      #set ($findLastKeywords = 'the keywords typed')
+    #else
+      #set ($findLastKeywords = 'the spam keywords')
+    #end
+    &lt;h3&gt;Last search&lt;/h3&gt;
+    &lt;p id="antispamFindLastRun"&gt;Search of $escapetool.xml($findLastKeywords) in $escapetool.xml($findLastScope),
+      finished on $escapetool.xml($xwiki.formatDate($findJobStatus.endDate)).&lt;/p&gt;
+    ## The problems of the search: invalid keywords, too many pages found.
+    &lt;ul id="antispamFindProblems"&gt;
+    ## The warnings and the errors.
+    #foreach ($logEvent in $findJobStatus.logTail.getLogEvents('warn'))
+      &lt;li class="log-item log-item-$escapetool.xml($logEvent.level.toString().toLowerCase())"&gt;##
+$escapetool.xml($logEvent.formattedMessage)&lt;/li&gt;
+    #end
+    &lt;/ul&gt;
+    ## The pages found, grouped by author.
+    #set ($findMatchesByAuthor = $collectiontool.getSortedMap())
+    #foreach ($keywordMatch in $services.antispam.keywordMatches)
+      #set ($authorKey = "$!keywordMatch.authorReference")
+      #if (!$findMatchesByAuthor.containsKey($authorKey))
+        #set ($discard = $findMatchesByAuthor.put($authorKey, []))
+      #end
+      #set ($discard = $findMatchesByAuthor.get($authorKey).add($keywordMatch))
+    #end
+    #if ($findMatchesByAuthor.isEmpty())
+      &lt;p id="antispamFindNoMatch" class="noitems"&gt;No page matches the keywords.&lt;/p&gt;
+    #else
+      &lt;form id="antispamKeywordMatches" method="post"
+        action="$escapetool.xml($xwiki.getURL('AntiSpam.Code.DeleteAuthors'))"&gt;
+        &lt;p class="xHint"&gt;Select the authors of spam to delete. The protected users cannot be deleted.&lt;/p&gt;
+        #foreach ($authorEntry in $findMatchesByAuthor.entrySet())
+          #set ($authorReference = $authorEntry.value.get(0).authorReference)
+          #set ($authorKey = $authorEntry.key)
+          &lt;div class="antispam-author-matches"&gt;
+            &lt;div class="antispam-author"&gt;
+            #if ("$!authorReference" == '')
+              Guest
+            #else
+              #set ($isProtected = $services.antispam.isProtectedUser($authorReference, $doc.documentReference))
+              &lt;label&gt;&lt;input type="checkbox" name="author" value="$escapetool.xml($authorKey)"
+                #if ($isProtected)disabled="disabled"#end/&gt;
+              #if ($xwiki.exists($authorReference))&lt;a href="$escapetool.xml($xwiki.getURL($authorReference))"&gt;##
+$escapetool.xml($authorKey)&lt;/a&gt;#{else}$escapetool.xml($authorKey)#end&lt;/label&gt;
+              #findSpamUserBadge($authorReference)
+              #if ($isProtected)&lt;span class="antispam-badge antispam-badge-protected"&gt;Protected&lt;/span&gt;#end
+            #end
+            &lt;/div&gt;
+            &lt;ul&gt;
+            #foreach ($keywordMatch in $authorEntry.value)
+              &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($keywordMatch.documentReference))"&gt;##
+$escapetool.xml($services.model.serialize($keywordMatch.documentReference, 'default'))&lt;/a&gt;
+                &lt;ul class="antispam-matched-content"&gt;
+                #foreach ($matchedEntry in $keywordMatch.matchedContent.entrySet())
+                  &lt;li&gt;&lt;code&gt;$escapetool.xml($matchedEntry.key)&lt;/code&gt;: $escapetool.xml($matchedEntry.value)&lt;/li&gt;
+                #end
+                &lt;/ul&gt;
+              &lt;/li&gt;
+            #end
+            &lt;/ul&gt;
+          &lt;/div&gt;
+        #end
+        &lt;input type="hidden" name="source" value="keywords"/&gt;
+        ## CSRF protection
+        &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
+        &lt;div class="antispam-actions"&gt;
+          &lt;input type="submit" value="Delete Selected Authors" class="btn btn-danger"/&gt;
+        &lt;/div&gt;
+      &lt;/form&gt;
+    #end
+  #end
+#end
+{{/html}}
+{{/velocity}}</content>
+</xwikidoc>

@@ -14,3 +14,7 @@ org.xwiki.contrib.antispam.internal.simple.SpamCleanupJob
 org.xwiki.contrib.antispam.internal.simple.CodeSpaceMigration
 org.xwiki.contrib.antispam.internal.simple.CodeSpaceMigrationJob
 org.xwiki.contrib.antispam.internal.simple.AntiSpamUpgradeListener
+org.xwiki.contrib.antispam.internal.simple.EventsLiveDataSource
+org.xwiki.contrib.antispam.internal.simple.EventsLiveDataEntryStore
+org.xwiki.contrib.antispam.internal.simple.EventsLiveDataPropertyStore
+org.xwiki.contrib.antispam.internal.simple.EventsLiveDataConfigurationResolver

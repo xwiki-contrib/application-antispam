@@ -145,6 +145,32 @@ class DefaultSpamLogTest
         assertEquals("handled", logObject.getStringValue("status"));
         assertEquals("casino = [...best<NL>casino...]\nbet = [...bet now...]",
             logObject.getLargeStringValue("matches"));
+        // Nobody has reviewed it.
+        assertEquals("", logObject.getStringValue("reviewer"));
+        assertNull(logObject.getDateValue("reviewDate"));
+    }
+
+    @Test
+    void logTheDeletionOfAnAuthorByAnAdministrator() throws Exception
+    {
+        DocumentReference adminReference = new DocumentReference("xwiki", "XWiki", "Admin");
+        when(this.serializer.serialize(adminReference)).thenReturn("xwiki:XWiki.Admin");
+        SpamLogEntry entry = new SpamLogEntry(AUTHOR_REFERENCE, AUTHOR_REFERENCE, SpamLogEntry.Reason.ADMINISTRATOR,
+            SpamLogEntry.Source.MANUAL).setStatus(SpamLogEntry.Status.SPAM).setReviewerReference(adminReference);
+        XWikiDocument logDocument = mock(XWikiDocument.class);
+        when(logDocument.isNew()).thenReturn(true);
+        when(logDocument.getAuthors()).thenReturn(new DefaultDocumentAuthors(logDocument));
+        BaseObject logObject = new BaseObject();
+        when(logDocument.newXObject(LOG_ENTRY_CLASS_REFERENCE, this.xcontext)).thenReturn(logObject);
+        when(this.xwiki.getDocument(any(EntityReference.class), eq(this.xcontext))).thenReturn(logDocument);
+
+        this.spamLog.log(entry);
+
+        assertEquals("administrator", logObject.getStringValue("reason"));
+        assertEquals("manual", logObject.getStringValue("source"));
+        assertEquals("spam", logObject.getStringValue("status"));
+        assertEquals("xwiki:XWiki.Admin", logObject.getStringValue("reviewer"));
+        assertEquals(entry.getDate(), logObject.getDateValue("reviewDate"));
     }
 
     @Test

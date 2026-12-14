@@ -34,6 +34,7 @@ import org.apache.solr.common.SolrDocumentList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.xwiki.contrib.antispam.KeywordMatch;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
@@ -283,7 +284,7 @@ class SpamScanJobTest
     }
 
     @Test
-    void testKeywords() throws Exception
+    void searchTheKeywordsTyped() throws Exception
     {
         DocumentReference otherPageReference = new DocumentReference("xwiki", "Space", "Other");
         mockPage(otherPageReference);
@@ -302,10 +303,41 @@ class SpamScanJobTest
         verify(this.model, never()).disableUser(any());
         assertLogs("The keywords match [xwiki:Space.Page], last modified by [xwiki:XWiki.Author]: "
             + "[casino = [...best<NL>casino...]]", "Scanned [2] pages, the keywords match [1] of them.");
+        // The pages found are listed with their author, for an administrator to choose the authors to delete.
+        List<KeywordMatch> matches = this.job.getStatus().getKeywordMatches();
+        assertEquals(1, matches.size());
+        assertEquals(PAGE_REFERENCE, matches.get(0).getDocumentReference());
+        assertEquals(AUTHOR_REFERENCE, matches.get(0).getAuthorReference());
+        assertEquals(Map.of("casino", "best\ncasino"), matches.get(0).getMatchedContent());
     }
 
     @Test
-    void testInvalidKeywords()
+    void searchTheSpamKeywordsIncludingThePagesOfDisabledUsers() throws Exception
+    {
+        mockSearchResults(PAGE_REFERENCE);
+        // The spam of the disabled users is still in their pages.
+        this.authorObject.setIntValue("active", 0);
+        List<String> keywords = List.of("casino");
+        // The spam keywords of the wiki of the page.
+        when(this.model.getSpamKeywords()).thenReturn(keywords);
+        when(this.detector.matchKeywords(this.page, keywords)).thenReturn(Map.of("casino", "casino"));
+        SpamScanRequest request = new SpamScanRequest();
+        request.setAllKeywords(true);
+
+        this.job.initialize(request);
+        this.job.run();
+
+        verify(this.xcontext).setWikiId("xwiki");
+        verifyNoInteractions(this.spamLog, this.notifier);
+        verify(this.model, never()).parseKeywords(any());
+        assertEquals(List.of(PAGE_REFERENCE), this.job.getStatus().getKeywordMatches().stream()
+            .map(KeywordMatch::getDocumentReference).toList());
+        assertLogs("The keywords match [xwiki:Space.Page], last modified by [xwiki:XWiki.Author]: "
+            + "[casino = [...casino...]]", "Scanned [1] pages, the keywords match [1] of them.");
+    }
+
+    @Test
+    void searchInvalidKeywords()
     {
         when(this.model.parseKeywords("casino\n(\nbet[")).thenReturn(List.of("casino", "(", "bet["));
 

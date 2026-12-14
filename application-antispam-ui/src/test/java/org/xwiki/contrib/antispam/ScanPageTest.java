@@ -96,6 +96,7 @@ class ScanPageTest extends PageTest
         assertEquals("changes", html.select("#scan input[name=scope][checked]").attr("value"));
         // The buttons use the standard XWiki styles.
         assertEquals("btn btn-primary", html.select("#scan input[name=scan]").attr("class"));
+        // The searches for spam by keywords are done from the home page.
         assertTrue(html.select("#scan textarea").isEmpty(), html.html());
         assertEquals("/xwiki/bin/view/AntiSpam/Code/Scan", html.select("#scan").attr("action"));
         verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
@@ -118,8 +119,7 @@ class ScanPageTest extends PageTest
         assertTrue(html.select("#scan").isEmpty(), html.html());
         assertTrue(html.text().contains("Scanning..."), html.text());
         // Once done, the page is reloaded to display the results of the scan.
-        assertEquals("/xwiki/bin/view/AntiSpam/Code/Scan?findTab=scan",
-            html.select(".antispam-job-running").attr("data-done-url"));
+        assertEquals("/xwiki/bin/view/AntiSpam/Code/Scan", html.select(".antispam-job-running").attr("data-done-url"));
     }
 
     @Test
@@ -179,8 +179,8 @@ class ScanPageTest extends PageTest
         Document html = renderHTMLPage(SCAN_REFERENCE);
 
         assertTrue(html.select("b, i").isEmpty(), html.html());
-        assertTrue(html.select("#scanLastRun").text().startsWith("Last scan of all the user profiles, "
-            + "finished on "), html.html());
+        assertTrue(html.select("#scanLastRun").text().startsWith("Last scan of all the user profiles, finished on "),
+            html.html());
         // The messages of the job framework are skipped, and the pages found are linked.
         assertEquals(List.of("The keywords match [" + special + "], last modified by [xwiki:XWiki.Author]",
             "Found spam in [xwiki:Space.Page <i>z</i>]"), html.select("#scanResult li").eachText());
@@ -203,7 +203,8 @@ class ScanPageTest extends PageTest
         Document html = renderHTMLPage(SCAN_REFERENCE);
 
         verify(this.antiSpamScriptService, never()).scan(any(), anyBoolean());
-        assertTrue(html.select(".warningmessage").text().startsWith("Another scan is already running, so yours hasn't been started"), html.html());
+        assertTrue(html.select(".warningmessage").text().startsWith("Another scan is already running, so yours "
+            + "hasn't been started"), html.html());
     }
 
     @Test

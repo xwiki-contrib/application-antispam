@@ -19,11 +19,15 @@
  */
 package org.xwiki.antispam.test.po;
 
+import java.util.List;
+
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.interactions.Actions;
 import org.openqa.selenium.support.FindBy;
+import org.xwiki.livedata.test.po.LiveDataElement;
+import org.xwiki.livedata.test.po.TableLayoutElement;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
@@ -33,26 +37,16 @@ import org.xwiki.test.ui.po.ViewPage;
  */
 public class AntiSpamHomePage extends ViewPage
 {
-    @FindBy(xpath = "//input[@name = 'query']")
-    private WebElement searchInput;
-
-    @FindBy(xpath = "//input[@name = 'searchSpam']")
-    private WebElement searchSubmit;
+    private static final String PAGE_COLUMN = "Page";
 
     @FindBy(id = "antispamFindInactiveUsers")
     private WebElement findInactiveUsersLink;
 
-    @FindBy(id = "antispamScanForSpam")
-    private WebElement scanTab;
+    @FindBy(id = "antispamScanNow")
+    private WebElement scanNowLink;
 
     @FindBy(id = "antispamCleanUpUsers")
     private WebElement cleanUpUsersLink;
-
-    @FindBy(xpath = "//input[@name = 'delete']")
-    private WebElement deleteSubmit;
-
-    @FindBy(xpath = "//input[@name = 'confirmDelete']")
-    private WebElement confirmDeleteSubmit;
 
     @FindBy(xpath = "//div[@id = 'xwikicontent']//a[text() = 'Spam Keywords']")
     private WebElement keywordsLink;
@@ -70,15 +64,15 @@ public class AntiSpamHomePage extends ViewPage
     }
 
     /**
-     * Open the tab used to scan the pages for spam and to test spam keywords.
-     *
-     * @return the scan tab
+     * @return the page scanning the pages for spam
+     * @since 1.14
      */
-    public AntiSpamScanPage openScanTab()
+    public AntiSpamScanPage clickScanNow()
     {
-        scrollIntoView(this.scanTab);
-        this.scanTab.click();
-        getDriver().waitUntilElementIsVisible(By.id("scan"));
+        scrollIntoView(this.scanNowLink);
+        getDriver().addPageNotYetReloadedMarker();
+        this.scanNowLink.click();
+        getDriver().waitUntilPageIsReloaded();
         return new AntiSpamScanPage();
     }
 
@@ -87,7 +81,72 @@ public class AntiSpamHomePage extends ViewPage
      */
     public int getRecentChangesCount()
     {
-        return getDriver().findElementsWithoutWaiting(By.cssSelector("#events input[name^='event-']")).size();
+        return getRecentChanges().getTableLayout().countRows();
+    }
+
+    /**
+     * @return the pages of the recent changes listed for review, most recent first, each followed by its version
+     *     (e.g. {@code xwiki:Space.Page (v1.1)})
+     * @since 1.14
+     */
+    public List<String> getRecentChangePages()
+    {
+        return getRecentChanges().getTableLayout().getAllCells(PAGE_COLUMN).stream().map(WebElement::getText)
+            .toList();
+    }
+
+    /**
+     * Wait until the change of a page is listed, the changes being recorded in the background.
+     *
+     * @param page the page whose change is expected, as listed (e.g. {@code xwiki:Space.Page})
+     * @return the home page, once the change is listed
+     * @since 1.14
+     */
+    public AntiSpamHomePage waitUntilChangeListed(String page)
+    {
+        AntiSpamHomePage home = this;
+        for (int i = 0; i < 10 && home.getRecentChangePages().stream().noneMatch(text -> text.startsWith(page + " "));
+            i++)
+        {
+            getDriver().navigate().refresh();
+            home = new AntiSpamHomePage();
+        }
+        return home;
+    }
+
+    /**
+     * Delete the events of listed recent changes, so that they're no longer listed.
+     *
+     * @param rowNumbers the numbers of the rows of the changes to delete, starting at 1
+     * @return the home page, once reloaded
+     * @since 1.14
+     */
+    public AntiSpamHomePage deleteRecentChanges(int... rowNumbers)
+    {
+        TableLayoutElement table = getRecentChanges().getTableLayout();
+        for (int rowNumber : rowNumbers) {
+            table.getCell("Select", rowNumber).findElement(By.tagName("input")).click();
+        }
+        return submitEventsForm(By.cssSelector("input[type='submit'][name='deleteEvents']"));
+    }
+
+    /**
+     * Mark a listed recent change and the older ones as reviewed.
+     *
+     * @param rowNumber the number of the row of the change, starting at 1
+     * @return the home page, once reloaded
+     * @since 1.14
+     */
+    public AntiSpamHomePage markReviewedUpTo(int rowNumber)
+    {
+        WebElement action =
+            getRecentChanges().getTableLayout().getCell("Actions", rowNumber).findElement(By.tagName("a"));
+        return submitEventsForm(action);
+    }
+
+    private LiveDataElement getRecentChanges()
+    {
+        return new LiveDataElement("antispamEventsTable");
     }
 
     /**
@@ -124,7 +183,11 @@ public class AntiSpamHomePage extends ViewPage
 
     private AntiSpamHomePage submitEventsForm(By button)
     {
-        WebElement element = getDriver().findElementWithoutWaiting(button);
+        return submitEventsForm(getDriver().findElementWithoutWaiting(button));
+    }
+
+    private AntiSpamHomePage submitEventsForm(WebElement element)
+    {
         scrollIntoView(element);
         getDriver().addPageNotYetReloadedMarker();
         element.click();
@@ -182,74 +245,10 @@ public class AntiSpamHomePage extends ViewPage
         }
     }
 
-    public AntiSpamHomePage searchSpam(String keyword)
-    {
-        // Make sure the element is visible. Apparently this is important to be able to click on the form.
-        // Note: using getDriver().scrollTo(this.searchInput) didn't work
-        scrollIntoView(this.searchInput);
-        this.searchInput.clear();;
-        this.searchInput.sendKeys(keyword);
-        // TODO: Remove once https://github.com/mozilla/geckodriver/issues/1026 is fixed
-        getDriver().addPageNotYetReloadedMarker();
-        this.searchSubmit.click();
-        getDriver().waitUntilPageIsReloaded();
-        return new AntiSpamHomePage();
-    }
-
-    public AntiSpamHomePage deleteSpam()
-    {
-        this.deleteSubmit.click();
-        return new AntiSpamHomePage();
-    }
-
-    public AntiSpamHomePage confirmDeleteSpam()
-    {
-        this.confirmDeleteSubmit.click();
-        return new AntiSpamHomePage();
-    }
-
-    public String getMatchedPagesText()
-    {
-        return getText("//h2[@id = 'HMatchingPages']/following-sibling::ul");
-    }
-
-    public String getMatchedAuthorsText()
-    {
-        return getText("//h2[@id = 'HAuthors']/following-sibling::ul");
-    }
-
-    public String getMatchedRelatedPagesText()
-    {
-        return getText("//h2[@id = 'HRelatedPages']/following-sibling::ul");
-    }
-
-    /**
-     * @return the pages changed by the listed authors then by someone else, one per line, or {@code null} if none
-     */
-    public String getPagesToCleanByHandText()
-    {
-        return getText("//*[@id = 'antispamCleanByHand']/following-sibling::ul");
-    }
-
-    public String getMatchedActivityStreamText()
-    {
-        return getText("//form[@id = 'events']/div");
-    }
-
     public AntiSpamInactiveUsersPage clickFindInactiveUsers()
     {
         this.findInactiveUsersLink.click();
         return new AntiSpamInactiveUsersPage();
-    }
-
-    private String getText(String xpath)
-    {
-        By by = By.xpath(xpath);
-        if (getDriver().hasElementWithoutWaiting(by)) {
-            return getDriver().findElementWithoutWaiting(by).getText();
-        } else {
-            return null;
-        }
     }
 
     private void scrollIntoView(WebElement element)

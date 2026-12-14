@@ -36,388 +36,7 @@
   <minorEdit>false</minorEdit>
   <syntaxId>xwiki/2.1</syntaxId>
   <hidden>true</hidden>
-  <content>{{velocity output='false'}}
-## ----------------------------------------------------------------------------------------------------
-## Displays a user. $isHTML must be true when the output is inside an HTML macro that parses wiki syntax.
-## ----------------------------------------------------------------------------------------------------
-#macro(displayUser $userReference $isHTML)
-  #if ("$!userReference" != '')
-    #set ($userText = "$userReference")
-    #if ($isHTML)
-      #set ($userText = $escapetool.xml($userText))
-    #end
-    #set ($userText = $services.rendering.escape($userText, 'xwiki/2.1'))
-  #end
-  #if ($xwiki.exists($userReference))
-    ## Link labels are parsed again as wiki syntax, hence the double escaping.
-    #set ($userTarget = $services.rendering.escape($userReference, 'xwiki/2.1'))
-    [[$services.rendering.escape($userText, 'xwiki/2.1')&gt;&gt;doc:$userTarget]]##
-  #elseif ("$!userReference" != '')
-    $userText##
-  #else
-    Guest##
-  #end
-#end
-## ------------------------------------------------------------------------------------------------------------
-## Displays whether a user is disabled or not trusted yet (see UserTrustManager), remembering it for the next
-## changes of the same user.
-## ------------------------------------------------------------------------------------------------------------
-#macro(displayUserBadge $userReference)
-  #if ("$!userReference" != '')
-    #set ($userKey = "$userReference")
-    #if (!$userBadges.containsKey($userKey))
-      #set ($userBadge = '')
-      #set ($userObject = $xwiki.getDocument($userReference).getObject('XWiki.XWikiUsers'))
-      #if ("$!userObject" == '')
-        ## Not a user, e.g. a deleted one.
-      #elseif ("$!userObject.getValue('active')" == '0')
-        #set ($userBadge = 'disabled')
-      #elseif (!$services.antispam.isTrustedUser($userReference))
-        #set ($userBadge = 'untrusted')
-      #end
-      #set ($discard = $userBadges.put($userKey, $userBadge))
-    #end
-    #if ($userBadges.get($userKey) == 'disabled')
-      &lt;span class="antispam-badge antispam-badge-danger"&gt;Disabled&lt;/span&gt;
-    #elseif ($userBadges.get($userKey) == 'untrusted')
-      &lt;span class="antispam-badge antispam-badge-warning"&gt;Untrusted&lt;/span&gt;
-    #end
-  #end
-#end
-## --------------------------------------------
-## Displays a document reference as a list item
-## --------------------------------------------
-#macro(displayReference $documentReference $lastAuthorReference $isCleaningInProgress)
-  #if ("$!request.check" != '')
-    #set ($refDoc = $xwiki.getDocument($documentReference))
-    ## Note: We should use the following instead but it's currently too time-consuming:
-    ##   #set ($result = $services.antispam.isSpam('simple', $refDoc, {}))
-    #set ($result = $services.antispam.isSpam('simple', "${refDoc.fullName}\n${refDoc.title}\n${refDoc.content}", {}))
-    #if ($result.spam)
-      * (% style='color:green' %)$services.rendering.escape($documentReference, 'xwiki/2.1')
-    #else
-      * (% style='color:red' %)$services.rendering.escape($documentReference, 'xwiki/2.1') {{error}}Not spam content! You may need to add keywords!{{/error}}
-    #end
-  #else
-    #if ($isCleaningInProgress)
-      #set ($outputMarkup = "$services.rendering.escape($documentReference, 'xwiki/2.1')")
-    #else
-      #set ($escapedReference = $services.rendering.escape($documentReference, 'xwiki/2.1'))
-      ## Link labels are parsed again as wiki syntax, hence the double escaping.
-      #set ($outputMarkup = "[[$services.rendering.escape($escapedReference, 'xwiki/2.1')&gt;&gt;doc:$escapedReference]]")
-    #end
-    #if ($services.antispam.isProtectedUser($lastAuthorReference, $documentReference))
-      #set ($outputMarkup = "${outputMarkup} {{error}}This change was made by [$services.rendering.escape($lastAuthorReference, 'xwiki/2.1')] and won't be removed since it's a protected user!{{/error}}")
-    #end
-    * $outputMarkup
-  #end
-#end
-## -----------------------------------------------------
-## Clean a document from spam and displays errors if any
-## -----------------------------------------------------
-#macro(cleanDocument $documentReference $authorReference)
-  #try()
-    #set ($discard = $services.antispam.cleanDocument($documentReference, [$authorReference], true))
-    #if ($services.antispam.isProtectedUser($authorReference, $documentReference))
-      ** Not cleaned!
-    #else
-      ** Cleaned!
-    #end
-  #end
-  #if ("$!exception" != '')
-    #displayException('Failed to remove spam from [${documentReference}]', $exception)
-  #end
-#end
-## -----------------------------
-## Displays an EventStream event
-## -----------------------------
-#macro(displayEvent $event $isProtectedUser $isForm)
-  #if ("$!event.document" != '')
-    #set ($documentLabel = "$event.document (v${event.documentVersion})")
-    #if ($isForm)
-      ## The form is displayed inside an HTML macro that parses wiki syntax.
-      #set ($documentLabel = $escapetool.xml($documentLabel))
-    #end
-    #set ($documentLabel = $services.rendering.escape($documentLabel, 'xwiki/2.1'))
-    #if ($xwiki.exists($event.document))
-      #set ($viewRevURL = $xwiki.getURL($event.document, 'viewrev', "rev=${event.documentVersion}"))
-      #set ($viewRevURL = $services.rendering.escape($viewRevURL, 'xwiki/2.1'))
-      #set ($diffURL = $xwiki.getURL($event.document, 'viewrev', "viewer=changes&amp;rev2=${event.documentVersion}"))
-      #set ($diffURL = $services.rendering.escape($diffURL, 'xwiki/2.1'))
-      ## Link labels are parsed again as wiki syntax, hence the double escaping.
-      #set ($documentLabel = $services.rendering.escape($documentLabel, 'xwiki/2.1'))
-      #set ($documentText = "[[$documentLabel&gt;&gt;path:$viewRevURL]] ([[diff&gt;&gt;path:$diffURL]])")
-      #set ($documentCell = "[[$documentLabel&gt;&gt;path:$viewRevURL]]")
-      #set ($diffCell = " · [[diff&gt;&gt;path:$diffURL]]")
-    #else
-      #set ($documentText = $documentLabel)
-      #set ($documentCell = $documentLabel)
-      #set ($diffCell = '')
-    #end
-    #set ($outputMarkup = "$services.rendering.escape($event.date, 'xwiki/2.1') - #displayUser($event.user, $isForm) - ${documentText} - $services.rendering.escape($event.type, 'xwiki/2.1')")
-  #else
-    #set ($documentCell = '')
-    #set ($diffCell = '')
-    #set ($outputMarkup = "$services.rendering.escape($event.date, 'xwiki/2.1') - #displayUser($event.user, $isForm) - $services.rendering.escape($event.type, 'xwiki/2.1')")
-  #end
-  #if ($isProtectedUser)
-    #set ($outputMarkup = "${outputMarkup} {{error}}Event won't be removed since it's been made by an Admin{{/error}}")
-  #end
-  #if ($isForm)
-    &lt;tr&gt;
-      &lt;td&gt;&lt;input type="checkbox" id="$event.id" name="event-${event.id}" aria-label="Select this change"/&gt;&lt;/td&gt;
-      &lt;td class="antispam-nowrap"&gt;$escapetool.xml($xwiki.formatDate($event.date))&lt;/td&gt;
-      &lt;td&gt;$!documentCell&lt;/td&gt;
-      &lt;td&gt;#displayUser($event.user, true) #displayUserBadge($event.user)&lt;/td&gt;
-      &lt;td class="antispam-nowrap"&gt;$escapetool.xml($event.type)$!diffCell&lt;/td&gt;
-      &lt;td class="antispam-nowrap"&gt;
-        #if ($reviewButtons)
-          ## Styled as the row actions of the Live Data tables (an icon and a muted link), but kept as a button since
-          ## it saves the review state.
-          &lt;button type="submit" class="btn btn-link antispam-row-action" name="reviewedUpTo" value="$event.date.time"
-            title="Mark this change and the older ones as reviewed"&gt;$!services.icon.renderHTML('check')&lt;span
-            class="antispam-row-action-name"&gt;Reviewed up to here&lt;/span&gt;&lt;/button&gt;
-        #end
-      &lt;/td&gt;
-    &lt;/tr&gt;
-  #else
-    * $outputMarkup
-  #end
-#end
-## -------------------------------------------------------------------
-## Displays the links to navigate inside the paginated list of events.
-## $displayedCount is the number of events displayed on the current page: when it's lower than the page size then
-## there's no further page to display.
-## -------------------------------------------------------------------
-#macro(displayEventStreamPagination $filterKnownUsers $filterUserPages $filterPlayground $filterAntispamPages $filterCreateEvents $offset $limit $displayedCount)
-  ## Carry over the current filters so that navigating doesn't reset them (the filters are form fields and thus they
-  ## are not part of the current URL when the page has been reached through a navigation link).
-  #set ($navigationParameters = {'filtersSubmitted': 'true'})
-  #if ($onlyNotReviewed)
-    #set ($discard = $navigationParameters.put('onlyNotReviewed', 'on'))
-  #end
-  #if ($filterKnownUsers)
-    #set ($discard = $navigationParameters.put('filterKnownUsers', 'on'))
-  #end
-  #if ($filterUserPages)
-    #set ($discard = $navigationParameters.put('filterUserPages', 'on'))
-  #end
-  #if ($filterPlayground)
-    #set ($discard = $navigationParameters.put('filterPlaygrounds', 'on'))
-  #end
-  #if ($filterAntispamPages)
-    #set ($discard = $navigationParameters.put('filterAntispamPages', 'on'))
-  #end
-  #if ($filterCreateEvents)
-    #set ($discard = $navigationParameters.put('filterCreateEvents', 'on'))
-  #end
-  #if ("$!request.wikis" != '')
-    #set ($discard = $navigationParameters.put('wikis', $request.wikis))
-  #end
-  &lt;div&gt;
-    #if ($offset &gt; 0)
-      #set ($discard = $navigationParameters.put('offset', $mathtool.max(0, $offset - $limit)))
-      #set ($previousURL = $escapetool.xml($doc.getURL('view', $escapetool.url($navigationParameters))))
-      &lt;a class="btn btn-default" href="$previousURL"&gt;Previous Events&lt;/a&gt;
-    #end
-    #if ($displayedCount == $limit)
-      #set ($discard = $navigationParameters.put('offset', $offset + $limit))
-      #set ($nextURL = $escapetool.xml($doc.getURL('view', $escapetool.url($navigationParameters))))
-      &lt;a class="btn btn-default" href="$nextURL"&gt;More Events&lt;/a&gt;
-    #end
-  &lt;/div&gt;
-#end
-## ---------------------------------------------------------
-## Displays an EventStream with checkboxes to remove entries
-## ---------------------------------------------------------
-#macro(displayEventStream $query $filterFeature $filterKnownUsers $filterUserPages $filterPlayground $filterAntispamPages $filterCreateEvents $offset $limit)
-  #set ($userBadges = {})
-  ## Note: Requires Programming Rights
-  #set ($events = $services.antispam.searchEvents($query))
-
-  {{html wiki='true'}}
-  &lt;form id="events" class="antispam-events"&gt;
-    #if ($filterFeature)
-      &lt;div class="antispam-filters"&gt;
-        #foreach ($filter in [['onlyNotReviewed', 'Only not reviewed yet', $onlyNotReviewed],
-            ['filterKnownUsers', 'Hide known users', $filterKnownUsers],
-            ['filterUserPages', 'Hide user pages', $filterUserPages],
-            ['filterPlaygrounds', 'Hide playground wikis', $filterPlaygrounds],
-            ['filterAntispamPages', 'Hide AntiSpam pages', $filterAntispamPages],
-            ['filterCreateEvents', 'Only creations', $filterCreateEvents]])
-          &lt;label class="antispam-filter" for="$filter.get(0)"&gt;&lt;input type="checkbox" id="$filter.get(0)"
-            name="$filter.get(0)" #if ($filter.get(2))checked#end/&gt; $filter.get(1)&lt;/label&gt;
-        #end
-        &lt;input type="hidden" name="filtersSubmitted" value="true"/&gt;
-        ## Stay on the current page of events when the form is submitted (e.g. when deleting events).
-        &lt;input type="hidden" id="eventsOffset" name="offset" value="$offset"/&gt;
-        ## CSRF protection
-        &lt;input type="hidden" name="form_token" value="$!{services.csrf.getToken()}" /&gt;
-      &lt;/div&gt;
-    #end
-    #set ($reviewButtons = $filterFeature)
-    #if ($filterFeature)
-      &lt;p id="reviewState" class="antispam-review-state"&gt;
-        #if ($reviewedUpTo)
-          #set ($reviewer = "$!reviewStateObject.getValue('reviewer')")
-          Reviewed up to $escapetool.xml($xwiki.formatDate($reviewedUpTo))#if ($reviewer != ''), by
-          #displayUser($reviewer, true)#end.
-        #else
-          The changes have never been marked as reviewed.
-        #end
-      &lt;/p&gt;
-    #end
-    #if ($events.isEmpty())
-      &lt;p class="noitems"&gt;No events&lt;/p&gt;
-    #else
-      &lt;div class="antispam-table"&gt;
-        &lt;table class="table"&gt;
-          &lt;thead&gt;
-            &lt;tr&gt;
-              &lt;th&gt;&lt;span class="sr-only"&gt;Select&lt;/span&gt;&lt;/th&gt;
-              &lt;th&gt;When&lt;/th&gt;
-              &lt;th&gt;Page&lt;/th&gt;
-              &lt;th&gt;Author&lt;/th&gt;
-              &lt;th&gt;Change&lt;/th&gt;
-              &lt;th&gt;&lt;span class="sr-only"&gt;Actions&lt;/span&gt;&lt;/th&gt;
-            &lt;/tr&gt;
-          &lt;/thead&gt;
-          &lt;tbody&gt;
-            #foreach ($event in $events)
-              #displayEvent($event, false, true)
-            #end
-          &lt;/tbody&gt;
-        &lt;/table&gt;
-      &lt;/div&gt;
-    #end
-    #set ($reviewButtons = false)
-    &lt;div class="antispam-actions"&gt;
-      &lt;input type="submit" name="deleteEvents" value="Delete Selected Events" class="btn btn-danger"/&gt;
-      #if ($filterFeature &amp;&amp; $offset == 0 &amp;&amp; !$events.isEmpty())
-        &lt;button type="submit" class="btn btn-default" name="reviewedUpTo" form="events"
-          value="$events.get(0).date.time" id="antispamMarkAllAsReviewed"&gt;Mark all as reviewed&lt;/button&gt;
-      #end
-    &lt;/div&gt;
-  &lt;/form&gt;
-  #if ($filterFeature)
-    #displayEventStreamPagination($filterKnownUsers, $filterUserPages, $filterPlayground, $filterAntispamPages, $filterCreateEvents, $offset, $limit, $events.size())
-  #end
-  {{/html}}
-
-#end
-## ---------------------------------------------------------
-## Display/Clean passed authors, pages from them + events
-## ---------------------------------------------------------
-#macro(displayAndClean $lastAuthorReferences $isCleaningInProgress)
-  == Authors ==
-  Authors of pages containing the search term.
-
-  #set ($validAuthorReferences = [])
-  #foreach ($lastAuthorReference in $lastAuthorReferences)
-    #if ($services.antispam.isProtectedUser($lastAuthorReference, $doc.documentReference))
-      * $services.rendering.escape($lastAuthorReference, 'xwiki/2.1') {{error}}Excluded for safety since the user has protected access to the page{{/error}}
-    #elseif (!$xwiki.exists($lastAuthorReference))
-      ## Remove non-existing author pages (they could have been removed already)
-      * $services.rendering.escape($lastAuthorReference, 'xwiki/2.1') {{error}}Excluded as the profile page doesn't exist{{/error}}
-      #set ($discard = $validAuthorReferences.add($lastAuthorReference))
-    #else
-      #if ($isCleaningInProgress)
-        * $services.rendering.escape($lastAuthorReference, 'xwiki/2.1')
-        #if (!$cleanedReferences.contains($lastAuthorReference))
-          #set ($userDoc = $xwiki.getDocument($lastAuthorReference))
-          #set ($discard = $xwiki.getXWiki().deleteAllDocuments($userDoc.getDocument(), false, $xcontext.getContext()))
-          ## TODO: Find a way to reuse the new job to delete users.
-          ##set ($discard = $services.antispam.cleanAuthors([$lastAuthorReference]))
-          #set ($discard = $cleanedReferences.add($lastAuthorReference))
-          ** Deleted!
-        #else
-          ** Page already cleaned!
-        #end
-      #else
-        #set ($escapedReference = $services.rendering.escape($lastAuthorReference, 'xwiki/2.1'))
-        ## Link labels are parsed again as wiki syntax, hence the double escaping.
-        * [[$services.rendering.escape($escapedReference, 'xwiki/2.1')&gt;&gt;doc:$escapedReference]]
-      #end
-      #set ($discard = $validAuthorReferences.add($lastAuthorReference))
-    #end
-  #end
-  #if ($lastAuthorReferences.isEmpty())
-    No authors
-  #end
-  ## Exclude Admin authors from the rest below since:
-  ## - We don't want to list pages modified by Admin authors
-  ## - We don't want to list events done by Admin authors
-  == Related Pages ==
-  Pages changed by the listed authors above (excluding Admin ones and authors with no profile page).
-
-  #set ($itemCounter = 0)
-  ## A set, since several authors can have changed the same page.
-  #set ($documentsToCleanByHand = $collectiontool.getSortedSet())
-  #foreach ($validAuthorReference in $validAuthorReferences)
-    #set ($authorChanges = $services.antispam.getChanges($validAuthorReference, 500))
-    #set ($discard = $documentsToCleanByHand.addAll($authorChanges.documentsChangedAfterwards))
-    #foreach ($documentReference in $authorChanges.cleanableDocuments)
-      ## Only handle pages that were not matching above as those have already been taken care of!
-      #if (!$cleanedReferences.contains($documentReference))
-        #set ($itemCounter = $itemCounter + 1)
-        #displayReference($documentReference, $validAuthorReference, $isCleaningInProgress)
-        #if ($isCleaningInProgress)
-          #cleanDocument($documentReference, $validAuthorReference)
-          #set ($discard = $cleanedReferences.add($validAuthorReference))
-        #end
-      #end
-    #end
-  #end
-  #if ($itemCounter == 0)
-    No related pages
-  #end
-  #if (!$documentsToCleanByHand.isEmpty())
-
-  (% id="antispamCleanByHand" %)
-  == Pages to Clean by Hand ==
-  Pages changed by the listed authors above, then by someone else: they're not cleaned automatically since the later changes would keep the spam. Clean them from their history.
-
-    #foreach ($documentToClean in $documentsToCleanByHand)
-      #set ($escapedReference = $services.rendering.escape($services.model.serialize($documentToClean, 'default'), 'xwiki/2.1'))
-      ## Link labels are parsed again as wiki syntax, hence the double escaping.
-      * [[$services.rendering.escape($escapedReference, 'xwiki/2.1')&gt;&gt;doc:$escapedReference||queryString="viewer=history"]]
-    #end
-  #end
-  == Events ==
-  Events from authors listed above (excluding Admin ones and authors with no profile page).
-
-  #if ($validAuthorReferences.isEmpty())
-    No events
-  #end
-  #foreach ($validAuthorReference in $validAuthorReferences)
-    Events for user: #displayUser($validAuthorReference)
-
-    #set ($isProtectedUser = $services.antispam.isProtectedUser($validAuthorReference, $doc.documentReference))
-    #set ($userAsString = $services.model.serialize($validAuthorReference, 'default'))
-    #set ($query = $services.antispam.createEventQuery())
-    #set ($query = $query.eq('user', $userAsString))
-    #set ($query = $query.addSort('date', 'DESC'))
-    #set ($query = $query.setLimit(500))    
-    #if (!$isCleaningInProgress)
-      #displayEventStream($query, false, false, false)
-    #else
-      #set ($events = $services.antispam.searchEvents($query))
-      #foreach ($event in $events)
-        #displayEvent($event, $isProtectedUser, false)
-        #if (!$isProtectedUser)
-          #set ($discard = $services.antispam.deleteEvent($event).get())
-          ** Event deleted
-        #end
-      #end
-      #if ($events.isEmpty())
-        No events
-      #end
-    #end
-  #end
-#end
-{{/velocity}}
-
-{{velocity}}
+  <content>{{velocity}}
 ## Don't do any action if there's no valid CSRF token. Only check the token when one is sent, since checking a missing
 ## token logs a warning, and most views of the page don't send any form.
 #set ($validCSRFToken = "$!request.form_token" != '' &amp;&amp; $services.csrf.isTokenValid($request.form_token))
@@ -434,15 +53,26 @@
   #set ($discard = $reviewStateObject.set('reviewDate', $datetool.date))
   #set ($discard = $reviewStateDoc.setHidden(true))
   #set ($discard = $reviewStateDoc.save('Marked the recent changes as reviewed'))
-  ## Display the page without the review parameters, so that reloading it (or going back to it) doesn't record an
-  ## older review state again, e.g. after another admin marked more changes as reviewed.
-  #set ($redirectParameters = {})
-  #foreach ($parameter in $request.parameterMap.entrySet())
-    #if ($parameter.key != 'reviewedUpTo' &amp;&amp; $parameter.key != 'form_token')
-      #set ($discard = $redirectParameters.put($parameter.key, $parameter.value.get(0)))
+#end
+## Delete the selected events.
+#if ($validCSRFToken &amp;&amp; "$!request.deleteEvents" != '')
+  #foreach ($eventId in $!request.getParameterValues('event'))
+    #set ($discard = $services.antispam.deleteEvent($eventId).get())
+  #end
+#end
+#if ($validCSRFToken &amp;&amp; ($reviewedUpToMillis || "$!request.deleteEvents" != ''))
+  ## Display the page without the parameters of the form, so that reloading it (or going back to it) doesn't post
+  ## it again, e.g. recording an older review state after another admin marked more changes as reviewed. Keep the
+  ## filters of the recent changes, which the form carries.
+  #set ($redirectParameters = {'filtersSubmitted': 'true'})
+  #foreach ($filterName in ['onlyNotReviewed', 'filterKnownUsers', 'filterUserPages', 'filterPlaygrounds',
+      'filterAntispamPages'])
+    #if ($request.getParameter($filterName) == 'on')
+      #set ($discard = $redirectParameters.put($filterName, 'on'))
     #end
   #end
   #set ($discard = $response.sendRedirect($doc.getURL('view', $escapetool.url($redirectParameters))))
+  #stop
 #end
 #set ($reviewStateObject = $reviewStateDoc.getObject('AntiSpam.Code.ReviewStateClass'))
 #set ($reviewedUpTo = $reviewStateObject.getValue('reviewedUpTo'))
@@ -646,177 +276,138 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
 &lt;/div&gt;
 {{/html}}
 
-== Find spam ==
+== Review and find spam ==
 
-#set ($scanJobStatus = $services.antispam.currentScanJobStatus)
-#set ($scanTab = $request.findTab == 'scan' || ("$!scanJobStatus" != '' &amp;&amp; $scanJobStatus.state != 'FINISHED'))
+#set ($findJobStatus = $services.antispam.currentSearchJobStatus)
+#set ($findTab = "$!request.findTab")
+#if ($findTab != 'keywords' &amp;&amp; $findTab != 'user')
+  #set ($findTab = 'review')
+#end
+## Display the search for spam while it runs.
+#if ("$!findJobStatus" != '' &amp;&amp; $findJobStatus.state != 'FINISHED')
+  #set ($findTab = 'keywords')
+#end
 (% class="antispam-panel" %)
 (((
 {{html}}
 &lt;ul class="nav nav-tabs" role="tablist"&gt;
-  &lt;li role="presentation"#if (!$scanTab) class="active"#end&gt;&lt;a href="#antispamSearchPane" id="antispamSearchTab"
-    aria-controls="antispamSearchPane" role="tab" data-toggle="tab" aria-selected="#if ($scanTab)false#{else}true#end"
-    #if ($scanTab)tabindex="-1"#end&gt;Search pages and users&lt;/a&gt;&lt;/li&gt;
-  &lt;li role="presentation"#if ($scanTab) class="active"#end&gt;&lt;a href="#antispamScanPane" id="antispamScanForSpam"
-    aria-controls="antispamScanPane" role="tab" data-toggle="tab" aria-selected="#if ($scanTab)true#{else}false#end"
-    #if (!$scanTab)tabindex="-1"#end&gt;Test keywords and scan&lt;/a&gt;&lt;/li&gt;
+  #foreach ($tab in [['review', 'antispamReviewTab', 'Review recent changes'],
+      ['keywords', 'antispamKeywordsTab', 'Find spam by keywords'], ['user', 'antispamUserTab', "Find a user's changes"]])
+    #set ($isActive = $tab.get(0) == $findTab)
+    &lt;li role="presentation"#if ($isActive) class="active"#end&gt;&lt;a href="#$tab.get(1)Pane" id="$tab.get(1)"
+      aria-controls="$tab.get(1)Pane" role="tab" data-toggle="tab" aria-selected="$isActive"
+      #if (!$isActive)tabindex="-1"#end&gt;$escapetool.xml($tab.get(2))&lt;/a&gt;&lt;/li&gt;
+  #end
 &lt;/ul&gt;
 {{/html}}
 
 (% class="tab-content" %)
 (((
-(% id="antispamSearchPane" class="tab-pane#if (!$scanTab) active#end" role="tabpanel" %)
+(% id="antispamReviewTabPane" class="tab-pane#if ($findTab == 'review') active#end" role="tabpanel" %)
 (((
-{{html}}
-&lt;form id="search" class="antispam-search"&gt;
-  &lt;div class="antispam-search-fields"&gt;
-    &lt;label class="sr-only" for="antispamQuery"&gt;Text to look for&lt;/label&gt;
-    &lt;input type="text" id="antispamQuery" class="form-control" name="query"
-      placeholder="Text to look for (exact phrase), e.g. support phone" value="$!escapetool.xml($request.query)"/&gt;
-    &lt;label class="sr-only" for="antispamUser"&gt;User&lt;/label&gt;
-    &lt;input type="text" id="antispamUser" class="form-control" name="user" placeholder="or a user, e.g. XWiki.jdoe"
-      value="$!escapetool.xml($request.user)"/&gt;
-    &lt;input type="submit" name="searchSpam" value="Search" class="btn btn-primary"/&gt;
-  &lt;/div&gt;
-  &lt;p class="xHint"&gt;Lists the pages containing the text, or the changes of the user, with their authors: you can
-    then delete the pages, the authors and the authors' other changes.&lt;/p&gt;
-  ## CSRF protection
-  &lt;input type="hidden" name="form_token" value="$!{services.csrf.getToken()}" /&gt;
-  #if ("$!request.query" != '' || "$!request.user" != '')
-    &lt;div class="antispam-actions"&gt;
-      &lt;input type="submit" name="showas" value="Show Recent Changes" class="btn btn-default"/&gt;
-      &lt;input type="submit" name="check" value="Check for Spam" class="btn btn-default"/&gt;
-      &lt;input type="submit" name="delete" value="Delete" class="btn btn-danger"/&gt;
-      #if ("$!request.delete" != '')
-        &lt;input type="submit" name="confirmDelete" value="Confirm Delete" class="btn btn-danger"/&gt;
-      #end
-    &lt;/div&gt;
+#set ($eventFilters = [['onlyNotReviewed', 'Only not reviewed yet'], ['filterKnownUsers', 'Hide known users'],
+  ['filterUserPages', 'Hide user pages'], ['filterPlaygrounds', 'Hide playground wikis'],
+  ['filterAntispamPages', 'Hide AntiSpam pages']])
+## Whether each filter is checked.
+#foreach ($filter in $eventFilters)
+  #if ($filter.get(0) == 'onlyNotReviewed')
+    #set ($discard = $filter.add($onlyNotReviewed))
+  #else
+    #set ($discard = $filter.add($request.getParameter($filter.get(0)) == 'on'))
   #end
+#end
+## The parameters of the source of the table, which select the changes.
+#set ($eventSourceParameters = {})
+#foreach ($filter in $eventFilters)
+  #if ($filter.get(0) == 'onlyNotReviewed')
+    #if ($filter.get(2) &amp;&amp; $reviewedUpTo)
+      #set ($discard = $eventSourceParameters.put('reviewedUpTo', $reviewedUpTo.time))
+    #end
+  #elseif ($filter.get(2))
+    #set ($discard = $eventSourceParameters.put($filter.get(0), 'true'))
+  #end
+#end
+## The URL of the action marking a change and the older ones as reviewed, to which the table adds the date of the
+## change. It keeps the filters, like the form below.
+#set ($reviewParameters = {'form_token': $services.csrf.token, 'filtersSubmitted': 'true'})
+#foreach ($filter in $eventFilters)
+  #if ($filter.get(2))
+    #set ($discard = $reviewParameters.put($filter.get(0), 'on'))
+  #end
+#end
+#set ($discard = $eventSourceParameters.put('reviewURL', $doc.getURL('view', $escapetool.url($reviewParameters))))
+## The most recent change, which marking all the changes as reviewed records.
+#set ($lastEventQuery = $services.antispam.createEventQuery().eq('application', 'xwiki'))
+#set ($lastEventQuery = $lastEventQuery.addSort('date', 'DESC').setLimit(1))
+#set ($lastEvents = $services.antispam.searchEvents($lastEventQuery))
+{{html}}
+&lt;p&gt;The changes the checks may have missed. Use the filters to hide the changes that don't need a review.&lt;/p&gt;
+&lt;form id="antispamEventFilters" class="antispam-filters" action="$escapetool.xml($doc.getURL())"&gt;
+  #foreach ($filter in $eventFilters)
+    &lt;label class="antispam-filter" for="$filter.get(0)"&gt;&lt;input type="checkbox" id="$filter.get(0)"
+      name="$filter.get(0)" #if ($filter.get(2))checked#end/&gt; $escapetool.xml($filter.get(1))&lt;/label&gt;
+  #end
+  &lt;input type="hidden" name="filtersSubmitted" value="true"/&gt;
 &lt;/form&gt;
+&lt;p id="reviewState" class="antispam-review-state"&gt;
+  #if ($reviewedUpTo)
+    #set ($reviewer = "$!reviewStateObject.getValue('reviewer')")
+    Reviewed up to $escapetool.xml($xwiki.formatDate($reviewedUpTo))#if ($reviewer != ''), by
+    #set ($reviewerReference = $services.model.resolveDocument($reviewer, 'user'))
+    &lt;a href="$escapetool.xml($xwiki.getURL($reviewerReference))"&gt;$escapetool.xml($reviewer)&lt;/a&gt;#end.
+  #else
+    The changes have never been marked as reviewed.
+  #end
+&lt;/p&gt;
+## The checkboxes of the table rows are submitted with this form (see the JavaScript of the page).
+&lt;form id="antispamEvents" method="post" action="$escapetool.xml($doc.getURL())"&gt;
+  #foreach ($filter in $eventFilters)
+    #if ($filter.get(2))
+      &lt;input type="hidden" name="$filter.get(0)" value="on"/&gt;
+    #end
+  #end
+  ## CSRF protection
+  &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
+&lt;/form&gt;
+{{/html}}
+
+{{liveData id="antispamEventsTable" source="antispamEvents" sourceParameters="$escapetool.url($eventSourceParameters)" properties="select,date,page,author,type,wiki,actions" limit="50"}}
+{
+  "meta": {
+    "actions": [{
+      "id": "reviewedUpTo",
+      "name": "Reviewed up to here",
+      "description": "Mark this change and the older ones as reviewed",
+      "icon": "check",
+      "urlProperty": "reviewURL"
+    }]
+  }
+}
+{{/liveData}}
+
+{{html}}
+&lt;div class="antispam-actions"&gt;
+  &lt;input type="submit" form="antispamEvents" name="deleteEvents" value="Delete Selected Events"
+    class="btn btn-danger"/&gt;
+  #if (!$lastEvents.isEmpty())
+    &lt;button type="submit" form="antispamEvents" class="btn btn-default" name="reviewedUpTo"
+      value="$lastEvents.get(0).date.time" id="antispamMarkAllAsReviewed"&gt;Mark all as reviewed&lt;/button&gt;
+  #end
+&lt;/div&gt;
 {{/html}}
 )))
 
-(% id="antispamScanPane" class="tab-pane#if ($scanTab) active#end" role="tabpanel" %)
+(% id="antispamKeywordsTabPane" class="tab-pane#if ($findTab == 'keywords') active#end" role="tabpanel" %)
 (((
-{{include reference="AntiSpam.Code.Scan"/}}
+{{include reference="AntiSpam.Code.FindSpam"/}}
+)))
+
+(% id="antispamUserTabPane" class="tab-pane#if ($findTab == 'user') active#end" role="tabpanel" %)
+(((
+{{include reference="AntiSpam.Code.UserChanges"/}}
 )))
 )))
 )))
-
-
-
-## ----------------------
-## Delete events if asked
-## ----------------------
-#if ("$!request.deleteEvents" == 'Delete Selected Events' &amp;&amp; $validCSRFToken)
-  #foreach ($parameterName in $request.parameterNames)
-    #if ($parameterName.startsWith('event-'))
-      ## Delete matching event
-      #set ($eventId = $stringtool.substringAfter($parameterName, 'event-'))
-      #set ($discard = $services.antispam.deleteEvent($eventId).get())
-    #end
-  #end
-#end
-## -------------------------------------------------------------------
-## Display documents and users matching spam keyword and users entered
-## -------------------------------------------------------------------
-#set ($filterKnownUsers = $request.filterKnownUsers == 'on')
-#set ($filterUserPages = $request.filterUserPages == 'on')
-#set ($filterPlaygrounds = $request.filterPlaygrounds == 'on')
-#set ($filterAntispamPages = $request.filterAntispamPages == 'on')
-#set ($filterCreateEvents = $request.filterCreateEvents == 'on')
-#if (("$!request.query" == '' &amp;&amp; "$!request.user" == '') || "$!request.showas" != '')
-  == Review recent changes ==
-  The changes the checks may have missed. Use the filters to hide the changes that don't need a review.
-
-  #set ($query = $services.antispam.createEventQuery())
-  #if ($onlyNotReviewed &amp;&amp; $reviewedUpTo)
-    #set ($query = $query.after($reviewedUpTo))
-  #end
-  ## Recording the review is a change that doesn't need any review.
-  #set ($query = $query.not().eq('document', 'xwiki:AntiSpam.Code.ReviewState'))
-  ## Only display "Pages" application events since for spam we're only interested in doc modifications
-  #set ($query = $query.eq('application', 'xwiki'))
-  #if ($filterUserPages)
-    #set ($query = $query.not().eq('space', 'XWiki'))
-  #end
-  #if ($filterAntispamPages)
-    ## All the pages of the application: the AntiSpam space and the spaces below it.
-    #set ($query = $query.not().eq('space', 'AntiSpam'))
-    #set ($query = $query.not().startsWith('space', 'AntiSpam.'))
-  #end
-  #if ($filterPlaygrounds)
-    #set ($query = $query.not().eq('wiki', 'playground'))
-    #set ($query = $query.not().eq('wiki', 'xclams'))
-  #end
-  #if ("$!request.wikis" != '')
-    ## TODO: verify this works if the user passes a comma-separated list of wikis
-    #set ($query = $query.not().in('wiki', $request.wikis))
-  #end
-  #if ($filterKnownUsers)
-    #set ($query = $query.not().in('user', $services.antispam.knownUserReferences))
-    ## Use a relative reference so that we can find all superadmin users from all subwikis (there's currently a
-    ## bug in several parts of the XWiki code leading to the superadmin user being stored in the event store,
-    ## resolved on the current wiki, leading to references like "somewiki:XWiki.superadmin").
-    ## This allows to search in the Solr Event store using SimpleEventQuery#endsWith('user', 'XWiki.superadmin').
-    ## TODO: Remove once XWiki is fixed to never store a superadmin user resolved on the current wiki and the
-    ## antispam app parent version has been upgraded to a version containing the fix.
-    ## See for example: https://jira.xwiki.org/browse/XWIKI-21651
-    #set ($query = $query.not().endsWith('user', 'XWiki.superadmin'))
-  #end
-  #if ($filterCreateEvents)
-    #set ($query = $query.eq('type', 'create'))
-  #end
-  #set ($query = $query.addSort('date', 'DESC'))
-  ## Note: the offset comes from the request and thus it's a String, while the event query expects a number.
-  #set ($eventLimit = 50)
-  #set ($eventOffset = $numbertool.toNumber("$!request.offset"))
-  #if (!$eventOffset || $eventOffset &lt; 0)
-    #set ($eventOffset = 0)
-  #end
-  #set ($query = $query.setOffset($eventOffset).setLimit($eventLimit))
-  #displayEventStream($query, true, $filterKnownUsers, $filterUserPages, $filterPlaygrounds, $filterAntispamPages, $filterCreateEvents, $eventOffset, $eventLimit)
-#end
-
-## The actions below need a valid CSRF token.
-#if ($validCSRFToken)
-
-## Starting with XWiki 11.x (don't recall the exact version, $collectionstool was deprecated/removed).
-## Let's support all versions of XWiki.
-#set ($cleanedReferences = $collectiontool.set)
-#if ("$!cleanedReferences" == '')
-  #set ($cleanedReferences = $collectionstool.set)
-#end
-#set ($isCleaningInProgress = "$!request.confirmDelete" != '')
-#if ("$!request.query" != '')
-  == Matching Pages ==
-  Pages containing the search term in their last revisions.
-
-  ## Note: we make sure to surround the query string by quotes to avoid users deleting unwanted pages
-  ## (since searching for example for "mcafee phone" without the quotes will search for documents 
-  ## containing "mcafee" OR "phone").
-  #set ($matchingReferences = $services.antispam.getMatchingDocuments("""$request.query""", 500, 0))
-  #foreach ($matchingReference in $matchingReferences)
-    #displayReference($matchingReference.documentReference, $matchingReference.lastAuthorReference, $isCleaningInProgress)
-    #if ($isCleaningInProgress)
-      #cleanDocument($matchingReference.documentReference, $matchingReference.lastAuthorReference)
-      #set ($discard = $cleanedReferences.add($matchingReference.documentReference))
-    #end
-  #end
-  #if ($matchingReferences.isEmpty())
-    No matching pages
-  #end
-  #set ($lastAuthorReferences = $services.antispam.getLastAuthorReferences($matchingReferences))
-  #displayAndClean($lastAuthorReferences, $isCleaningInProgress)
-#end
-## -------------------------------------------------------------------
-## Display documents modified by user entered in search, if specified
-## -------------------------------------------------------------------
-#if ("$!request.user" != '')
-  #set ($userReference = $services.model.resolveDocument($request.user, 'user'))
-  #displayAndClean([$userReference], $isCleaningInProgress)
-#end
-#end
 )))
 (% class="col-xs-12 col-md-3 antispam-side" %)
 (((
@@ -842,7 +433,9 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
         ['CleanupJob', 'Clean Up Users']])
       &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL("AntiSpam.Code.$job.get(0)"))"&gt;$job.get(1)&lt;/a&gt;:
         #if ($jobStates.get($job.get(0)))on#{else}off#end#if ($job.get(0) == 'CleanupJob') (&lt;a
-          id="antispamCleanUpUsers" href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.Cleanup'))"&gt;clean up now&lt;/a&gt;)#end
+          id="antispamCleanUpUsers" href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.Cleanup'))"&gt;clean up now&lt;/a&gt;)##
+        #elseif ($job.get(0) == 'ScanJob') (&lt;a id="antispamScanNow"
+          href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.Scan'))"&gt;scan now&lt;/a&gt;)#end
         #set ($jobRun = $jobRuns.get($job.get(0)))
         #if ($jobRun)
           &lt;div class="antispam-job-runs"&gt;
@@ -1003,12 +596,18 @@ Links
     </property>
     <property>
       <code>require(['jquery', 'bootstrap'], function($) {
-  $('#onlyNotReviewed, #filterKnownUsers, #filterUserPages, #filterPlaygrounds, #filterAntispamPages,'
-    + ' #filterCreateEvents').change(function() {
-      // Go back to the first page of events since a different filter means a different list of events.
-      $('#eventsOffset').val(0);
-      $('#events').submit();
+  // Apply the filters of the recent changes as soon as they are changed.
+  $('#antispamEventFilters input[type=checkbox]').change(function() {
+    $('#antispamEventFilters').submit();
+  });
+  // The rows of the recent changes are displayed by the Live Data, outside of the form deleting the selected changes,
+  // so add them to the form when it's submitted.
+  var eventsForm = $('#antispamEvents');
+  eventsForm.on('submit', function() {
+    $('#antispamEventsTable input[name=event]:checked').each(function() {
+      $('&lt;input type="hidden" name="event"/&gt;').val(this.value).appendTo(eventsForm);
     });
+  });
   // Tell assistive technologies which tab is selected, and move between the tabs with the arrow keys.
   $('.antispam-panel [role=tab]').on('shown.bs.tab', function(event) {
     $(event.target).attr({'aria-selected': 'true', 'tabindex': null});
@@ -1225,7 +824,7 @@ a.antispam-card:focus {
   .tab-content {
     padding: 16px;
   }
-  // The scan form, included from AntiSpam.Code.Scan.
+  // The search form, included from AntiSpam.Code.FindSpam.
   .xform dt label {
     text-transform: none;
     font-weight: normal;
@@ -1286,42 +885,6 @@ a.antispam-card:focus {
   color: @text-muted;
   font-size: 13px;
 }
-.antispam-table {
-  border: 1px solid @gray-lighter;
-  border-radius: 4px;
-  overflow-x: auto;
-  .table {
-    margin: 0;
-  }
-  td {
-    overflow-wrap: anywhere;
-  }
-  // The Page and Author columns, which hold long names, must not shrink to a few letters.
-  td:nth-child(3),
-  td:nth-child(4) {
-    min-width: 12em;
-  }
-  th {
-    background-color: @well-bg;
-    font-size: 12px;
-    text-transform: uppercase;
-  }
-}
-.antispam-nowrap {
-  white-space: nowrap;
-}
-// Same look as the row actions of the Live Data tables.
-.antispam-row-action.btn-link {
-  border: 0;
-  padding: 0;
-  color: @text-muted;
-  white-space: nowrap;
-  // Keep the whole label inside the table cell, which can be sized before the icon image is loaded.
-  min-width: max-content;
-}
-.antispam-row-action-name {
-  margin-left: .25em;
-}
 .antispam-side-panel {
   border: 1px solid @gray-lighter;
   border-radius: 4px;
@@ -1359,6 +922,22 @@ a.antispam-card:focus {
   background-color: @brand-warning;
   // White on the warning color doesn't have enough contrast.
   color: @text-color;
+}
+.antispam-badge-protected {
+  background-color: @gray-lighter;
+  color: @text-color;
+}
+// The pages found by a search for spam, grouped by author.
+.antispam-author-matches {
+  margin-bottom: 12px;
+  .antispam-author label {
+    font-weight: normal;
+    margin: 0;
+  }
+}
+.antispam-matched-content {
+  color: @text-muted;
+  font-size: 12px;
 }
 </code>
     </property>
