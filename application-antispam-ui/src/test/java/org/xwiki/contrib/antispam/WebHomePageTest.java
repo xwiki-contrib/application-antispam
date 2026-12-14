@@ -167,11 +167,11 @@ class WebHomePageTest extends PageTest
 
         renderHTMLPage(WEB_HOME_REFERENCE);
 
-        // The lists that the checks update when they find spam are in the AntiSpam.Code space.
-        for (String space : List.of("AntiSpam", "AntiSpam.Code", "AntiSpam.Code.SpamLog")) {
-            assertTrue(query.getConditions().contains(new CompareQueryCondition("space", space, CompareType.EQUALS,
-                true)), query.getConditions().toString());
-        }
+        // All the spaces of the application are hidden, e.g. AntiSpam.Code where the checks update the lists.
+        assertTrue(query.getConditions().contains(new CompareQueryCondition("space", "AntiSpam", CompareType.EQUALS,
+            true)), query.getConditions().toString());
+        assertTrue(query.getConditions().contains(new CompareQueryCondition("space", "AntiSpam.",
+            CompareType.STARTS_WITH, true)), query.getConditions().toString());
     }
 
     @Test

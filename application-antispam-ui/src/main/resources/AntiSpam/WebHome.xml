@@ -663,9 +663,9 @@
     #set ($query = $query.not().eq('space', 'XWiki'))
   #end
   #if ($filterAntispamPages)
+    ## All the pages of the application: the AntiSpam space and the spaces below it.
     #set ($query = $query.not().eq('space', 'AntiSpam'))
-    #set ($query = $query.not().eq('space', 'AntiSpam.Code'))
-    #set ($query = $query.not().eq('space', 'AntiSpam.Code.SpamLog'))
+    #set ($query = $query.not().startsWith('space', 'AntiSpam.'))
   #end
   #if ($filterPlaygrounds)
     #set ($query = $query.not().eq('wiki', 'playground'))
