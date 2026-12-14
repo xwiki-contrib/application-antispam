@@ -94,6 +94,20 @@ public interface SpamCleaner
         throws AntiSpamException;
 
     /**
+     * Find all the pages changed by an author, other than their own profile, in all the wikis: the pages they created
+     * or changed last, the pages of their events and the pages holding one of their revisions, even when someone else
+     * changed the page afterwards.
+     *
+     * @param authorReference the author whose changes to find
+     * @param limit the maximum number of pages in each of the two sets returned
+     * @return the pages changed by the author, split by how their changes can be removed
+     * @throws AntiSpamException if the pages cannot be found
+     * @since 1.14
+     */
+    @Unstable
+    AuthorChanges getChanges(DocumentReference authorReference, int limit) throws AntiSpamException;
+
+    /**
      * @param elapsedDays the minimum number of days since the users have been disabled
      * @return the users disabled because they contributed spam (and not enabled again since) for more than the passed
      *         number of days, except the protected users: the users deleted by the cleanup
@@ -105,8 +119,10 @@ public interface SpamCleaner
 
     /**
      * Removes all the traces of a spammer from the wiki and its subwikis, as done when cleaning the results of a
-     * search for the user on the AntiSpam home page: their changes to the pages they created or last modified
-     * (deleting the pages that only hold their changes), their profile with its history, and their events. Nothing is
+     * search for the user on the AntiSpam home page: their changes to the pages that nobody else changed after them
+     * (deleting the pages that only hold their changes), their profile with its history, and their events. The pages
+     * that someone else changed afterwards are left untouched, to be cleaned by hand (see
+     * {@link #getChanges(DocumentReference, int)}). Nothing is
      * moved to the recycle bin and no event is recorded, so that the wiki looks as if the spam had never been there.
      * This cannot be undone.
      *
@@ -121,8 +137,7 @@ public interface SpamCleaner
     /**
      * @param authorReference the reference to the user to check
      * @return {@code true} if the user has changed pages other than their own profile, according to the event stream
-     *         or to the pages they created or last modified, i.e. when purging them could delete content that isn't
-     *         spam
+     *         or to the pages holding their changes, i.e. when purging them could delete content that isn't spam
      * @throws AntiSpamException if an error occurs
      * @since 1.14
      */

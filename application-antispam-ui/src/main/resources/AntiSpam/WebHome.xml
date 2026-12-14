@@ -348,12 +348,15 @@
   ## - We don't want to list pages modified by Admin authors
   ## - We don't want to list events done by Admin authors
   == Related Pages ==
-  Pages created or last modified by the listed authors above (excluding Admin ones and authors with no profile page).
+  Pages changed by the listed authors above (excluding Admin ones and authors with no profile page).
 
   #set ($itemCounter = 0)
+  ## A set, since several authors can have changed the same page.
+  #set ($documentsToCleanByHand = $collectiontool.getSortedSet())
   #foreach ($validAuthorReference in $validAuthorReferences)
-    #set ($documentReferences = $services.antispam.getDocumentsForAuthor($validAuthorReference, 500, 0))
-    #foreach ($documentReference in $documentReferences)
+    #set ($authorChanges = $services.antispam.getChanges($validAuthorReference, 500))
+    #set ($discard = $documentsToCleanByHand.addAll($authorChanges.documentsChangedAfterwards))
+    #foreach ($documentReference in $authorChanges.cleanableDocuments)
       ## Only handle pages that were not matching above as those have already been taken care of!
       #if (!$cleanedReferences.contains($documentReference))
         #set ($itemCounter = $itemCounter + 1)
@@ -367,6 +370,18 @@
   #end
   #if ($itemCounter == 0)
     No related pages
+  #end
+  #if (!$documentsToCleanByHand.isEmpty())
+
+  (% id="antispamCleanByHand" %)
+  == Pages to Clean by Hand ==
+  Pages changed by the listed authors above, then by someone else: they're not cleaned automatically since the later changes would keep the spam. Clean them from their history.
+
+    #foreach ($documentToClean in $documentsToCleanByHand)
+      #set ($escapedReference = $services.rendering.escape($services.model.serialize($documentToClean, 'default'), 'xwiki/2.1'))
+      ## Link labels are parsed again as wiki syntax, hence the double escaping.
+      * [[$services.rendering.escape($escapedReference, 'xwiki/2.1')&gt;&gt;doc:$escapedReference||queryString="viewer=history"]]
+    #end
   #end
   == Events ==
   Events from authors listed above (excluding Admin ones and authors with no profile page).

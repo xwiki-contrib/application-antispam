@@ -41,6 +41,7 @@ import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.component.manager.ComponentLookupException;
 import org.xwiki.component.manager.ComponentManager;
+import org.xwiki.contrib.antispam.AuthorChanges;
 import org.xwiki.contrib.antispam.MatchingReference;
 import org.xwiki.contrib.antispam.SpamChecker;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
@@ -174,6 +175,23 @@ public class AntiSpamScriptService implements ScriptService
     {
         checkForProgrammingRights();
         this.cleaner.cleanDocument(documentReference, authorReferences, skipActivityStream);
+    }
+
+    /**
+     * See {@link SpamCleaner#getChanges(DocumentReference, int)}.
+     *
+     * @param authorReference the author whose changes to find
+     * @param limit the maximum number of pages in each of the two sets returned
+     * @return the pages changed by the author, other than their profile, split by how their changes can be removed
+     * @throws AntiSpamException if the current author doesn't have Programming Rights or the pages cannot be found
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public AuthorChanges getChanges(DocumentReference authorReference, int limit) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        return this.cleaner.getChanges(authorReference, limit);
     }
 
     /**

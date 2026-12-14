@@ -19,9 +19,13 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
@@ -35,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.xwiki.component.manager.ComponentManager;
+import org.xwiki.contrib.antispam.AuthorChanges;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.eventstream.Event;
@@ -42,7 +47,10 @@ import org.xwiki.eventstream.EventSearchResult;
 import org.xwiki.eventstream.EventStore;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
+import org.xwiki.model.reference.EntityReferenceSerializer;
+import org.xwiki.model.reference.WikiReference;
 import org.xwiki.query.Query;
+import org.xwiki.query.QueryException;
 import org.xwiki.query.QueryManager;
 import org.xwiki.search.solr.internal.api.FieldUtils;
 import org.xwiki.test.junit5.mockito.ComponentTest;
@@ -53,13 +61,18 @@ import org.xwiki.wiki.descriptor.WikiDescriptorManager;
 
 import com.xpn.xwiki.XWiki;
 import com.xpn.xwiki.XWikiContext;
+import com.xpn.xwiki.criteria.api.XWikiCriteriaService;
 import com.xpn.xwiki.doc.XWikiDocument;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -116,13 +129,50 @@ class DefaultSpamCleanerTest
     @MockComponent
     private EventStore eventStore;
 
+    @MockComponent
+    @Named("current")
+    private DocumentReferenceResolver<String> currentReferenceResolver;
+
+    @MockComponent
+    private EntityReferenceSerializer<String> serializer;
+
+    @MockComponent
+    @Named("compactwiki")
+    private EntityReferenceSerializer<String> compactWikiSerializer;
+
     private Query query;
+
+    /**
+     * The pages holding revisions of the spammer, with their locale, by wiki, in the order of the database.
+     */
+    private final Map<String, List<Object[]>> revisions = new HashMap<>();
+
+    /**
+     * The pages that someone else changed after the spammer, by wiki.
+     */
+    private final Map<String, Set<String>> changedAfterwards = new HashMap<>();
+
+    private final List<List<String>> boundAuthors = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception
     {
         this.query = mock(Query.class);
         when(this.queryManager.createQuery(any(), eq(Query.XWQL))).thenReturn(this.query);
+        when(this.queryManager.createQuery(startsWith("select distinct doc.fullName, doc.language from XWikiDocument"),
+            eq(Query.HQL))).then(invocation -> mockRevisionQuery(false));
+        when(this.queryManager.createQuery(contains("other.date >= rcs.date"), eq(Query.HQL)))
+            .then(invocation -> mockRevisionQuery(true));
+        when(this.wikiDescriptorManager.getAllIds()).thenReturn(List.of("xwiki", "subwiki"));
+        // The pages are in the Main space, unless their full name says otherwise.
+        when(this.currentReferenceResolver.resolve(any(), any())).then(invocation -> {
+            String[] fullName = invocation.<String>getArgument(0).split("\\.");
+            return new DocumentReference(invocation.<WikiReference>getArgument(1).getName(),
+                fullName.length > 1 ? fullName[0] : "Main", fullName[fullName.length - 1]);
+        });
+        when(this.serializer.serialize(INACTIVE_REFERENCE)).thenReturn("xwiki:XWiki.Inactive");
+        when(this.compactWikiSerializer.serialize(INACTIVE_REFERENCE, INACTIVE_REFERENCE)).thenReturn("XWiki.Inactive");
+        when(this.eventStore.search(any())).then(invocation -> emptyEventSearchResult());
         for (DocumentReference reference : List.of(INACTIVE_REFERENCE, CONTRIBUTOR_REFERENCE, PROTECTED_REFERENCE,
             OWNER_REFERENCE))
         {
@@ -200,11 +250,12 @@ class DefaultSpamCleanerTest
         // Solr only finds the profile of the spammer, which is deleted with the user.
         mockDocumentsForAuthor(INACTIVE_REFERENCE);
         Event event = mock(Event.class);
-        EventSearchResult firstBatch = mock(EventSearchResult.class);
-        when(firstBatch.stream()).thenReturn(Stream.of(event));
-        EventSearchResult lastBatch = mock(EventSearchResult.class);
-        when(lastBatch.stream()).thenReturn(Stream.empty());
-        when(this.eventStore.search(any())).thenReturn(firstBatch, lastBatch);
+        EventSearchResult batch = mock(EventSearchResult.class);
+        when(batch.stream()).thenReturn(Stream.of(event));
+        // The events are searched to find the pages of the spammer, then deleted by batches until there's none left.
+        EventSearchResult noEvent = emptyEventSearchResult();
+        EventSearchResult noEventLeft = emptyEventSearchResult();
+        when(this.eventStore.search(any())).thenReturn(noEvent, batch, noEventLeft);
         when(this.eventStore.deleteEvent(event)).thenReturn(CompletableFuture.completedFuture(Optional.of(event)));
 
         assertTrue(this.cleaner.purgeAuthor(INACTIVE_REFERENCE));
@@ -232,13 +283,163 @@ class DefaultSpamCleanerTest
         // According to the event stream.
         assertTrue(this.cleaner.hasContributedOutsideProfile(CONTRIBUTOR_REFERENCE));
 
-        // According to the pages the user created or last modified, when the events are missing.
-        mockDocumentsForAuthor(INACTIVE_REFERENCE, new DocumentReference("xwiki", "Main", "Page"));
-        assertTrue(this.cleaner.hasContributedOutsideProfile(INACTIVE_REFERENCE));
-
         // Only their own profile.
+        mockXWiki(INACTIVE_REFERENCE);
         mockDocumentsForAuthor(INACTIVE_REFERENCE);
+        addRevision("xwiki", "XWiki.Inactive", "");
         assertFalse(this.cleaner.hasContributedOutsideProfile(INACTIVE_REFERENCE));
+
+        // According to their revisions, when the events are missing, even when their profile comes first.
+        addRevision("xwiki", "Page", "");
+        assertTrue(this.cleaner.hasContributedOutsideProfile(INACTIVE_REFERENCE));
+    }
+
+    @Test
+    void getChanges() throws Exception
+    {
+        mockXWiki(INACTIVE_REFERENCE);
+        XWikiContext xcontext = this.contextProvider.get();
+        XWiki xwiki = xcontext.getWiki();
+        // Their revisions, in all the wikis.
+        addRevision("xwiki", "Clean", "");
+        addRevision("xwiki", "Shared", "");
+        addRevision("subwiki", "Sub", "");
+        // Someone else changed a page after them.
+        this.changedAfterwards.put("xwiki", Set.of("Shared"));
+        // They changed a translation, whose revisions are cleaned by hand.
+        addRevision("xwiki", "Translated", "fr");
+        // Pages found without their revisions (e.g. deleted): only cleanable when they changed them last.
+        DocumentReference lastChangedReference = new DocumentReference("xwiki", "Main", "LastChanged");
+        DocumentReference otherReference = new DocumentReference("xwiki", "Main", "ChangedByOther");
+        DocumentReference eventReference = new DocumentReference("xwiki", "Main", "Event");
+        mockDocument(xwiki, xcontext, lastChangedReference, INACTIVE_REFERENCE);
+        mockDocument(xwiki, xcontext, otherReference, CONTRIBUTOR_REFERENCE);
+        mockDocument(xwiki, xcontext, eventReference, INACTIVE_REFERENCE);
+        mockDocumentsForAuthor(INACTIVE_REFERENCE, lastChangedReference, otherReference);
+        Event event = mock(Event.class);
+        when(event.getDocument()).thenReturn(eventReference);
+        EventSearchResult events = mock(EventSearchResult.class);
+        when(events.stream()).thenReturn(Stream.of(event));
+        when(this.eventStore.search(any())).thenReturn(events);
+
+        AuthorChanges changes = this.cleaner.getChanges(INACTIVE_REFERENCE, 500);
+
+        assertEquals(Set.of(new DocumentReference("xwiki", "Main", "Clean"), new DocumentReference("subwiki", "Main",
+            "Sub"), lastChangedReference, eventReference), changes.getCleanableDocuments());
+        assertEquals(Set.of(new DocumentReference("xwiki", "Main", "Shared"),
+            new DocumentReference("xwiki", "Main", "Translated"), otherReference),
+            changes.getDocumentsChangedAfterwards());
+        // The revision authors are serialized relatively to the wiki of the page.
+        assertTrue(this.boundAuthors.contains(List.of("xwiki:XWiki.Inactive", "XWiki.Inactive")));
+        assertTrue(this.boundAuthors.contains(List.of("xwiki:XWiki.Inactive")));
+    }
+
+    @Test
+    void getChangesWithALimitDoesNotTakeTheChangedPagesForCleanable() throws Exception
+    {
+        mockXWiki(INACTIVE_REFERENCE);
+        mockDocumentsForAuthor();
+        addRevision("xwiki", "First", "");
+        addRevision("xwiki", "Second", "");
+        this.changedAfterwards.put("xwiki", Set.of("First", "Second"));
+
+        AuthorChanges changes = this.cleaner.getChanges(INACTIVE_REFERENCE, 1);
+
+        // Both pages have been changed by someone else, even if only one of them is returned.
+        assertTrue(changes.getCleanableDocuments().isEmpty());
+        assertEquals(1, changes.getDocumentsChangedAfterwards().size());
+    }
+
+    @Test
+    void getChangesWithoutLimit() throws Exception
+    {
+        assertTrue(this.cleaner.getChanges(INACTIVE_REFERENCE, 0).isEmpty());
+
+        verify(this.queryManager, never()).createQuery(any(), any());
+    }
+
+    @Test
+    void purgeAuthorOnlyCleansThePagesNobodyChangedAfterwards() throws Exception
+    {
+        XWikiDocument profile = mockXWiki(INACTIVE_REFERENCE);
+        when(profile.isNew()).thenReturn(true);
+        mockDocumentsForAuthor();
+        addRevision("xwiki", "Clean", "");
+        addRevision("xwiki", "Shared", "");
+        this.changedAfterwards.put("xwiki", Set.of("Shared"));
+        XWikiContext xcontext = this.contextProvider.get();
+        XWiki xwiki = xcontext.getWiki();
+        DocumentReference cleanReference = new DocumentReference("xwiki", "Main", "Clean");
+        DocumentReference sharedReference = new DocumentReference("xwiki", "Main", "Shared");
+        // A page with a single revision, of the spammer: deleted.
+        XWikiDocument cleanDocument = mock(XWikiDocument.class);
+        when(xwiki.getDocument(cleanReference, xcontext)).thenReturn(cleanDocument);
+        when(cleanDocument.getAuthorReference()).thenReturn(INACTIVE_REFERENCE);
+        XWikiCriteriaService criteriaService = mock(XWikiCriteriaService.class, RETURNS_DEEP_STUBS);
+        when(xwiki.getCriteriaService(xcontext)).thenReturn(criteriaService);
+
+        assertTrue(this.cleaner.purgeAuthor(INACTIVE_REFERENCE));
+
+        verify(xwiki).deleteAllDocuments(cleanDocument, false, xcontext);
+        verify(xwiki, never()).getDocument(sharedReference, xcontext);
+    }
+
+    private void addRevision(String wiki, String fullName, String locale)
+    {
+        this.revisions.computeIfAbsent(wiki, key -> new ArrayList<>()).add(new Object[] { fullName, locale });
+    }
+
+    /**
+     * A query on the revisions, answering from {@link #revisions} and {@link #changedAfterwards}, honoring the wiki,
+     * the limit and the pages it's given.
+     */
+    private Query mockRevisionQuery(boolean afterwards) throws QueryException
+    {
+        Query revisionQuery = mock(Query.class);
+        String[] wiki = new String[1];
+        int[] limit = { -1 };
+        List<Object> pages = new ArrayList<>();
+        when(revisionQuery.setWiki(any())).then(invocation -> {
+            wiki[0] = invocation.getArgument(0);
+            return revisionQuery;
+        });
+        when(revisionQuery.setLimit(anyInt())).then(invocation -> {
+            limit[0] = invocation.getArgument(0);
+            return revisionQuery;
+        });
+        when(revisionQuery.bindValue(any(String.class), any())).then(invocation -> {
+            if ("pages".equals(invocation.getArgument(0))) {
+                pages.addAll(invocation.getArgument(1));
+            } else {
+                this.boundAuthors.add(invocation.getArgument(1));
+            }
+            return revisionQuery;
+        });
+        when(revisionQuery.execute()).then(invocation -> {
+            Stream<Object> results;
+            if (afterwards) {
+                results = pages.stream().filter(this.changedAfterwards.getOrDefault(wiki[0], Set.of())::contains);
+            } else {
+                results = this.revisions.getOrDefault(wiki[0], List.of()).stream().map(Object.class::cast);
+            }
+            return results.limit(limit[0] < 0 ? Long.MAX_VALUE : limit[0]).toList();
+        });
+        return revisionQuery;
+    }
+
+    private void mockDocument(XWiki xwiki, XWikiContext xcontext, DocumentReference reference,
+        DocumentReference authorReference) throws Exception
+    {
+        XWikiDocument document = mock(XWikiDocument.class);
+        when(document.getAuthorReference()).thenReturn(authorReference);
+        when(xwiki.getDocument(reference, xcontext)).thenReturn(document);
+    }
+
+    private EventSearchResult emptyEventSearchResult()
+    {
+        EventSearchResult result = mock(EventSearchResult.class);
+        when(result.stream()).thenReturn(Stream.empty());
+        return result;
     }
 
     private XWikiDocument mockXWiki(DocumentReference userReference) throws Exception

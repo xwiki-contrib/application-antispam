@@ -346,13 +346,13 @@ class AntiSpamIT
         // Verify the Matched Authors (the error macro outputs an "Error" text alternative for its icon)
         assertEquals("xwiki:XWiki.spamuser\nxwiki:XWiki.superadmin\nError\nExcluded for safety since the user has "
             + "protected access to the page", home.getMatchedAuthorsText());
-        // Verify the Matched Related Pages
+        // Verify the Matched Related Pages: the pages changed by the spammer, except their profile, deleted with them,
+        // and the page that the admin changed afterwards, to clean by hand.
         assertEquals(relatedReference + "\n"
             + spamHotlineReference + "\n"
-            + spamInContentReference + "\n"
             + spamInTitleReference + "\n"
-            + spamXObjectReference + "\n"
-            + "xwiki:XWiki.spamuser" , home.getMatchedRelatedPagesText());
+            + spamXObjectReference, home.getMatchedRelatedPagesText());
+        assertEquals(spamInContentReference.toString(), home.getPagesToCleanByHandText());
         // Verify the Matched Activity Stream
         List<String> asTexts = Arrays.asList(StringUtils.split(home.getMatchedActivityStreamText(), "\n "));
         assertTrue(asTexts.size() >= 7);

@@ -149,12 +149,9 @@ $domain
     #set ($currentStatus = "$!entry.getValue('status')")
     #if ($purgeConfirmationNeeded)
       #set ($spamAuthorString = $services.model.serialize($spamAuthorReference, 'default'))
-      #set ($purgedDocuments = [])
-      #foreach ($purgedDocument in $services.antispam.getDocumentsForAuthor($spamAuthorReference, 500, 0))
-        #if (!$purgedDocument.equals($spamAuthorReference))
-          #set ($discard = $purgedDocuments.add($purgedDocument))
-        #end
-      #end
+      #set ($spamAuthorChanges = $services.antispam.getChanges($spamAuthorReference, 500))
+      #set ($purgedDocuments = $spamAuthorChanges.cleanableDocuments)
+      #set ($documentsToCleanByHand = $spamAuthorChanges.documentsChangedAfterwards)
       #set ($eventQuery = $services.antispam.createEventQuery())
       #set ($eventQuery = $eventQuery.eq('user', $spamAuthorString))
       #set ($eventQuery = $eventQuery.setLimit(500))
@@ -174,6 +171,18 @@ $domain
                   #set ($purgedDocumentString = $services.model.serialize($purgedDocument, 'default'))
                   &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($purgedDocument))"&gt;##
 $escapetool.xml($purgedDocumentString)&lt;/a&gt;&lt;/li&gt;
+                #end
+              &lt;/ul&gt;
+            &lt;/li&gt;
+          #end
+          #if (!$documentsToCleanByHand.isEmpty())
+            &lt;li&gt;except their changes to these pages, which someone else changed afterwards: clean them by hand,
+              from their history:
+              &lt;ul id="spamLogEntryCleanByHand"&gt;
+                #foreach ($documentToClean in $documentsToCleanByHand)
+                  #set ($documentToCleanString = $services.model.serialize($documentToClean, 'default'))
+                  &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentToClean, 'view', 'viewer=history'))"&gt;##
+$escapetool.xml($documentToCleanString)&lt;/a&gt;&lt;/li&gt;
                 #end
               &lt;/ul&gt;
             &lt;/li&gt;
