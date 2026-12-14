@@ -41,8 +41,7 @@
 {{velocity}}
 #set ($scanJobStatus = $services.antispam.currentScanJobStatus)
 #set ($scanJobRunning = "$!scanJobStatus" != '' &amp;&amp; $scanJobStatus.state != 'FINISHED')
-#set ($scanTestKeywords = "$!request.testKeywords" != '')
-#set ($scanRequested = ("$!request.scan" != '' || $scanTestKeywords) &amp;&amp; $services.csrf.isTokenValid($request.form_token))
+#set ($scanRequested = "$!request.scan" != '' &amp;&amp; $services.csrf.isTokenValid($request.form_token))
 ## Only one scan runs at a time: tell the admins who ask for another one that theirs isn't started.
 #set ($scanAlreadyRunning = $scanJobRunning &amp;&amp; $scanRequested)
 #if (!$scanJobRunning &amp;&amp; $scanRequested)
@@ -58,11 +57,7 @@
     #set ($scanSince = $datetool.toDate($mathtool.sub($datetool.systemTime,
       $mathtool.mul($scanDays.intValue(), 86400000))))
   #end
-  #if ($scanTestKeywords)
-    #set ($scanJob = $services.antispam.testKeywords($request.keywords, $scanSince, $scanProfilesOnly))
-  #else
-    #set ($scanJob = $services.antispam.scan($scanSince, $scanProfilesOnly))
-  #end
+  #set ($scanJob = $services.antispam.scan($scanSince, $scanProfilesOnly))
   #set ($scanJobStatus = $scanJob.status)
   #set ($scanJobRunning = true)
 #end
@@ -72,14 +67,12 @@ The pages modified during the last 2 days are scanned every day, and all the use
 
 {{html}}
 #if ($scanAlreadyRunning)
-  &lt;div class="box warningmessage"&gt;Another scan (or keywords test) is already running, so yours hasn't been started:
+  &lt;div class="box warningmessage"&gt;Another scan is already running, so yours hasn't been started:
     start it again once this one is done.&lt;/div&gt;
 #end
 #if ($scanJobRunning)
   &lt;p&gt;Scanning...&lt;/p&gt;
 #else
-  ## Post to the page without the parameters of the current URL (e.g. the keywords tested last), which would
-  ## override the values of the form.
   &lt;form id="scan" class="xform" method="post" action="$escapetool.xml($doc.getURL())"&gt;
     &lt;dl&gt;
       &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="changes" checked="checked"/&gt;
@@ -87,26 +80,17 @@ The pages modified during the last 2 days are scanned every day, and all the use
         &lt;input type="number" name="days" value="7" min="1" aria-label="Number of days"/&gt; days&lt;/dt&gt;
       &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="profiles"/&gt; All user profiles&lt;/label&gt;&lt;/dt&gt;
       &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="all"/&gt; All pages&lt;/label&gt;&lt;/dt&gt;
-      &lt;dt&gt;&lt;label for="keywords"&gt;Spam keywords to test&lt;/label&gt;
-        &lt;span class="xHint"&gt;List the pages matching these keywords, among the pages selected above (one regular
-        expression per line, as in the spam keywords page), without disabling nor logging anything, to make sure that
-        new keywords don't match legitimate content before adding them.&lt;/span&gt;&lt;/dt&gt;
-      &lt;dd&gt;&lt;textarea id="keywords" name="keywords" rows="5"&gt;$!escapetool.xml($request.keywords)&lt;/textarea&gt;&lt;/dd&gt;
     &lt;/dl&gt;
     ## Display the scan tab of the home page, which includes this page, once the scan is started.
     &lt;input type="hidden" name="findTab" value="scan"/&gt;
     ## CSRF protection
     &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
     &lt;input type="submit" name="scan" value="Scan" class="btn btn-primary"/&gt;
-    &lt;input type="submit" name="testKeywords" value="Test Keywords" class="btn btn-default"/&gt;
   &lt;/form&gt;
   #if ("$!scanJobStatus" != '')
     ## Display the messages of the last scan, since they list the pages found.
     #set ($scanLastRequest = $scanJobStatus.request)
     #set ($scanLastRun = 'Last scan')
-    #if ("$!scanLastRequest.testedKeywords" != '')
-      #set ($scanLastRun = 'Last keywords test')
-    #end
     #if ($scanLastRequest.profilesOnly)
       #set ($scanLastScope = 'of all the user profiles')
     #elseif ($scanLastRequest.since)
@@ -141,11 +125,8 @@ The pages modified during the last 2 days are scanned every day, and all the use
 #end
 #if ($scanJobRunning)
   #set ($discard = $xwiki.jsx.use('AntiSpam.Code.Scan'))
-  ## The URL displaying the results once the scan is done, keeping the keywords being tested.
+  ## The URL displaying the results once the scan is done.
   #set ($scanDoneParameters = {'findTab': 'scan'})
-  #if ($scanTestKeywords)
-    #set ($discard = $scanDoneParameters.put('keywords', "$!request.keywords"))
-  #end
   &lt;div class="antispam-job-running"
     data-done-url="$escapetool.xml($doc.getURL('view', $escapetool.url($scanDoneParameters)))"&gt;
   #displayJobStatus($scanJobStatus)

@@ -339,7 +339,6 @@ class AntiSpamScriptServiceTest
 
         // A form submitted twice doesn't start a second scan: the running one is followed instead.
         assertSame(runningJob, this.scriptService.scan(null, false));
-        assertSame(runningJob, this.scriptService.testKeywords("casino", null, false));
 
         verify(this.jobExecutor, never()).execute(any(), any());
     }
@@ -380,32 +379,6 @@ class AntiSpamScriptServiceTest
     {
         AntiSpamException exception =
             assertThrows(AntiSpamException.class, () -> this.scriptService.scan(null, false));
-
-        assertEquals("You need Programming Rights to access this api", exception.getMessage());
-        verifyNoInteractions(this.jobExecutor);
-    }
-
-    @Test
-    void testKeywords() throws Exception
-    {
-        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
-        Job job = mock(Job.class);
-        when(this.jobExecutor.execute(eq(SpamScanRequest.JOB_TYPE), any())).thenReturn(job);
-
-        assertSame(job, this.scriptService.testKeywords("casino", null, false));
-
-        ArgumentCaptor<SpamScanRequest> requestCaptor = ArgumentCaptor.forClass(SpamScanRequest.class);
-        verify(this.jobExecutor).execute(eq(SpamScanRequest.JOB_TYPE), requestCaptor.capture());
-        assertEquals("casino", requestCaptor.getValue().getTestedKeywords());
-        assertNull(requestCaptor.getValue().getSince());
-        assertFalse(requestCaptor.getValue().isProfilesOnly());
-    }
-
-    @Test
-    void testKeywordsWhenNoProgrammingRights()
-    {
-        AntiSpamException exception =
-            assertThrows(AntiSpamException.class, () -> this.scriptService.testKeywords("casino", null, false));
 
         assertEquals("You need Programming Rights to access this api", exception.getMessage());
         verifyNoInteractions(this.jobExecutor);

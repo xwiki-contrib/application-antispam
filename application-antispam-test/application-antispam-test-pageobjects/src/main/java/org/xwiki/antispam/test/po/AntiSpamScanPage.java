@@ -27,7 +27,7 @@ import org.openqa.selenium.WebElement;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
- * Represents the tab of the AntiSpam home page scanning pages for spam and testing spam keywords.
+ * Represents the tab of the AntiSpam home page scanning pages for spam.
  *
  * @version $Id$
  * @since 1.14
@@ -55,23 +55,11 @@ public class AntiSpamScanPage extends ViewPage
      */
     public AntiSpamScanPage scanRecentChanges(int days)
     {
-        return submit(days, null);
+        return submit(days);
     }
 
     /**
-     * List the pages modified during the last days that match spam keywords, and wait for the end of the listing.
-     *
-     * @param keywords the spam keywords to test
-     * @param days the number of days
-     * @return the scan page, once the listing is finished
-     */
-    public AntiSpamScanPage testKeywords(String keywords, int days)
-    {
-        return submit(days, keywords);
-    }
-
-    /**
-     * @return the messages of the last scan (e.g. the pages matching the keywords tested)
+     * @return the messages of the last scan (e.g. the pages where spam has been found)
      */
     public List<String> getLastScanMessages()
     {
@@ -79,18 +67,15 @@ public class AntiSpamScanPage extends ViewPage
             .collect(Collectors.toList());
     }
 
-    private AntiSpamScanPage submit(int days, String keywords)
+    private AntiSpamScanPage submit(int days)
     {
         WebElement form = getDriver().findElement(FORM);
         form.findElement(By.cssSelector("input[name='scope'][value='changes']")).click();
         WebElement daysInput = form.findElement(By.name("days"));
         daysInput.clear();
         daysInput.sendKeys(String.valueOf(days));
-        if (keywords != null) {
-            form.findElement(By.name("keywords")).sendKeys(keywords);
-        }
         getDriver().addPageNotYetReloadedMarker();
-        form.findElement(By.name(keywords == null ? "scan" : "testKeywords")).click();
+        form.findElement(By.name("scan")).click();
         getDriver().waitUntilPageIsReloaded();
         // The form is displayed again once the job is finished, with the result of the job once it's stored.
         getDriver().waitUntilCondition(driver -> {
