@@ -542,11 +542,8 @@ public class AntiSpamScriptService implements ScriptService
     public Job cleanUp() throws AntiSpamException
     {
         checkForProgrammingRights();
-        try {
-            return this.jobExecutor.execute(SpamCleanupRequest.JOB_TYPE, new SpamCleanupRequest());
-        } catch (Exception e) {
-            throw new AntiSpamException("Failed to start the user cleanup job", e);
-        }
+        return startJob(SpamCleanupRequest.JOB_TYPE, new SpamCleanupRequest(),
+            "Failed to start the user cleanup job");
     }
 
     /**
