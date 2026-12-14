@@ -182,7 +182,10 @@ public class SimpleSpamCheckerListener implements EventListener
                     + "Found spam: [%s]", documentReference, userReference, builder);
             }
         } else {
-            message = String.format("The update of [%s] has been cancelled since it contains spam.", documentReference);
+            // Plain words, since this message is displayed in the editor, to users who may have been caught by
+            // mistake.
+            message = "Your change looks like spam and hasn't been saved. If this is a mistake, please contact an "
+                + "administrator.";
         }
         return message;
     }

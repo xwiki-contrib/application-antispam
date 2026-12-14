@@ -244,8 +244,9 @@ class SimpleSpamCheckerListenerTest
         this.listener.onEvent(event, profile, xcontext);
 
         assertTrue(event.isCanceled());
-        assertEquals("The update of [userwiki:userspace.userpage] has been cancelled since it contains spam.",
-            event.getReason());
+        // No technical detail nor matching rule for the users who aren't protected.
+        assertEquals("Your change looks like spam and hasn't been saved. If this is a mistake, please contact an "
+            + "administrator.", event.getReason());
         verify(this.model).disableUser(userReference);
         verify(this.model).logDisabledUser(userReference);
         SpamLogEntry entry = getLogEntry();
