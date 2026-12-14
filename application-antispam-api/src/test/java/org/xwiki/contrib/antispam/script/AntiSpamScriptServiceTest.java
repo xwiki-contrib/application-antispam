@@ -24,11 +24,13 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.xwiki.component.manager.ComponentManager;
 import org.xwiki.contrib.antispam.AntiSpamException;
+import org.xwiki.contrib.antispam.AuthorChanges;
 import org.xwiki.contrib.antispam.SpamChecker;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamCheckerResult;
@@ -309,6 +311,19 @@ class AntiSpamScriptServiceTest
         assertSame(runningJob, this.scriptService.cleanAuthors(List.of(USER_REFERENCE), true));
 
         verify(this.jobExecutor, never()).execute(any(), any());
+    }
+
+    @Test
+    void getChanges() throws Exception
+    {
+        AuthorChanges changes = new AuthorChanges(Set.of(DOCUMENT_REFERENCE), Set.of());
+        when(this.cleaner.getChanges(USER_REFERENCE, 10)).thenReturn(changes);
+
+        assertThrows(AntiSpamException.class, () -> this.scriptService.getChanges(USER_REFERENCE, 10));
+
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+
+        assertSame(changes, this.scriptService.getChanges(USER_REFERENCE, 10));
     }
 
     @Test

@@ -320,10 +320,15 @@ class WebHomePageTest extends PageTest
             .thenReturn(Collections.singleton(authorReference));
         when(this.antiSpamScriptService.isProtectedUser(authorReference, protectedDocumentReference))
             .thenReturn(true);
+        DocumentReference sharedDocumentReference = createDocument("Sandbox", SPECIAL_NAME + " shared");
+        when(this.antiSpamScriptService.getChanges(authorReference, 500))
+            .thenReturn(new AuthorChanges(Set.of(), Set.of(sharedDocumentReference)));
 
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
 
         assertNoInterpretedMarkup(html);
+        // The pages someone else changed after the author are listed, to clean them by hand.
+        assertEquals(sharedDocumentReference.toString(), html.select("#antispamCleanByHand + p + ul a").text());
         Set<String> linkTexts = html.select("a").stream().map(Element::text).collect(Collectors.toSet());
         assertTrue(linkTexts.contains(documentReference.toString()), linkTexts.toString());
         assertTrue(linkTexts.contains(protectedDocumentReference.toString()), linkTexts.toString());
@@ -455,6 +460,28 @@ class WebHomePageTest extends PageTest
     {
         assertTrue(html.select(".box.infomessage").isEmpty(), html.html());
         assertTrue(html.select("b").isEmpty(), html.html());
+    }
+
+    @Test
+    void listThePagesToCleanByHandOnce() throws Exception
+    {
+        this.stubRequest.put("query", "term");
+        this.stubRequest.put("form_token", "token");
+        when(this.csrfScriptService.isTokenValid("token")).thenReturn(true);
+        DocumentReference firstAuthorReference = createDocument("XWiki", "First");
+        DocumentReference secondAuthorReference = createDocument("XWiki", "Second");
+        when(this.antiSpamScriptService.getLastAuthorReferences(any()))
+            .thenReturn(Set.of(firstAuthorReference, secondAuthorReference));
+        // Both spammers changed the same page, then someone else did.
+        DocumentReference sharedDocumentReference = createDocument("Sandbox", "Shared");
+        AuthorChanges changes = new AuthorChanges(Set.of(), Set.of(sharedDocumentReference));
+        when(this.antiSpamScriptService.getChanges(firstAuthorReference, 500)).thenReturn(changes);
+        when(this.antiSpamScriptService.getChanges(secondAuthorReference, 500)).thenReturn(changes);
+
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertEquals(List.of(sharedDocumentReference.toString()),
+            html.select("#antispamCleanByHand + p + ul a").eachText(), html.html());
     }
 
     private DocumentReference createDocument(String space, String name) throws Exception

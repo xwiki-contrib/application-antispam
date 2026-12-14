@@ -27,8 +27,10 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import javax.inject.Inject;
 import javax.inject.Named;
@@ -42,6 +44,7 @@ import org.xwiki.component.annotation.Component;
 import org.xwiki.component.manager.ComponentLookupException;
 import org.xwiki.component.manager.ComponentManager;
 import org.xwiki.component.util.DefaultParameterizedType;
+import org.xwiki.contrib.antispam.AuthorChanges;
 import org.xwiki.contrib.antispam.MatchingReference;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamCleaner;
@@ -56,8 +59,10 @@ import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.model.reference.EntityReferenceSerializer;
+import org.xwiki.model.reference.WikiReference;
 import org.xwiki.observation.ObservationManager;
 import org.xwiki.query.Query;
+import org.xwiki.query.QueryException;
 import org.xwiki.query.QueryManager;
 import org.xwiki.query.solr.internal.SolrQueryExecutor;
 import org.xwiki.search.solr.internal.api.FieldUtils;
@@ -94,6 +99,8 @@ public class DefaultSpamCleaner implements SpamCleaner
 
     private static final int MAX_EVENT_BATCHES = 100;
 
+    private static final String AUTHORS_PARAMETER = "authors";
+
     /**
      * The users still disabled whose profile hasn't been modified since the given date, i.e. since they've been
      * disabled (re-enabling a user modifies its profile, and a disabled user cannot modify it).
@@ -101,8 +108,28 @@ public class DefaultSpamCleaner implements SpamCleaner
     private static final String DISABLED_USERS_QUERY = "select doc.fullName from Document doc, "
         + "doc.object(XWiki.XWikiUsers) as user where user.active = 0 and doc.date < :date";
 
+    /**
+     * The pages holding a revision of the author, with their locale: each translation is its own document, sharing the
+     * page name.
+     */
+    private static final String REVISIONS_QUERY = "select distinct doc.fullName, doc.language from XWikiDocument doc, "
+        + "XWikiRCSNodeInfo rcs where rcs.id.docId = doc.id and rcs.author in (:authors)";
+
+    /**
+     * Among the given pages, the ones in which someone else saved a revision after a revision of the author, or at the
+     * same time (the dates of the revisions being stored with a limited precision).
+     */
+    private static final String CHANGED_AFTERWARDS_QUERY = "select distinct doc.fullName from XWikiDocument doc, "
+        + "XWikiRCSNodeInfo rcs, XWikiRCSNodeInfo other where rcs.id.docId = doc.id and other.id.docId = doc.id "
+        + "and doc.fullName in (:pages) and rcs.author in (:authors) and other.author not in (:authors) "
+        + "and other.date >= rcs.date";
+
     @Inject
     private QueryManager queryManager;
+
+    @Inject
+    @Named("current")
+    private DocumentReferenceResolver<String> currentDocumentReferenceResolver;
 
     @Inject
     @Named("context")
@@ -117,6 +144,10 @@ public class DefaultSpamCleaner implements SpamCleaner
 
     @Inject
     private EntityReferenceSerializer<String> entityReferenceSerializer;
+
+    @Inject
+    @Named("compactwiki")
+    private EntityReferenceSerializer<String> compactWikiSerializer;
 
     @Inject
     private Provider<XWikiContext> contextProvider;
@@ -280,16 +311,118 @@ public class DefaultSpamCleaner implements SpamCleaner
     }
 
     @Override
+    public AuthorChanges getChanges(DocumentReference authorReference, int limit) throws AntiSpamException
+    {
+        if (limit <= 0) {
+            return new AuthorChanges(Collections.emptySet(), Collections.emptySet());
+        }
+        // One more page than asked is looked for in each source, since their profile is found too and removed.
+        int queryLimit = limit + 1;
+        Set<DocumentReference> changedDocuments = new TreeSet<>();
+        Set<DocumentReference> documentsChangedAfterwards = new TreeSet<>();
+        try {
+            Set<DocumentReference> documentsWithRevisions = new TreeSet<>();
+            for (String wiki : this.wikiDescriptorManager.getAllIds()) {
+                // The revision authors are serialized relatively to the wiki of the page.
+                List<String> authors = new ArrayList<>();
+                authors.add(this.entityReferenceSerializer.serialize(authorReference));
+                if (wiki.equals(authorReference.getWikiReference().getName())) {
+                    authors.add(this.compactWikiSerializer.serialize(authorReference, authorReference));
+                }
+                getRevisionChanges(wiki, authors, queryLimit, documentsWithRevisions, documentsChangedAfterwards);
+            }
+            changedDocuments.addAll(documentsWithRevisions);
+            // The pages they created or changed last, and the pages of their events, in case the revisions are gone.
+            Set<DocumentReference> documentsWithoutRevisions = new TreeSet<>();
+            documentsWithoutRevisions.addAll(getDocumentsForAuthor(authorReference, queryLimit, 0));
+            documentsWithoutRevisions.addAll(getEventDocuments(authorReference, queryLimit));
+            documentsWithoutRevisions.removeAll(documentsWithRevisions);
+            XWikiContext xcontext = this.contextProvider.get();
+            for (DocumentReference documentReference : documentsWithoutRevisions) {
+                XWikiDocument document = xcontext.getWiki().getDocument(documentReference, xcontext);
+                if (!document.isNew()) {
+                    changedDocuments.add(documentReference);
+                    // Without their revisions, only the pages they changed last can be cleaned.
+                    if (!authorReference.equals(document.getAuthorReference())) {
+                        documentsChangedAfterwards.add(documentReference);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            throw new AntiSpamException(String.format("Failed to find the pages changed by [%s]", authorReference),
+                e);
+        }
+        changedDocuments.remove(authorReference);
+        documentsChangedAfterwards.remove(authorReference);
+        changedDocuments.removeAll(documentsChangedAfterwards);
+        return new AuthorChanges(limit(changedDocuments, limit), limit(documentsChangedAfterwards, limit));
+    }
+
+    /**
+     * Find the pages of a wiki holding revisions of the author, and among them the ones that someone else changed
+     * afterwards. The translations are counted as changed afterwards, their revisions being cleaned by hand.
+     */
+    private void getRevisionChanges(String wiki, List<String> authors, int limit,
+        Set<DocumentReference> documentsWithRevisions, Set<DocumentReference> documentsChangedAfterwards)
+        throws QueryException
+    {
+        Query query = this.queryManager.createQuery(REVISIONS_QUERY, Query.HQL);
+        query.setWiki(wiki);
+        query.bindValue(AUTHORS_PARAMETER, authors);
+        query.setLimit(limit);
+        WikiReference wikiReference = new WikiReference(wiki);
+        Set<String> pages = new HashSet<>();
+        for (Object[] row : query.<Object[]>execute()) {
+            String fullName = (String) row[0];
+            pages.add(fullName);
+            DocumentReference documentReference = this.currentDocumentReferenceResolver.resolve(fullName,
+                wikiReference);
+            documentsWithRevisions.add(documentReference);
+            if (row[1] != null && !((String) row[1]).isEmpty()) {
+                documentsChangedAfterwards.add(documentReference);
+            }
+        }
+        if (!pages.isEmpty()) {
+            Query afterwardsQuery = this.queryManager.createQuery(CHANGED_AFTERWARDS_QUERY, Query.HQL);
+            afterwardsQuery.setWiki(wiki);
+            afterwardsQuery.bindValue(AUTHORS_PARAMETER, authors);
+            afterwardsQuery.bindValue("pages", new ArrayList<>(pages));
+            for (String fullName : afterwardsQuery.<String>execute()) {
+                documentsChangedAfterwards.add(this.currentDocumentReferenceResolver.resolve(fullName, wikiReference));
+            }
+        }
+    }
+
+    private Set<DocumentReference> limit(Set<DocumentReference> references, int limit)
+    {
+        return references.stream().limit(limit).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    private Set<DocumentReference> getEventDocuments(DocumentReference authorReference, int limit)
+        throws AntiSpamException
+    {
+        Set<DocumentReference> references = new TreeSet<>();
+        SimpleEventQuery query = new SimpleEventQuery(0, limit);
+        query.eq(Event.FIELD_USER, this.entityReferenceSerializer.serialize(authorReference));
+        try (EventSearchResult result = this.eventStore.search(query)) {
+            result.stream().map(Event::getDocument).filter(Objects::nonNull).forEach(references::add);
+        } catch (Exception e) {
+            throw new AntiSpamException(String.format("Failed to find the events of [%s]", authorReference), e);
+        }
+        return references;
+    }
+
+    @Override
     public boolean purgeAuthor(DocumentReference authorReference) throws AntiSpamException
     {
         if (this.protectionManager.isProtectedUser(authorReference, null)) {
             return false;
         }
-        // The same steps as cleaning the results of a search for the user on the AntiSpam home page.
-        for (DocumentReference documentReference : getDocumentsForAuthor(authorReference, MAX_PURGED_DOCUMENTS, 0)) {
-            if (!documentReference.equals(authorReference)) {
-                cleanDocument(documentReference, Collections.singletonList(authorReference), true);
-            }
+        // The pages that someone else changed afterwards are left untouched: removing the revisions of the spammer
+        // wouldn't remove their spam from the later revisions.
+        for (DocumentReference documentReference : getChanges(authorReference, MAX_PURGED_DOCUMENTS)
+            .getCleanableDocuments()) {
+            cleanDocument(documentReference, Collections.singletonList(authorReference), true);
         }
         clean(true, () -> {
             try {
@@ -315,12 +448,7 @@ public class DefaultSpamCleaner implements SpamCleaner
             return true;
         }
         // The events may have been deleted, or not recorded, e.g. for pages imported or created by scripts.
-        for (DocumentReference documentReference : getDocumentsForAuthor(authorReference, 2, 0)) {
-            if (!documentReference.equals(authorReference)) {
-                return true;
-            }
-        }
-        return false;
+        return !getChanges(authorReference, 1).isEmpty();
     }
 
     private void deleteEvents(DocumentReference authorReference) throws AntiSpamException

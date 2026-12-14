@@ -223,6 +223,14 @@ public class AntiSpamHomePage extends ViewPage
         return getText("//h2[@id = 'HRelatedPages']/following-sibling::ul");
     }
 
+    /**
+     * @return the pages changed by the listed authors then by someone else, one per line, or {@code null} if none
+     */
+    public String getPagesToCleanByHandText()
+    {
+        return getText("//*[@id = 'antispamCleanByHand']/following-sibling::ul");
+    }
+
     public String getMatchedActivityStreamText()
     {
         return getText("//form[@id = 'events']/div");

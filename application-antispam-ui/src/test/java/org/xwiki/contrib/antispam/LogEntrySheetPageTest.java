@@ -19,10 +19,10 @@
  */
 package org.xwiki.contrib.antispam;
 
-import java.util.List;
 import java.util.Arrays;
 import java.util.Date;
-import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -183,8 +183,13 @@ class LogEntrySheetPageTest extends PageTest
             .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS));
         assertEquals(Arrays.asList("their profile xwiki:XWiki.Spammer, with its history",
             "their changes to these pages, which are deleted when they only hold their changes: xwiki:Sandbox.Spam",
-            "xwiki:Sandbox.Spam", "their 2 events in the activity stream"),
+            "xwiki:Sandbox.Spam",
+            "except their changes to these pages, which someone else changed afterwards: clean them by hand, from their "
+                + "history: xwiki:Main.Shared",
+            "xwiki:Main.Shared", "their 2 events in the activity stream"),
             html.select("#spamLogEntryPurge li").eachText());
+        assertEquals("/xwiki/bin/view/Main/Shared?viewer=history",
+            html.select("#spamLogEntryCleanByHand a").attr("href"));
         assertEquals("Spam " + SPECIAL_TEXT, html.select("#spamLogEntryPurge input[name=note]").val());
         assertEquals("spam", html.select("#spamLogEntryPurge input[name=status]").val());
         assertTrue(html.select("#spamLogEntryReview").isEmpty(), html.html());
@@ -310,8 +315,10 @@ class LogEntrySheetPageTest extends PageTest
         this.xwiki.saveDocument(new XWikiDocument(spammerReference), this.context);
         setEntryValues("author", "xwiki:XWiki.Spammer", "document", "xwiki:Sandbox.Spam");
         DocumentReference spamReference = new DocumentReference("xwiki", "Sandbox", "Spam");
-        when(this.antiSpamScriptService.getDocumentsForAuthor(spammerReference, 500, 0))
-            .thenReturn(new LinkedHashSet<>(Arrays.asList(spammerReference, spamReference)));
+        // A page that someone else changed after the spammer can't be cleaned automatically.
+        DocumentReference sharedReference = new DocumentReference("xwiki", "Main", "Shared");
+        when(this.antiSpamScriptService.getChanges(spammerReference, 500))
+            .thenReturn(new AuthorChanges(Set.of(spamReference), Set.of(sharedReference)));
         when(this.antiSpamScriptService.createEventQuery()).thenReturn(new SimpleEventQuery());
         when(this.antiSpamScriptService.searchEvents(any())).thenReturn(Arrays.asList(mock(Event.class),
             mock(Event.class)));
