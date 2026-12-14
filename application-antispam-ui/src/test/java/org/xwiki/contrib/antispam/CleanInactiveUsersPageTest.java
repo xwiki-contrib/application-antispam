@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam;
 
+import java.util.List;
 import java.util.Collections;
 
 import org.jsoup.nodes.Document;
@@ -49,7 +50,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Page test for the document {@code AntiSpam.CleanInactiveUsers}.
+ * Page test for the document {@code AntiSpam.Code.CleanInactiveUsers}.
  *
  * @version $Id$
  */
@@ -65,7 +66,7 @@ import static org.mockito.Mockito.when;
 class CleanInactiveUsersPageTest extends PageTest
 {
     private static final DocumentReference CLEAN_INACTIVE_USERS_REFERENCE =
-        new DocumentReference("xwiki", "AntiSpam", "CleanInactiveUsers");
+        new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "CleanInactiveUsers");
 
     @MockComponent
     private ExtendedRenderingConfiguration extendedRenderingConfiguration;

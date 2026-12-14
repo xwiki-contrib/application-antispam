@@ -18,12 +18,12 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
  */
 package org.xwiki.antispam.test.po;
-
 import java.util.List;
 import java.util.stream.Collectors;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
+import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
@@ -43,7 +43,7 @@ public class AntiSpamCleanupPage extends ViewPage
      */
     public static AntiSpamCleanupPage gotoPage()
     {
-        getUtil().gotoPage("AntiSpam", "Cleanup");
+        getUtil().gotoPage(new LocalDocumentReference(List.of("AntiSpam", "Code"), "Cleanup"));
         return new AntiSpamCleanupPage();
     }
 
@@ -62,7 +62,7 @@ public class AntiSpamCleanupPage extends ViewPage
             if (getDriver().findElementsWithoutWaiting(FORM).isEmpty()
                 || getDriver().findElementsWithoutWaiting(RESULT).isEmpty())
             {
-                getUtil().gotoPage("AntiSpam", "Cleanup");
+                getUtil().gotoPage(new LocalDocumentReference(List.of("AntiSpam", "Code"), "Cleanup"));
                 return false;
             }
             return true;

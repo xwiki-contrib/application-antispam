@@ -20,14 +20,14 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3">
-  <web>AntiSpam</web>
+<xwikidoc version="1.3" reference="AntiSpam.Code.LogEntrySheet" locale="">
+  <web>AntiSpam.Code</web>
   <name>LogEntrySheet</name>
   <language/>
   <defaultLanguage/>
   <translation>0</translation>
   <creator>xwiki:XWiki.Admin</creator>
-  <parent>AntiSpam.LogEntryClass</parent>
+  <parent>AntiSpam.Code.LogEntryClass</parent>
   <author>xwiki:XWiki.Admin</author>
   <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
   <version>1.1</version>
@@ -37,7 +37,7 @@
   <syntaxId>xwiki/2.1</syntaxId>
   <hidden>true</hidden>
   <content>{{velocity}}
-#set ($entry = $doc.getObject('AntiSpam.LogEntryClass'))
+#set ($entry = $doc.getObject('AntiSpam.Code.LogEntryClass'))
 #if (!$entry)
   {{info}}This page doesn't hold any spam log entry.{{/info}}
 #else
@@ -88,7 +88,7 @@
       #end
     #end
   #end
-  #set ($entry = $doc.getObject('AntiSpam.LogEntryClass'))
+  #set ($entry = $doc.getObject('AntiSpam.Code.LogEntryClass'))
   #set ($pageReference = "$!entry.getValue('document')")
   #set ($authorReference = "$!entry.getValue('author')")
   ## The links of a profile, or the text matching the spam keywords, as serialized by the spam log: one per line, each
@@ -108,7 +108,7 @@
 
     #else
       #set ($domain = "$!request.allowDomain")
-      #set ($domainsDocument = $xwiki.getDocument('AntiSpam.AllowedDomains'))
+      #set ($domainsDocument = $xwiki.getDocument('AntiSpam.Code.AllowedDomains'))
       #if (!$domain.matches('[A-Za-z0-9.-]+') || !$xwiki.hasAccessLevel('edit', $xcontext.user, $domainsDocument.fullName))
         {{error}}The domain cannot be allowed.{{/error}}
 
@@ -141,9 +141,9 @@ $domain
       &lt;a href="$escapetool.xml($xwiki.getURL($pageReference))"&gt;View the page&lt;/a&gt; |
       &lt;a href="$escapetool.xml($xwiki.getURL($pageReference, 'view', 'viewer=history'))"&gt;Page history&lt;/a&gt; |
     #end
-    &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.Keywords'))"&gt;Spam keywords&lt;/a&gt; |
-    &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.AllowedDomains'))"&gt;Allowed profile link domains&lt;/a&gt; |
-    &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.SpamLog.WebHome'))"&gt;Spam log&lt;/a&gt;
+    &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.Keywords'))"&gt;Spam keywords&lt;/a&gt; |
+    &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.AllowedDomains'))"&gt;Allowed profile link domains&lt;/a&gt; |
+    &lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.SpamLog.WebHome'))"&gt;Spam log&lt;/a&gt;
   &lt;/p&gt;
   #if ($canReview)
     #set ($currentStatus = "$!entry.getValue('status')")
@@ -213,7 +213,7 @@ $escapetool.xml($purgedDocumentString)&lt;/a&gt;&lt;/li&gt;
             &lt;/li&gt;
           #end
         #elseif ("$!entry.getValue('reason')" == 'keywords')
-          &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.Keywords', 'edit', 'editor=wiki'))"&gt;Edit the spam
+          &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.Keywords', 'edit', 'editor=wiki'))"&gt;Edit the spam
             keywords&lt;/a&gt; matching
             #foreach ($match in $matches)#if ($foreach.index &gt; 0), #end"$escapetool.xml($match)"#end, e.g. to only
             match whole words or a longer sentence.&lt;/li&gt;

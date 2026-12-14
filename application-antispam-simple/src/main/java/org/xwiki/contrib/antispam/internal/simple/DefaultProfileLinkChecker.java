@@ -50,7 +50,7 @@ import com.xpn.xwiki.objects.BaseObject;
 import com.xpn.xwiki.objects.BaseProperty;
 
 /**
- * Considers as forbidden the links to domains that are not listed in {@code AntiSpam.AllowedDomains}, found in user
+ * Considers as forbidden the links to domains that are not listed in {@code AntiSpam.Code.AllowedDomains}, found in user
  * profiles saved by untrusted users.
  *
  * @version $Id$
@@ -152,7 +152,7 @@ public class DefaultProfileLinkChecker implements ProfileLinkChecker
     }
 
     /**
-     * @return the domains listed in {@code AntiSpam.AllowedDomains}, and the hosts of the wiki itself: the host of the
+     * @return the domains listed in {@code AntiSpam.Code.AllowedDomains}, and the hosts of the wiki itself: the host of the
      *         current request and the aliases of all the wikis, since links to the wiki's own pages are not spam
      */
     private List<String> getAllowedDomains() throws AntiSpamException

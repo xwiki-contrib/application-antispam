@@ -20,8 +20,8 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3">
-  <web>AntiSpam</web>
+<xwikidoc version="1.3" reference="AntiSpam.Code.AntiSpamConfig" locale="">
+  <web>AntiSpam.Code</web>
   <name>AntiSpamConfig</name>
   <language/>
   <defaultLanguage/>
@@ -38,12 +38,12 @@
   <hidden>true</hidden>
   <content/>
   <object>
-    <name>AntiSpam.AntiSpamConfig</name>
+    <name>AntiSpam.Code.AntiSpamConfig</name>
     <number>0</number>
-    <className>AntiSpam.AntiSpamConfigClass</className>
+    <className>AntiSpam.Code.AntiSpamConfigClass</className>
     <guid>3ec9ad4b-a718-427e-8cf8-3845cf975ebb</guid>
     <class>
-      <name>AntiSpam.AntiSpamConfigClass</name>
+      <name>AntiSpam.Code.AntiSpamConfigClass</name>
       <customClass/>
       <customMapping/>
       <defaultViewSheet/>
@@ -200,7 +200,7 @@
     </property>
   </object>
   <object>
-    <name>AntiSpam.AntiSpamConfig</name>
+    <name>AntiSpam.Code.AntiSpamConfig</name>
     <number>0</number>
     <className>XWiki.ConfigurableClass</className>
     <guid>c68568bf-1660-42b0-a5dd-f2bd7c415329</guid>
@@ -388,7 +388,7 @@
       <codeToExecute/>
     </property>
     <property>
-      <configurationClass>AntiSpam.AntiSpamConfigClass</configurationClass>
+      <configurationClass>AntiSpam.Code.AntiSpamConfigClass</configurationClass>
     </property>
     <property>
       <configureGlobally>1</configureGlobally>

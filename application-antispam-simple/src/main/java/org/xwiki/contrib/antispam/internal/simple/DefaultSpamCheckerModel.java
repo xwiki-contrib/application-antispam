@@ -61,38 +61,41 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
 
     private static final String MAIN_WIKI = "xwiki";
 
+    /**
+     * The space holding the application's technical pages and configuration.
+     */
+    private static final SpaceReference CODE_SPACE_REFERENCE =
+        new SpaceReference("Code", new SpaceReference(ANTISPAM_SPACE, new WikiReference(MAIN_WIKI)));
+
     private static final DocumentReference ADDRESSES_DOCUMENT_REFERENCE =
-        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "IPAddresses");
+        new DocumentReference("IPAddresses", CODE_SPACE_REFERENCE);
 
     private static final DocumentReference KEYWORDS_DOCUMENT_REFERENCE =
-        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "Keywords");
-
-    private static final SpaceReference KEYWORDS_SPACE_REFERENCE =
-        new SpaceReference(ANTISPAM_SPACE, new WikiReference(MAIN_WIKI));
+        new DocumentReference("Keywords", CODE_SPACE_REFERENCE);
 
     private static final DocumentReference DISABLED_USERS_DOCUMENT_REFERENCE =
-        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "DisabledUsers");
+        new DocumentReference("DisabledUsers", CODE_SPACE_REFERENCE);
 
     private static final DocumentReference CONFIG_DOCUMENT_REFERENCE =
-        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "AntiSpamConfig");
+        new DocumentReference("AntiSpamConfig", CODE_SPACE_REFERENCE);
 
     private static final EntityReference USER_XCLASS_REFERENCE = new EntityReference("XWikiUsers",
         EntityType.DOCUMENT, new EntityReference("XWiki", EntityType.SPACE));
 
     private static final DocumentReference CONFIG_XCLASS_REFERENCE =
-        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "AntiSpamConfigClass");
+        new DocumentReference("AntiSpamConfigClass", CODE_SPACE_REFERENCE);
 
     private static final DocumentReference EXCLUDES_DOCUMENT_REFERENCE =
-        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "Excludes");
+        new DocumentReference("Excludes", CODE_SPACE_REFERENCE);
 
     private static final DocumentReference KNOWN_USER_REFERENCES =
-        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "KnownUsers");
+        new DocumentReference("KnownUsers", CODE_SPACE_REFERENCE);
 
     private static final DocumentReference KNOWN_GROUP_REFERENCES =
-        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "KnownGroups");
+        new DocumentReference("KnownGroups", CODE_SPACE_REFERENCE);
 
     private static final DocumentReference ALLOWED_DOMAINS_DOCUMENT_REFERENCE =
-        new DocumentReference(MAIN_WIKI, ANTISPAM_SPACE, "AllowedDomains");
+        new DocumentReference("AllowedDomains", CODE_SPACE_REFERENCE);
 
     private static final int DEFAULT_TRUSTED_USER_MINIMUM_CONTRIBUTIONS = 1;
 
@@ -127,7 +130,7 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
             XWikiContext xcontext = getXWikiContext();
             // Is there a current-wiki-specific keywords list?
             DocumentReference wikiKeywordsReference = new DocumentReference(
-                String.format("Keywords-%s", xcontext.getWikiId()), KEYWORDS_SPACE_REFERENCE);
+                String.format("Keywords-%s", xcontext.getWikiId()), CODE_SPACE_REFERENCE);
             XWikiDocument keywordsDocument = getDocument(wikiKeywordsReference, xcontext);
             if (keywordsDocument.isNew()) {
                 keywordsDocument = getDocument(KEYWORDS_DOCUMENT_REFERENCE, xcontext);

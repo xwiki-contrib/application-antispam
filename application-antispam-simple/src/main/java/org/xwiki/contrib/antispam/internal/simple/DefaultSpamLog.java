@@ -54,9 +54,9 @@ import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 
 /**
- * Stores each entry of the spam log in its own hidden page under the {@code AntiSpam.SpamLog.WebHome} page of the main
- * wiki, which lists them, holding an {@code AntiSpam.LogEntryClass} xobject. Pages of the {@code AntiSpam.SpamLog}
- * space are never checked for spam, so logging spam cannot be considered as spam itself.
+ * Stores each entry of the spam log in its own hidden page under the {@code AntiSpam.Code.SpamLog.WebHome} page of the
+ * main wiki, which lists them, holding an {@code AntiSpam.Code.LogEntryClass} xobject. Pages of the
+ * {@code AntiSpam.Code.SpamLog} space are never checked for spam, so logging spam cannot be considered as spam itself.
  *
  * @version $Id$
  * @since 1.14
@@ -67,20 +67,20 @@ public class DefaultSpamLog implements SpamLog
 {
     private static final String MAIN_WIKI = "xwiki";
 
-    private static final SpaceReference ANTISPAM_SPACE_REFERENCE =
-        new SpaceReference("AntiSpam", new WikiReference(MAIN_WIKI));
+    private static final SpaceReference CODE_SPACE_REFERENCE =
+        new SpaceReference("Code", new SpaceReference("AntiSpam", new WikiReference(MAIN_WIKI)));
 
     private static final SpaceReference SPAM_LOG_SPACE_REFERENCE =
-        new SpaceReference("SpamLog", ANTISPAM_SPACE_REFERENCE);
+        new SpaceReference("SpamLog", CODE_SPACE_REFERENCE);
 
     /**
      * The entries of the spam log, to complete with the selected columns before and the conditions after.
      */
-    private static final String FROM_ENTRIES = " from Document doc, doc.object(AntiSpam.LogEntryClass) as entry "
-        + "where doc.space = 'AntiSpam.SpamLog'";
+    private static final String FROM_ENTRIES = " from Document doc, doc.object(AntiSpam.Code.LogEntryClass) as entry "
+        + "where doc.space = 'AntiSpam.Code.SpamLog'";
 
     private static final DocumentReference LOG_ENTRY_XCLASS_REFERENCE =
-        new DocumentReference("LogEntryClass", ANTISPAM_SPACE_REFERENCE);
+        new DocumentReference("LogEntryClass", CODE_SPACE_REFERENCE);
 
     private static final String DATE = "date";
 

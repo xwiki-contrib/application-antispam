@@ -20,8 +20,8 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3">
-  <web>AntiSpam</web>
+<xwikidoc version="1.3" reference="AntiSpam.Code.AntiSpamConfigClass" locale="">
+  <web>AntiSpam.Code</web>
   <name>AntiSpamConfigClass</name>
   <language/>
   <defaultLanguage/>
@@ -38,7 +38,7 @@
   <hidden>true</hidden>
   <content/>
   <class>
-    <name>AntiSpam.AntiSpamConfigClass</name>
+    <name>AntiSpam.Code.AntiSpamConfigClass</name>
     <customClass/>
     <customMapping/>
     <defaultViewSheet/>

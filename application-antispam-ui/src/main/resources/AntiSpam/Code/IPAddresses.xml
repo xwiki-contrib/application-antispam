@@ -20,9 +20,9 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3">
-  <web>AntiSpam</web>
-  <name>Keywords</name>
+<xwikidoc version="1.3" reference="AntiSpam.Code.IPAddresses" locale="">
+  <web>AntiSpam.Code</web>
+  <name>IPAddresses</name>
   <language/>
   <defaultLanguage/>
   <translation>0</translation>
@@ -31,23 +31,17 @@
   <author>xwiki:XWiki.Admin</author>
   <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
   <version>1.1</version>
-  <title>Spam Keywords</title>
+  <title>Banned IP Addresses</title>
   <comment/>
   <minorEdit>false</minorEdit>
   <syntaxId>xwiki/2.1</syntaxId>
-  <hidden>false</hidden>
-  <content># Add keywords/sentences that should be considered as spam content (one per line).
-# Keywords ignore case (use (?-i) at the start of a keyword to make it case-sensitive) and, unless disabled in the
-# AntiSpam administration section, only match whole words: "tefl" doesn't match "deleteFlamingo". To also match
-# inside words, use for example \w*casino\w*
-# You can use regexes, for example:
-#   avast.*phone support
-</content>
+  <hidden>true</hidden>
+  <content># The Spam Checker will automatically add IP addresses here when it finds spam on Document save</content>
   <object>
-    <name>AntiSpam.Keywords</name>
+    <name>AntiSpam.Code.IPAddresses</name>
     <number>0</number>
     <className>XWiki.DocumentSheetBinding</className>
-    <guid>87a7bb0c-1868-48cb-b891-7f9a36ceac3f</guid>
+    <guid>7dad3e49-425d-41e5-8db3-9657599f7024</guid>
     <class>
       <name>XWiki.DocumentSheetBinding</name>
       <customClass/>
@@ -72,7 +66,7 @@
       </sheet>
     </class>
     <property>
-      <sheet>AntiSpam.AntiSpamSheet</sheet>
+      <sheet>AntiSpam.Code.AntiSpamSheet</sheet>
     </property>
   </object>
 </xwikidoc>

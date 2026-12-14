@@ -20,8 +20,8 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3" reference="AntiSpam.SpamLog.WebHome" locale="">
-  <web>AntiSpam.SpamLog</web>
+<xwikidoc version="1.3" reference="AntiSpam.Code.SpamLog.WebHome" locale="">
+  <web>AntiSpam.Code.SpamLog</web>
   <name>WebHome</name>
   <language/>
   <defaultLanguage/>
@@ -39,15 +39,15 @@
   <content>{{velocity}}
 The spam found when pages are saved, which is blocked, and by the scans of the existing pages. The entries
 //To review// are spam left in pages of protected users: open the entry to record how it was handled.
-#if ($xwiki.exists('AntiSpam.Logs'))
-The spam found before version 1.14 of the AntiSpam application is in the [[old spam log&gt;&gt;AntiSpam.Logs]].
+#if ($xwiki.exists('AntiSpam.Code.Logs'))
+The spam found before version 1.14 of the AntiSpam application is in the [[old spam log&gt;&gt;AntiSpam.Code.Logs]].
 #end
 
 #set ($filters = '')
 #if ("$!request.toReview" == 'true')
   #set ($filters = 'status=to_review')
 #end
-{{liveData id="spamLog" properties="date,status,author,document,reason,matches,ip,source,userDisabled,reviewer,reviewNote" source="liveTable" sourceParameters="className=AntiSpam.LogEntryClass&amp;queryFilters=currentlanguage&amp;translationPrefix=antispam.spamLog." sort="date:desc" filters="$filters" limit="25"}}
+{{liveData id="spamLog" properties="date,status,author,document,reason,matches,ip,source,userDisabled,reviewer,reviewNote" source="liveTable" sourceParameters="className=AntiSpam.Code.LogEntryClass&amp;queryFilters=currentlanguage&amp;translationPrefix=antispam.spamLog." sort="date:desc" filters="$filters" limit="25"}}
 {
   "meta": {
     "propertyDescriptors": [

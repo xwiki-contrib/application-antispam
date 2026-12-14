@@ -20,28 +20,31 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3">
-  <web>AntiSpam</web>
-  <name>IPAddresses</name>
+<xwikidoc version="1.4" reference="AntiSpam.Code.KnownUsers" locale="">
+  <web>AntiSpam.Code</web>
+  <name>KnownUsers</name>
   <language/>
   <defaultLanguage/>
   <translation>0</translation>
   <creator>xwiki:XWiki.Admin</creator>
-  <parent>AntiSpam.WebHome</parent>
+  <parent>WebHome</parent>
   <author>xwiki:XWiki.Admin</author>
   <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
   <version>1.1</version>
-  <title>Banned IP Addresses</title>
+  <title>Known Users</title>
   <comment/>
   <minorEdit>false</minorEdit>
   <syntaxId>xwiki/2.1</syntaxId>
-  <hidden>false</hidden>
-  <content># The Spam Checker will automatically add IP addresses here when it finds spam on Document save</content>
+  <hidden>true</hidden>
+  <content># List of full references of known users to prevent from cleaning and to be able to filter out in the event stream.
+# By default the superadmin and guest users are always included even when not specified.
+# Example:
+#   xwiki:XWiki.JohnDoe</content>
   <object>
-    <name>AntiSpam.IPAddresses</name>
+    <name>AntiSpam.Code.KnownUsers</name>
     <number>0</number>
     <className>XWiki.DocumentSheetBinding</className>
-    <guid>7dad3e49-425d-41e5-8db3-9657599f7024</guid>
+    <guid>ffb0c4ee-44c4-4454-b502-5234286b06b6</guid>
     <class>
       <name>XWiki.DocumentSheetBinding</name>
       <customClass/>
@@ -52,21 +55,33 @@
       <nameField/>
       <validationScript/>
       <sheet>
+        <cache>0</cache>
+        <classname/>
         <customDisplay/>
         <disabled>0</disabled>
+        <displayType>input</displayType>
+        <hint/>
+        <idField/>
+        <multiSelect>0</multiSelect>
         <name>sheet</name>
         <number>1</number>
-        <picker>0</picker>
+        <picker>1</picker>
         <prettyName>Sheet</prettyName>
+        <relationalStorage>0</relationalStorage>
+        <separator> </separator>
+        <separators/>
         <size>30</size>
+        <sort>none</sort>
+        <sql/>
         <unmodifiable>0</unmodifiable>
         <validationMessage/>
         <validationRegExp/>
-        <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+        <valueField/>
+        <classType>com.xpn.xwiki.objects.classes.PageClass</classType>
       </sheet>
     </class>
     <property>
-      <sheet>AntiSpam.AntiSpamSheet</sheet>
+      <sheet>AntiSpam.Code.AntiSpamSheet</sheet>
     </property>
   </object>
 </xwikidoc>

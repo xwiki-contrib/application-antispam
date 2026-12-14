@@ -20,9 +20,9 @@
  * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
 -->
 
-<xwikidoc version="1.3">
-  <web>AntiSpam</web>
-  <name>ScanJob</name>
+<xwikidoc version="1.3" reference="AntiSpam.Code.ProfileScanJob" locale="">
+  <web>AntiSpam.Code</web>
+  <name>ProfileScanJob</name>
   <language/>
   <defaultLanguage/>
   <translation>0</translation>
@@ -31,17 +31,17 @@
   <author>xwiki:XWiki.Admin</author>
   <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
   <version>1.1</version>
-  <title>Scan Recent Changes for Spam</title>
+  <title>Scan User Profiles for Spam</title>
   <comment/>
   <minorEdit>false</minorEdit>
   <syntaxId>xwiki/2.1</syntaxId>
   <hidden>true</hidden>
   <content/>
   <object>
-    <name>AntiSpam.ScanJob</name>
+    <name>AntiSpam.Code.ProfileScanJob</name>
     <number>0</number>
     <className>XWiki.SchedulerJobClass</className>
-    <guid>0b0a5f4e-62a8-4c55-9d0d-7b1f3e4b9c21</guid>
+    <guid>6c3e2a91-0d7f-4f1e-b5a3-2e8c4d9f7a10</guid>
     <class>
       <name>XWiki.SchedulerJobClass</name>
       <customClass/>
@@ -137,24 +137,24 @@
       </status>
     </class>
     <property>
-      <cron>0 0 3 * * ?</cron>
+      <cron>0 0 4 ? * SUN</cron>
     </property>
     <property>
       <jobClass>com.xpn.xwiki.plugin.scheduler.GroovyJob</jobClass>
     </property>
     <property>
-      <jobDescription>Scans the pages modified during the last 2 days for spam, see AntiSpam.Scan.</jobDescription>
+      <jobDescription>Scans all the user profiles for spam, see AntiSpam.Code.Scan.</jobDescription>
     </property>
     <property>
-      <jobName>Scan Recent Changes for Spam</jobName>
+      <jobName>Scan User Profiles for Spam</jobName>
     </property>
     <property>
       <script>import org.xwiki.contrib.antispam.internal.SpamScanRequest
 import org.xwiki.job.JobExecutor
 
 def request = new SpamScanRequest()
-// Scans overlap so that no page is missed when a scan doesn't run (spam already logged is not logged again).
-request.setSince(new Date(System.currentTimeMillis() - 2L * 24 * 60 * 60 * 1000))
+// Scan all the profiles, so that new spam keywords also catch the spam of older profiles.
+request.setProfilesOnly(true)
 request.setVerbose(true)
 services.component.getInstance(JobExecutor.class).execute(SpamScanRequest.JOB_TYPE, request)</script>
     </property>

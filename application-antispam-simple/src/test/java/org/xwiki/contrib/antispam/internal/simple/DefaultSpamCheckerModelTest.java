@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.util.List;
 import java.util.Arrays;
 
 import javax.inject.Named;
@@ -122,7 +123,7 @@ class DefaultSpamCheckerModelTest
             XWiki.Spammer2\s
             xwiki:XWiki.Other""");
         when(document.getAuthors()).thenReturn(new DefaultDocumentAuthors(document));
-        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", "AntiSpam", "DisabledUsers"),
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "DisabledUsers"),
             this.xcontext)).thenReturn(document);
 
         this.model.removeDisabledUsers(Arrays.asList(spammer1, spammer2));
@@ -147,9 +148,9 @@ class DefaultSpamCheckerModelTest
         BaseObject configObject = new BaseObject();
         configObject.setStringValue("scanNotificationEmails",
             " admin@example.org,  spam@example.org other@example.org ");
-        when(configDocument.getXObject(new DocumentReference("xwiki", "AntiSpam", "AntiSpamConfigClass")))
+        when(configDocument.getXObject(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "AntiSpamConfigClass")))
             .thenReturn(configObject);
-        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", "AntiSpam", "AntiSpamConfig"),
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "AntiSpamConfig"),
             this.xcontext)).thenReturn(configDocument);
 
         assertEquals(Arrays.asList("admin@example.org", "spam@example.org", "other@example.org"),
@@ -164,9 +165,9 @@ class DefaultSpamCheckerModelTest
     {
         XWikiDocument configDocument = mock(XWikiDocument.class);
         BaseObject configObject = new BaseObject();
-        when(configDocument.getXObject(new DocumentReference("xwiki", "AntiSpam", "AntiSpamConfigClass")))
+        when(configDocument.getXObject(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "AntiSpamConfigClass")))
             .thenReturn(configObject);
-        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", "AntiSpam", "AntiSpamConfig"),
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "AntiSpamConfig"),
             this.xcontext)).thenReturn(configDocument);
 
         // The spammers are deleted after 30 days when the configuration doesn't say otherwise (e.g. after an upgrade).

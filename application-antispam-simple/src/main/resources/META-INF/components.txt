@@ -11,3 +11,6 @@ org.xwiki.contrib.antispam.internal.simple.DefaultDocumentSpamDetector
 org.xwiki.contrib.antispam.internal.simple.SpamScanJob
 org.xwiki.contrib.antispam.internal.simple.DefaultSpamScanNotifier
 org.xwiki.contrib.antispam.internal.simple.SpamCleanupJob
+org.xwiki.contrib.antispam.internal.simple.CodeSpaceMigration
+org.xwiki.contrib.antispam.internal.simple.CodeSpaceMigrationJob
+org.xwiki.contrib.antispam.internal.simple.AntiSpamUpgradeListener
