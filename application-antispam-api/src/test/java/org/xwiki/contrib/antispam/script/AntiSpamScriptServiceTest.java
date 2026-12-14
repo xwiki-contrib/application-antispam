@@ -167,6 +167,16 @@ class AntiSpamScriptServiceTest
     }
 
     @Test
+    void getCurrentCleanAuthorJobStatusOnceFinished()
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        JobStatus lastJobStatus = mock(JobStatus.class);
+        when(this.jobStatusStore.getJobStatus(List.of("cleanAuthors"))).thenReturn(lastJobStatus);
+
+        assertSame(lastJobStatus, this.scriptService.getCurrentCleanAuthorJobStatus());
+    }
+
+    @Test
     void getCurrentCleanAuthorJobStatusWhenNoProgrammingRights()
     {
         assertNull(this.scriptService.getCurrentCleanAuthorJobStatus());

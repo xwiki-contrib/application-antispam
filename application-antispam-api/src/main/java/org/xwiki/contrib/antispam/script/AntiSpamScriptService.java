@@ -22,7 +22,6 @@ package org.xwiki.contrib.antispam.script;
 import java.io.Reader;
 import java.io.StringReader;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
@@ -286,18 +285,14 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
-     * @return the status of the current clean authors job, or {@code null} if there's no such job or if the current
-     *         author doesn't have Programming Rights
+     * @return the status of the running clean authors job, or of the last one, {@code null} if there's none or if the
+     *         current author doesn't have Programming Rights
      * @since 1.8
      */
     @Programming
     public JobStatus getCurrentCleanAuthorJobStatus()
     {
-        if (!hasProgrammingRights()) {
-            return null;
-        }
-        Job job = this.jobExecutor.getJob(Arrays.asList(DeleteAuthorsJob.TYPE));
-        return job == null ? null : job.getStatus();
+        return getLastJobStatus(DeleteAuthorsJob.TYPE);
     }
 
     /**

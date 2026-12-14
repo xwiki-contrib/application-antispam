@@ -51,54 +51,103 @@
 {{velocity}}
 #set ($jobStatus = $services.antispam.currentCleanAuthorJobStatus)
 #set ($jobRunning = "$!jobStatus" != '' &amp;&amp; $jobStatus.state != 'FINISHED')
+#if ("$!request.limit" == '')
+  #set ($limit = 50)
+  #set ($limitQueryString = '')
+#else
+  #set ($limit = $numbertool.toNumber($request.limit))
+  #set ($limitQueryString = $escapetool.url({'limit': $request.limit}))
+#end
 #if ($jobRunning)
   ## A job is already running, display the progress.
+  (% id="inactiveUsersJob" %)(((
   #displayJob($jobStatus)
+  )))
 #else
-  ## No job is running
-  ## - If there's no inactive user, don't do anything, just display a message.
-  ## - If the user has not clicked on the "delete inactive users button", display the list of
-  ##   inactive users that can be deleted.
-  ## - Otherwise start the deletion job and display the progress.
-  #if ("$!request.limit" == '')
-    #set ($limit = 50)
-  #else
-    #set ($limit = $numbertool.toNumber($request.limit))
+  ## No job is running:
+  ## - list the inactive users, each with a checkbox, to select the users to delete;
+  ## - once some users are selected, ask for a confirmation, listing them;
+  ## - once confirmed, start the deletion job and redirect to this page, which displays the job progress then its
+  ##   result, so that reloading the page or going back to it doesn't delete again.
+  ## The deletion is only done for a POST request with a valid CSRF token.
+  #if ("$!request.deleted" == 'true' &amp;&amp; "$!jobStatus" != '')
+    #if ($jobStatus.logTail.hasLogLevel('error'))
+      {{error}}The deletion of the selected users failed: see the logs for details.{{/error}}
+    #else
+      {{success}}The selected users have been deleted.{{/success}}
+    #end
+
   #end
   #set ($inactiveAuthorReferences = $services.antispam.getInactiveAuthors(30, true, $limit))
-  #if ($inactiveAuthorReferences.size() == 0)
+  ## Only the users that are still inactive can be deleted.
+  #set ($requestedUsers = [])
+  #foreach ($requestedUser in $request.getParameterValues('user'))
+    #set ($discard = $requestedUsers.add($requestedUser))
+  #end
+  #set ($selectedReferences = [])
+  #foreach ($inactiveAuthorReference in $inactiveAuthorReferences)
+    #if ($requestedUsers.contains("$inactiveAuthorReference"))
+      #set ($discard = $selectedReferences.add($inactiveAuthorReference))
+    #end
+  #end
+  #set ($submitted = "$!request.deleteInactiveUsers" != '' || "$!request.confirmDelete" != '')
+  #set ($posted = $request.method == 'POST' &amp;&amp; $submitted)
+  #set ($validPost = $posted &amp;&amp; $services.csrf.isTokenValid($request.form_token))
+  #if ($posted &amp;&amp; !$validPost)
+    {{error}}The users haven't been deleted since the request has expired. Please try again.{{/error}}
+  #elseif ($validPost &amp;&amp; $selectedReferences.isEmpty() &amp;&amp; !$inactiveAuthorReferences.isEmpty())
+    {{warning}}Please select the users to delete.{{/warning}}
+  #end
+
+  #if ($validPost &amp;&amp; "$!request.confirmDelete" != '' &amp;&amp; !$selectedReferences.isEmpty())
+    #set ($job = $services.antispam.cleanAuthors($selectedReferences, true))
+    #set ($queryString = 'deleted=true')
+    #if ($limitQueryString != '')
+      #set ($queryString = "${queryString}&amp;${limitQueryString}")
+    #end
+    #set ($discard = $response.sendRedirect($doc.getURL('view', $queryString)))
+  #elseif ($inactiveAuthorReferences.size() == 0)
+    (% id="noInactiveUser" %)
     No inactive user found!
   #else
-    #if ("$!request.deleteInactiveUsers" != 'Delete Inactive Users')
-      Inactive users (max $limit):
-      #foreach ($authorReferenceString in $inactiveAuthorReferences)
-        #set ($escapedReference = $services.rendering.escape($authorReferenceString, 'xwiki/2.1'))
-        ## Link labels are parsed again as wiki syntax, hence the double escaping.
-        * [[$services.rendering.escape($escapedReference, 'xwiki/2.1')&gt;&gt;doc:$escapedReference]]
-      #end
-
-      {{html}}
-        &lt;form id="search" class="xform"&gt;
-          &lt;div&gt;
-            &lt;input type="submit" name="deleteInactiveUsers" value="Delete Inactive Users"
-            class="btn btn-danger"/&gt;
-          &lt;/div&gt;
-          #if("$!request.limit" != '')
-            &lt;input type="hidden" name="limit" value="$escapetool.xml($request.limit)" /&gt;
+    #set ($confirming = $validPost &amp;&amp; "$!request.deleteInactiveUsers" != '' &amp;&amp; !$selectedReferences.isEmpty())
+    ## Keep the selection of the users when the form is displayed again, e.g. after an error.
+    #set ($keepSelection = $posted)
+    {{html}}
+    &lt;form id="inactiveUsers" class="xform" method="post" action="$escapetool.xml($doc.getURL())"&gt;
+      #if ($confirming)
+        &lt;div class="box warningmessage"&gt;
+          &lt;p&gt;The following users are going to be deleted permanently, with their profile: this cannot be undone.&lt;/p&gt;
+          &lt;ul id="inactiveUsersToDelete"&gt;
+          #foreach ($selectedReference in $selectedReferences)
+            &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($selectedReference))"&gt;$escapetool.xml("$selectedReference")&lt;/a&gt;
+              &lt;input type="hidden" name="user" value="$escapetool.xml("$selectedReference")"/&gt;&lt;/li&gt;
           #end
-          ## CSRF protection
-          &lt;input type="hidden" name="form_token" value="$!{services.csrf.getToken()}" /&gt;
-        &lt;/form&gt;
-      {{/html}}
-    #else
-      ## Start the deletion job if there are inactive users to delete.
-      ## Don't do any action if there's no valid CSRF token
-      #set ($validCSRFToken = $services.csrf.isTokenValid($request.form_token))
-      #if ($validCSRFToken)
-        #set ($job = $services.antispam.cleanAuthors($inactiveAuthorReferences, true))
-        #displayJob($job.status)
+          &lt;/ul&gt;
+        &lt;/div&gt;
+        &lt;input type="submit" name="confirmDelete" value="Confirm Delete" class="btn btn-danger"/&gt;
+        &lt;a href="$escapetool.xml($doc.getURL('view', $limitQueryString))" class="btn btn-default"&gt;Cancel&lt;/a&gt;
+      #else
+        &lt;p&gt;Inactive users (max $!escapetool.xml($limit)), unselect the ones to keep:&lt;/p&gt;
+        &lt;ul id="inactiveUsersList" class="list-unstyled"&gt;
+        #foreach ($inactiveAuthorReference in $inactiveAuthorReferences)
+          #set ($userId = "user-$foreach.count")
+          #set ($checked = !$keepSelection || $requestedUsers.contains("$inactiveAuthorReference"))
+          &lt;li&gt;&lt;input type="checkbox" id="$userId" name="user" value="$escapetool.xml("$inactiveAuthorReference")"
+            #if ($checked)checked="checked"#end/&gt;
+            &lt;label for="$userId"&gt;$escapetool.xml("$inactiveAuthorReference")&lt;/label&gt;
+            (&lt;a href="$escapetool.xml($xwiki.getURL($inactiveAuthorReference))"&gt;profile&lt;/a&gt;)&lt;/li&gt;
+        #end
+        &lt;/ul&gt;
+        &lt;input type="submit" name="deleteInactiveUsers" value="Delete Selected Users" class="btn btn-danger"/&gt;
       #end
-    #end
+      #if ("$!request.limit" != '')
+        &lt;input type="hidden" name="limit" value="$escapetool.xml($request.limit)"/&gt;
+      #end
+      ## CSRF protection
+      &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
+    &lt;/form&gt;
+    {{/html}}
   #end
 #end
 {{/velocity}}</content>

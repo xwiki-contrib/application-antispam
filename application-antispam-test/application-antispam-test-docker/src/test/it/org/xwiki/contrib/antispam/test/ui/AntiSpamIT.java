@@ -396,11 +396,13 @@ class AntiSpamIT
     @Test
     @Order(2)
     void verifyInactiveUserCleaning(TestUtils setup, TestReference testReference, XWikiWebDriver driver)
+        throws Exception
     {
         setup.loginAsSuperAdmin();
 
-        // Create a user profile page with a date in the past so that it's considered inactive.
+        // Create user profile pages with a date in the past so that they're considered inactive.
         setup.createUser("InactiveUser", "pass", null);
+        setup.createUser("KeptUser", "pass", null);
         // Note: the content requires PR, so it's excluded from the PR checker in the @UITest annotation.
         SpaceReference baseReference = testReference.getLastSpaceReference();
         DocumentReference tmpReference = new DocumentReference("InactiveUserSetup", baseReference);
@@ -409,7 +411,8 @@ class AntiSpamIT
             + "#set ($discard = $calendar.add(5, -60))\n"
             + "#set ($oldDate = $calendar.time)\n"
             + "\n"
-            + "#set ($mydoc = $xwiki.getDocument('XWiki.InactiveUser'))\n"
+            + "#foreach ($user in ['XWiki.InactiveUser', 'XWiki.KeptUser'])\n"
+            + "#set ($mydoc = $xwiki.getDocument($user))\n"
             + "#set ($discard = $mydoc.document.setDate($oldDate))\n"
             + "\n"
             + "## Prevents XWiki from setting the current date on save.\n"
@@ -418,19 +421,28 @@ class AntiSpamIT
             + "#set ($discard = $mydoc.document.setMetaDataDirty(false))\n"
             + "\n"
             + "#set ($discard = $mydoc.save())\n"
+            + "#end\n"
             + "{{/velocity}}", "");
         AntiSpamHomePage homePage = AntiSpamHomePage.gotoPage();
         AntiSpamInactiveUsersPage aiup = homePage.clickFindInactiveUsers();
-        List<String> users = aiup.getInactiveUsers();
-        assertEquals(1, users.size());
-        assertEquals("xwiki:XWiki.InactiveUser", users.get(0));
+        assertEquals(List.of("xwiki:XWiki.InactiveUser", "xwiki:XWiki.KeptUser"),
+            aiup.getInactiveUsers().stream().sorted().toList());
 
-        // Clean the inactive user
-        aiup.clickCleanInactiveUsers();
+        // Delete only the selected inactive user, after a confirmation listing the users to delete.
+        aiup.unselectUser("xwiki:XWiki.KeptUser");
+        aiup = aiup.deleteSelectedUsers();
+        assertEquals(List.of("xwiki:XWiki.InactiveUser"), aiup.getUsersToDelete());
+        aiup = aiup.confirmDelete();
+        // The success macro outputs a "Success" text alternative for its icon.
+        assertEquals("Success\nThe selected users have been deleted.", aiup.getMessage());
+        assertEquals(List.of("xwiki:XWiki.KeptUser"), aiup.getInactiveUsers());
+        assertFalse(setup.pageExists("XWiki", "InactiveUser"));
+        assertTrue(setup.pageExists("XWiki", "KeptUser"));
 
-        // TODO: Wait for the job to finish. We cannot ATM since the job UI doesn't display correctly. This needs to
-        // be fixed. Once it is, wait for the job to finish and go to the AntiSpamInactiveUsersPage page again and
-        // verify there's the message that no inactive user is found.
+        // Delete the other one.
+        aiup = aiup.deleteSelectedUsers().confirmDelete();
+        assertTrue(aiup.hasNoInactiveUser());
+        assertFalse(setup.pageExists("XWiki", "KeptUser"));
     }
 
     @Test
