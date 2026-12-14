@@ -39,6 +39,7 @@ import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorsJob;
+import org.xwiki.contrib.antispam.internal.PurgeAuthorsRequest;
 import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.job.Job;
@@ -431,6 +432,41 @@ class AntiSpamScriptServiceTest
     {
         assertNull(this.scriptService.getCurrentScanJobStatus());
         verifyNoInteractions(this.jobExecutor, this.jobStatusStore);
+    }
+
+    @Test
+    void purgeAuthors() throws Exception
+    {
+        assertThrows(AntiSpamException.class, () -> this.scriptService.purgeAuthors(List.of(USER_REFERENCE)));
+        assertNull(this.scriptService.getCurrentPurgeJobStatus());
+
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job job = mock(Job.class);
+        when(this.jobExecutor.execute(eq(PurgeAuthorsRequest.JOB_TYPE), any())).thenReturn(job);
+
+        assertSame(job, this.scriptService.purgeAuthors(List.of(USER_REFERENCE)));
+
+        ArgumentCaptor<PurgeAuthorsRequest> requestCaptor = ArgumentCaptor.forClass(PurgeAuthorsRequest.class);
+        verify(this.jobExecutor).execute(eq(PurgeAuthorsRequest.JOB_TYPE), requestCaptor.capture());
+        assertEquals(List.of(USER_REFERENCE), requestCaptor.getValue().getAuthorReferences());
+        // Its status is found by its identifier once it's finished.
+        assertEquals(List.of(PurgeAuthorsRequest.JOB_TYPE), requestCaptor.getValue().getId());
+    }
+
+    @Test
+    void purgeAuthorsWhenAnotherPurgeIsRunning() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        Job runningJob = mock(Job.class);
+        JobStatus runningStatus = mock(JobStatus.class);
+        when(runningJob.getStatus()).thenReturn(runningStatus);
+        when(runningStatus.getState()).thenReturn(JobStatus.State.RUNNING);
+        when(this.jobExecutor.getJob(List.of(PurgeAuthorsRequest.JOB_TYPE))).thenReturn(runningJob);
+
+        // The caller is told that the authors it asked for won't be purged, rather than given the running job.
+        assertNull(this.scriptService.purgeAuthors(List.of(USER_REFERENCE)));
+
+        verify(this.jobExecutor, never()).execute(any(), any());
     }
 
     @Test

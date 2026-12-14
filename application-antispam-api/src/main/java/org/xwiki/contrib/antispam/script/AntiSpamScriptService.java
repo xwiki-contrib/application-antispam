@@ -50,6 +50,7 @@ import org.xwiki.contrib.antispam.SpamCleaner;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorRequest;
 import org.xwiki.contrib.antispam.internal.DeleteAuthorsJob;
+import org.xwiki.contrib.antispam.internal.PurgeAuthorsRequest;
 import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.contrib.antispam.SpamLog;
@@ -572,6 +573,40 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
+     * Purge spammers in a background job, one after the other: their changes to the pages that nobody else changed
+     * after them, their profile with its history, and their events, in all the wikis (see
+     * {@link SpamCleaner#purgeAuthor(DocumentReference)}). The protected users are left untouched. This cannot be
+     * undone.
+     *
+     * @param authorReferences the references to the spammers to purge
+     * @return the purge job, or {@code null} when another purge job is running (only one runs at a time)
+     * @throws AntiSpamException when the current author doesn't have Programming Rights or the job cannot be started
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public Job purgeAuthors(List<DocumentReference> authorReferences) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        PurgeAuthorsRequest request = new PurgeAuthorsRequest();
+        request.setAuthorReferences(new ArrayList<>(authorReferences));
+        request.setVerbose(true);
+        return startNewJob(PurgeAuthorsRequest.JOB_TYPE, request, "Failed to start the purge job");
+    }
+
+    /**
+     * @return the status of the running purge job, or of the last one, {@code null} if there's none or if the current
+     *     author doesn't have Programming Rights
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public JobStatus getCurrentPurgeJobStatus()
+    {
+        return getLastJobStatus(PurgeAuthorsRequest.JOB_TYPE);
+    }
+
+    /**
      * Start a job, unless a job of the same type is already running on the current node, so that a page submitted
      * twice doesn't start two jobs.
      */
@@ -587,6 +622,26 @@ public class AntiSpamScriptService implements ScriptService
             }
         }
         return job;
+    }
+
+    /**
+     * Start a job, unless another job of the same type is running: unlike {@link #startJob(String, Request, String)},
+     * the caller knows whether the job it asked for runs.
+     *
+     * @return the job started, {@code null} if another job of the same type is running
+     */
+    private synchronized Job startNewJob(String jobType, Request request, String errorMessage)
+        throws AntiSpamException
+    {
+        Job runningJob = this.jobExecutor.getJob(request.getId());
+        if (runningJob != null && runningJob.getStatus().getState() != JobStatus.State.FINISHED) {
+            return null;
+        }
+        try {
+            return this.jobExecutor.execute(jobType, request);
+        } catch (Exception e) {
+            throw new AntiSpamException(errorMessage, e);
+        }
     }
 
     private JobStatus getLastJobStatus(String jobType)
