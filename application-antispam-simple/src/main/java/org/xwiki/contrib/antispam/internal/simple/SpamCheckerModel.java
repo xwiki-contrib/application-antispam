@@ -61,7 +61,12 @@ public interface SpamCheckerModel
 
     boolean iSpamCheckingActive();
 
-    List<String> getExcludedSpaces();
+    /**
+     * @return the pages not checked for spam: each line is the reference of a space whose pages are excluded (e.g.
+     *         {@code xwiki:Sandbox}), or, when it contains {@code *}, a pattern matching the full references of the
+     *         excluded pages, {@code *} matching any characters (e.g. {@code playground*:*} or {@code xwiki:Blog.*})
+     */
+    List<String> getExcludes();
 
     int getXFFHeaderIPPosition();
 

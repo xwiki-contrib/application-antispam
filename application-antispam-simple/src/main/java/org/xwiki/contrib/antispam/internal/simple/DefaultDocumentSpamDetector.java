@@ -33,6 +33,7 @@ import javax.inject.Named;
 import javax.inject.Provider;
 import javax.inject.Singleton;
 
+import org.apache.commons.lang3.StringUtils;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.SpamChecker;
@@ -70,6 +71,8 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
 
     private static final String DOCUMENT_PARAMETER = "documentReference";
 
+    private static final char WILDCARD = '*';
+
     /**
      * An XML tag, or the part of a tag cut at the start or at the end of an excerpt of the XML serialization.
      */
@@ -98,8 +101,38 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
     @Override
     public boolean isChecked(DocumentReference documentReference)
     {
-        return !isInAntiSpamSpace(documentReference) && !this.model.getExcludedSpaces().contains(
-            this.entityReferenceSerializer.serialize(documentReference.getParent()));
+        return !isInAntiSpamSpace(documentReference) && !isExcluded(documentReference);
+    }
+
+    private boolean isExcluded(DocumentReference documentReference)
+    {
+        String spaceReference = this.entityReferenceSerializer.serialize(documentReference.getParent());
+        String pageReference = this.entityReferenceSerializer.serialize(documentReference);
+        for (String exclude : this.model.getExcludes()) {
+            if (exclude.indexOf(WILDCARD) < 0 ? exclude.equals(spaceReference) || exclude.equals(pageReference)
+                : toPattern(exclude).matcher(pageReference).matches()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param exclude an exclude containing wildcards, e.g. {@code xwiki:Blog.*}
+     * @return the regular expression matching the full page references matched by the exclude: a wildcard matches any
+     *         text in which the escaped characters (e.g. the {@code \:} of a page named {@code a:Sandbox}) are kept
+     *         whole, so that the separators it's followed by in the exclude can only match real separators
+     */
+    private Pattern toPattern(String exclude)
+    {
+        StringBuilder regex = new StringBuilder();
+        for (String part : StringUtils.splitPreserveAllTokens(exclude, WILDCARD)) {
+            if (!regex.isEmpty()) {
+                regex.append("(?:[^\\\\]|\\\\.)*");
+            }
+            regex.append(Pattern.quote(part));
+        }
+        return Pattern.compile(regex.toString());
     }
 
     @Override

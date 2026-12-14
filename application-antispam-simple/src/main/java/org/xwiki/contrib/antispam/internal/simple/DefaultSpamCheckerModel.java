@@ -276,7 +276,7 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     }
 
     @Override
-    public List<String> getExcludedSpaces()
+    public List<String> getExcludes()
     {
         return getDocumentContent(EXCLUDES_DOCUMENT_REFERENCE);
     }
