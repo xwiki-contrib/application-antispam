@@ -64,6 +64,7 @@ import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.job.Job;
 import org.xwiki.job.JobExecutor;
 import org.xwiki.job.JobStatusStore;
+import org.xwiki.job.Request;
 import org.xwiki.job.event.status.JobStatus;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.EntityReferenceSerializer;
@@ -281,11 +282,7 @@ public class AntiSpamScriptService implements ScriptService
         request.setSkipEventStream(skipEventStreamRecording);
         request.setVerbose(true);
 
-        try {
-            return this.jobExecutor.execute(DeleteAuthorsJob.TYPE, request);
-        } catch (Exception e) {
-            throw new AntiSpamException("Failed to execute the clean authors job", e);
-        }
+        return startJob(DeleteAuthorsJob.TYPE, request, "Failed to execute the clean authors job");
     }
 
     /**
@@ -566,6 +563,24 @@ public class AntiSpamScriptService implements ScriptService
     public JobStatus getCurrentCleanupJobStatus()
     {
         return getLastJobStatus(SpamCleanupRequest.JOB_TYPE);
+    }
+
+    /**
+     * Start a job, unless a job of the same type is already running on the current node, so that a page submitted
+     * twice doesn't start two jobs.
+     */
+    private synchronized Job startJob(String jobType, Request request, String errorMessage)
+        throws AntiSpamException
+    {
+        Job job = this.jobExecutor.getJob(Collections.singletonList(jobType));
+        if (job == null || job.getStatus().getState() == JobStatus.State.FINISHED) {
+            try {
+                job = this.jobExecutor.execute(jobType, request);
+            } catch (Exception e) {
+                throw new AntiSpamException(errorMessage, e);
+            }
+        }
+        return job;
     }
 
     private JobStatus getLastJobStatus(String jobType)
