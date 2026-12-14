@@ -100,6 +100,10 @@ public class DefaultSpamLog implements SpamLog
 
     private static final String STATUS = "status";
 
+    private static final String REVIEWER = "reviewer";
+
+    private static final String REVIEW_DATE = "reviewDate";
+
     private static final String SINCE = "since";
 
     private static final String MATCH_SEPARATOR = " = [...";
@@ -142,6 +146,11 @@ public class DefaultSpamLog implements SpamLog
             logObject.setIntValue(USER_DISABLED, entry.isUserDisabled() ? 1 : 0);
             logObject.setStringValue(STATUS, entry.getStatus().name().toLowerCase(Locale.ROOT));
             logObject.setLargeStringValue(MATCHES, serializeMatchedContent(entry.getMatchedContent()));
+            if (entry.getReviewerReference() != null) {
+                logObject.setStringValue(REVIEWER, this.entityReferenceSerializer.serialize(
+                    entry.getReviewerReference()));
+                logObject.setDateValue(REVIEW_DATE, entry.getDate());
+            }
             // Set the author to be superadmin, so that the log can be written whatever the rights of the current user
             // (e.g. a spammer), and so that it's displayed as the author.
             logDocument.getAuthors().setEffectiveMetadataAuthor(SuperAdminUserReference.INSTANCE);

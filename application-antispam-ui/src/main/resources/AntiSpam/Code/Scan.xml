@@ -65,10 +65,12 @@ The scan runs the checks done when saving pages on existing pages, to find the s
 
 The pages modified during the last 2 days are scanned every day, and all the user profiles every week, by the scheduler jobs [[Scan Recent Changes for Spam&gt;&gt;ScanJob]] and [[Scan User Profiles for Spam&gt;&gt;ProfileScanJob]].
 
+To list the pages matching keywords without disabling nor logging anything, for instance to make sure that new keywords don't match legitimate content before adding them, use the search for spam by keywords of the [[AntiSpam&gt;&gt;AntiSpam.WebHome||queryString="findTab=keywords"]] page.
+
 {{html}}
 #if ($scanAlreadyRunning)
-  &lt;div class="box warningmessage"&gt;Another scan is already running, so yours hasn't been started:
-    start it again once this one is done.&lt;/div&gt;
+  &lt;div class="box warningmessage"&gt;Another scan is already running, so yours hasn't been started: start it again
+    once this one is done.&lt;/div&gt;
 #end
 #if ($scanJobRunning)
   &lt;p&gt;Scanning...&lt;/p&gt;
@@ -81,8 +83,6 @@ The pages modified during the last 2 days are scanned every day, and all the use
       &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="profiles"/&gt; All user profiles&lt;/label&gt;&lt;/dt&gt;
       &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="all"/&gt; All pages&lt;/label&gt;&lt;/dt&gt;
     &lt;/dl&gt;
-    ## Display the scan tab of the home page, which includes this page, once the scan is started.
-    &lt;input type="hidden" name="findTab" value="scan"/&gt;
     ## CSRF protection
     &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
     &lt;input type="submit" name="scan" value="Scan" class="btn btn-primary"/&gt;
@@ -125,10 +125,8 @@ The pages modified during the last 2 days are scanned every day, and all the use
 #end
 #if ($scanJobRunning)
   #set ($discard = $xwiki.jsx.use('AntiSpam.Code.Scan'))
-  ## The URL displaying the results once the scan is done.
-  #set ($scanDoneParameters = {'findTab': 'scan'})
-  &lt;div class="antispam-job-running"
-    data-done-url="$escapetool.xml($doc.getURL('view', $escapetool.url($scanDoneParameters)))"&gt;
+  ## Display the results once the scan is done.
+  &lt;div class="antispam-job-running" data-done-url="$escapetool.xml($doc.getURL())"&gt;
   #displayJobStatus($scanJobStatus)
   &lt;/div&gt;
 #end

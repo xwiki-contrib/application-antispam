@@ -19,11 +19,15 @@
  */
 package org.xwiki.contrib.antispam;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 import org.jsoup.nodes.Document;
@@ -32,6 +36,7 @@ import org.jsoup.select.Elements;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.container.servlet.HttpServletRequestStub;
+import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.eventstream.Event;
@@ -100,7 +105,8 @@ import static org.mockito.Mockito.when;
     CurrentUserReferenceResolver.class,
     ModelScriptService.class,
     DefaultBoxMacro.class,
-    IncludeMacro.class
+    IncludeMacro.class,
+    TestLiveDataMacro.class
 })
 @HTML50ComponentList
 @XWikiSyntax21ComponentList
@@ -150,48 +156,83 @@ class WebHomePageTest extends PageTest
             this.componentManager.registerMockComponent(ScriptService.class, "job", JobScriptService.class, false);
 
         loadPage(WEB_HOME_REFERENCE);
+        // The tabs included by the home page.
+        loadPage(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "FindSpam"));
+        loadPage(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "UserChanges"));
     }
 
     @Test
-    void displayLatestChangesWithSpecialCharactersInReferences() throws Exception
+    void passTheFiltersToTheRecentChanges() throws Exception
     {
-        DocumentReference existingUserReference = createDocument("XWiki", SPECIAL_NAME + " user");
-        DocumentReference missingUserReference = new DocumentReference("xwiki", "XWiki", SPECIAL_NAME + " missing");
-        DocumentReference existingDocumentReference = createDocument("Sandbox", SPECIAL_NAME + " page");
-        DocumentReference missingDocumentReference = new DocumentReference("xwiki", "Sandbox", SPECIAL_NAME + " gone");
-
-        List<Event> events = Arrays.asList(
-            mockEvent("1", existingDocumentReference, existingUserReference),
-            mockEvent("2", missingDocumentReference, missingUserReference));
-        when(this.antiSpamScriptService.searchEvents(any())).thenReturn(events);
+        this.stubRequest.put("filtersSubmitted", "true");
+        this.stubRequest.put("filterKnownUsers", "on");
+        this.stubRequest.put("filterAntispamPages", "on");
 
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
 
-        assertNoInterpretedMarkup(html);
-        String text = html.select("#events").text();
-        assertTrue(text.contains(existingDocumentReference + " (v1.1)"), text);
-        assertTrue(text.contains(missingDocumentReference + " (v1.1)"), text);
-        assertTrue(text.contains(existingUserReference.toString()), text);
-        assertTrue(text.contains(missingUserReference.toString()), text);
-        Set<String> linkTexts = html.select("#events a").stream().map(Element::text).collect(Collectors.toSet());
-        assertTrue(linkTexts.contains(existingDocumentReference + " (v1.1)"), linkTexts.toString());
-        assertTrue(linkTexts.contains(existingUserReference.toString()), linkTexts.toString());
+        Elements table = html.select("#antispamReviewTabPane .test-livedata");
+        assertEquals("antispamEvents", table.attr("data-source"));
+        // Unchecking "Only not reviewed yet" lists all the changes.
+        // The action marking a change as reviewed keeps the filters.
+        assertEquals("filterKnownUsers=true&filterAntispamPages=true&reviewURL="
+            + reviewURL("filterKnownUsers=on&filterAntispamPages=on"), table.attr("data-sourceparameters"));
+        assertTrue(table.attr("data-content").contains("\"urlProperty\": \"reviewURL\""), html.html());
+        assertEquals(List.of("filterKnownUsers", "filterAntispamPages"),
+            html.select("#antispamEventFilters input[checked]").eachAttr("name"));
+        // The form submitting the review and the selected events keeps the filters.
+        assertEquals(List.of("filterKnownUsers", "filterAntispamPages"),
+            html.select("#antispamEvents input[value=on]").eachAttr("name"));
     }
 
     @Test
-    void hideTheChangesOfTheAntiSpamPages() throws Exception
+    void deleteTheSelectedEvents() throws Exception
     {
-        SimpleEventQuery query = new SimpleEventQuery();
-        when(this.antiSpamScriptService.createEventQuery()).thenReturn(query);
-        this.stubRequest.put("filterAntispamPages", "on");
+        this.stubRequest.put("deleteEvents", "Delete Selected Events");
+        // A parameter given twice has two values.
+        this.stubRequest.put("event", "event1");
+        this.stubRequest.put("event", "event2");
+        this.stubRequest.put("filterUserPages", "on");
+        this.stubRequest.put("form_token", "token");
+        when(this.csrfScriptService.isTokenValid("token")).thenReturn(true);
+        when(this.antiSpamScriptService.deleteEvent(any(String.class)))
+            .thenReturn(CompletableFuture.completedFuture(Optional.empty()));
+        XWikiServletResponseStub response = spy(this.response);
+        this.context.setResponse(response);
 
         renderHTMLPage(WEB_HOME_REFERENCE);
 
-        // All the spaces of the application are hidden, e.g. AntiSpam.Code where the checks update the lists.
-        assertTrue(query.getConditions().contains(new CompareQueryCondition("space", "AntiSpam", CompareType.EQUALS,
-            true)), query.getConditions().toString());
-        assertTrue(query.getConditions().contains(new CompareQueryCondition("space", "AntiSpam.",
-            CompareType.STARTS_WITH, true)), query.getConditions().toString());
+        verify(this.antiSpamScriptService).deleteEvent("event1");
+        verify(this.antiSpamScriptService).deleteEvent("event2");
+        // The page is displayed again with the same filters, so that reloading it doesn't post the form again.
+        verify(response).sendRedirect("/xwiki/bin/view/AntiSpam/?filtersSubmitted=true&filterUserPages=on");
+    }
+
+    @Test
+    void deleteTheSelectedEventsWithInvalidToken() throws Exception
+    {
+        this.stubRequest.put("deleteEvents", "Delete Selected Events");
+        this.stubRequest.put("event", "event1");
+        this.stubRequest.put("form_token", "invalid");
+
+        renderHTMLPage(WEB_HOME_REFERENCE);
+
+        verify(this.antiSpamScriptService, never()).deleteEvent(any(String.class));
+    }
+
+    @Test
+    void displayTheSearchForSpamWhileItRuns() throws Exception
+    {
+        JobStatus status = mock(JobStatus.class);
+        when(status.getState()).thenReturn(JobStatus.State.RUNNING);
+        SpamScanRequest request = new SpamScanRequest();
+        request.setAllKeywords(true);
+        when(status.getRequest()).thenReturn(request);
+        when(this.antiSpamScriptService.getCurrentSearchJobStatus()).thenReturn(status);
+
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertEquals(List.of("false", "true", "false"), html.select("[role=tab]").eachAttr("aria-selected"));
+        assertEquals(1, html.select("#antispamKeywordsTabPane.active #antispamFindRunning").size(), html.html());
     }
 
     @Test
@@ -282,62 +323,6 @@ class WebHomePageTest extends PageTest
     }
 
     @Test
-    void displayTheBadgesOfTheAuthors() throws Exception
-    {
-        this.xwiki.getUserClass(this.context);
-        DocumentReference disabledUserReference = createUser("Disabled", 0);
-        DocumentReference newUserReference = createUser("NewUser", 1);
-        DocumentReference trustedUserReference = createUser("Trusted", 1);
-        when(this.antiSpamScriptService.isTrustedUser(trustedUserReference)).thenReturn(true);
-        DocumentReference documentReference = createDocument("Sandbox", "Page");
-        List<Event> events = Arrays.asList(mockEvent("1", documentReference, disabledUserReference),
-            mockEvent("2", documentReference, newUserReference), mockEvent("3", documentReference, newUserReference),
-            mockEvent("4", documentReference, trustedUserReference));
-        when(this.antiSpamScriptService.searchEvents(any())).thenReturn(events);
-
-        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
-
-        assertEquals(Arrays.asList("Disabled", "Untrusted", "Untrusted", ""),
-            html.select("#events tbody tr").stream().map(row -> row.select(".antispam-badge").text()).toList());
-        // The trust of a user is checked once.
-        verify(this.antiSpamScriptService).isTrustedUser(newUserReference);
-    }
-
-    @Test
-    void displaySearchResultsWithSpecialCharactersInReferences() throws Exception
-    {
-        this.stubRequest.put("query", "term");
-        this.stubRequest.put("form_token", "token");
-        when(this.csrfScriptService.isTokenValid("token")).thenReturn(true);
-
-        DocumentReference authorReference = createDocument("XWiki", SPECIAL_NAME + " user");
-        DocumentReference documentReference = createDocument("Sandbox", SPECIAL_NAME + " page");
-        DocumentReference protectedDocumentReference = createDocument("Sandbox", SPECIAL_NAME + " protected");
-        when(this.antiSpamScriptService.getMatchingDocuments("\"term\"", 500, 0)).thenReturn(Arrays.asList(
-            new MatchingReference(documentReference, authorReference),
-            new MatchingReference(protectedDocumentReference, authorReference)));
-        when(this.antiSpamScriptService.getLastAuthorReferences(any()))
-            .thenReturn(Collections.singleton(authorReference));
-        when(this.antiSpamScriptService.isProtectedUser(authorReference, protectedDocumentReference))
-            .thenReturn(true);
-        DocumentReference sharedDocumentReference = createDocument("Sandbox", SPECIAL_NAME + " shared");
-        when(this.antiSpamScriptService.getChanges(authorReference, 500))
-            .thenReturn(new AuthorChanges(Set.of(), Set.of(sharedDocumentReference)));
-
-        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
-
-        assertNoInterpretedMarkup(html);
-        // The pages someone else changed after the author are listed, to clean them by hand.
-        assertEquals(sharedDocumentReference.toString(), html.select("#antispamCleanByHand + p + ul a").text());
-        Set<String> linkTexts = html.select("a").stream().map(Element::text).collect(Collectors.toSet());
-        assertTrue(linkTexts.contains(documentReference.toString()), linkTexts.toString());
-        assertTrue(linkTexts.contains(protectedDocumentReference.toString()), linkTexts.toString());
-        assertTrue(linkTexts.contains(authorReference.toString()), linkTexts.toString());
-        String errorText = html.select(".box.errormessage").text();
-        assertTrue(errorText.contains("This change was made by [" + authorReference + "]"), errorText);
-    }
-
-    @Test
     void displayWhereTheFightAgainstSpamStands() throws Exception
     {
         when(this.antiSpamScriptService.countLogEntries(null, null, SpamLogEntry.Status.TO_REVIEW)).thenReturn(3L);
@@ -349,23 +334,22 @@ class WebHomePageTest extends PageTest
         when(this.antiSpamScriptService.getDisabledSpammers(30))
             .thenReturn(Arrays.asList(new DocumentReference("xwiki", "XWiki", "Spammer")));
 
-        loadPage(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "Scan"));
-
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
         // A view without any form sent doesn't check the CSRF token, which would log a warning.
         verify(this.csrfScriptService, never()).isTokenValid(any());
 
-        // The scan form is included in its tab.
-        assertEquals(1, html.select("#antispamScanPane form#scan").size(), html.html());
-
-        // The only rendering error is the one of the template macro, which isn't available in page tests.
-        assertEquals(List.of("Unknown macro: template. Click on this message for details."),
-            html.select(".xwikirenderingerror").eachText(), html.html());
+        // The search forms are included in their tabs.
+        assertEquals(1, html.select("#antispamKeywordsTabPane form#antispamFindSpam").size(), html.html());
+        assertEquals(1, html.select("#antispamUserTabPane form#antispamUserChanges").size(), html.html());
+        assertTrue(html.select(".xwikirenderingerror").isEmpty(), html.html());
         assertEquals(List.of("Spam Log 3 to review", "Disabled Spam Users (0)", "Banned IP Addresses (0)",
             "Find Inactive Users"), html.select("#antispamResults li").eachText());
-        assertEquals("Scan Recent Changes for Spam: off", html.select("#antispamAutomation li").get(0).text());
-        assertEquals(List.of("/xwiki/bin/view/AntiSpam/Code/ScanJob", "/xwiki/bin/view/AntiSpam/Code/ProfileScanJob",
-            "/xwiki/bin/view/AntiSpam/Code/CleanupJob", "/xwiki/bin/view/AntiSpam/Code/Cleanup"),
+        // A scan can be started from the Scan page.
+        assertEquals("Scan Recent Changes for Spam: off (scan now)",
+            html.select("#antispamAutomation li").get(0).text());
+        assertEquals(List.of("/xwiki/bin/view/AntiSpam/Code/ScanJob", "/xwiki/bin/view/AntiSpam/Code/Scan",
+            "/xwiki/bin/view/AntiSpam/Code/ProfileScanJob", "/xwiki/bin/view/AntiSpam/Code/CleanupJob",
+            "/xwiki/bin/view/AntiSpam/Code/Cleanup"),
             html.select("#antispamAutomation a").eachAttr("href"));
         assertEquals("Spam checking: off", html.select("#antispamStatus .antispam-pill-off").get(0).text());
         // The AntiSpam configuration doesn't exist, so spam checking is off.
@@ -379,7 +363,7 @@ class WebHomePageTest extends PageTest
         assertEquals("/xwiki/bin/view/AntiSpam/Code/Cleanup#antispamUsersToDelete",
             html.select("#antispamSpammersToDelete a").attr("href"));
         // The selected tab is exposed to assistive technologies.
-        assertEquals(List.of("true", "false"), html.select("[role=tab]").eachAttr("aria-selected"));
+        assertEquals(List.of("true", "false", "false"), html.select("[role=tab]").eachAttr("aria-selected"));
         assertEquals(Arrays.asList("7", "2", "3"),
             html.select("#antispamStatistics .antispam-card-value").eachText());
         // The counts include the previous 30 days, which are subtracted.
@@ -388,6 +372,10 @@ class WebHomePageTest extends PageTest
         // The changes not reviewed yet are displayed by default.
         assertTrue(html.select("#onlyNotReviewed").hasAttr("checked"), html.html());
         assertTrue(html.select("#reviewState").text().contains("never been marked as reviewed"), html.html());
+        assertEquals("reviewURL=" + reviewURL("onlyNotReviewed=on"),
+            html.select(".test-livedata").attr("data-sourceparameters"));
+        // Nothing to mark as reviewed.
+        assertTrue(html.select("#antispamMarkAllAsReviewed").isEmpty(), html.html());
     }
 
     @Test
@@ -403,8 +391,6 @@ class WebHomePageTest extends PageTest
             .thenReturn(true);
         when(this.oldcore.getMockAuthorizationManager().hasAccess(eq(Right.EDIT), any(), eq(REVIEW_STATE_REFERENCE)))
             .thenReturn(true);
-        SimpleEventQuery query = new SimpleEventQuery();
-        when(this.antiSpamScriptService.createEventQuery()).thenReturn(query);
         DocumentReference documentReference = createDocument("Sandbox", "Page");
         List<Event> events = Arrays.asList(mockEvent("1", documentReference, documentReference));
         when(this.antiSpamScriptService.searchEvents(any())).thenReturn(events);
@@ -419,7 +405,7 @@ class WebHomePageTest extends PageTest
 
         // The page is displayed again without the review parameters, so that reloading it doesn't record the review
         // state again, e.g. after another admin marked more changes as reviewed.
-        verify(response).sendRedirect("/xwiki/bin/view/AntiSpam/?onlyNotReviewed=on");
+        verify(response).sendRedirect("/xwiki/bin/view/AntiSpam/?filtersSubmitted=true&onlyNotReviewed=on");
         this.stubRequest = new HttpServletRequestStub();
         this.stubRequest.put("onlyNotReviewed", "on");
         this.context.setRequest(new XWikiServletRequestStub(this.stubRequest));
@@ -434,54 +420,42 @@ class WebHomePageTest extends PageTest
             reviewState.getXObject(REVIEW_STATE_CLASS_REFERENCE).getStringValue("reviewer"));
         assertTrue(reviewState.isHidden());
         assertTrue(html.select("#reviewState").text().startsWith("Reviewed up to"), html.html());
-        // Only the changes made after the review are listed, each of them allowing to mark it as the last reviewed.
-        assertTrue(query.getConditions().toString().contains("date"), query.getConditions().toString());
-        Elements reviewButtons = html.select("#events button[name=reviewedUpTo][title]");
-        assertEquals("0", reviewButtons.attr("value"));
-        // The button looks like the row actions of the Live Data tables.
-        assertEquals("Reviewed up to here", reviewButtons.select(".antispam-row-action-name").text());
-        assertTrue(reviewButtons.hasClass("antispam-row-action"), reviewButtons.outerHtml());
+        // Only the changes made after the review are listed.
+        assertEquals("reviewedUpTo=1000&reviewURL=" + reviewURL("onlyNotReviewed=on"),
+            html.select(".test-livedata").attr("data-sourceparameters"));
+        // Marking all the changes as reviewed records the date of the last one.
+        assertEquals("0", html.select("#antispamMarkAllAsReviewed").attr("value"));
+        assertEquals("antispamEvents", html.select("#antispamMarkAllAsReviewed").attr("form"));
     }
 
     @Test
-    void displaySearchFormWithSpecialCharactersInRequestParameters() throws Exception
+    void markAsReviewedWithInvalidToken() throws Exception
     {
-        this.stubRequest.put("query", SPECIAL_VALUE);
-        this.stubRequest.put("user", SPECIAL_VALUE);
+        loadPage(REVIEW_STATE_CLASS_REFERENCE);
+        this.stubRequest.put("reviewedUpTo", "1000");
+        this.stubRequest.put("form_token", "invalid");
+        XWikiServletResponseStub response = spy(this.response);
+        this.context.setResponse(response);
 
-        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+        renderHTMLPage(WEB_HOME_REFERENCE);
 
-        assertNoInterpretedMarkup(html);
-        assertEquals(SPECIAL_VALUE, html.select("#search input[name=query]").attr("value"));
-        assertEquals(SPECIAL_VALUE, html.select("#search input[name=user]").attr("value"));
+        verify(response, never()).sendRedirect(any());
+        assertTrue(this.xwiki.getDocument(REVIEW_STATE_REFERENCE, this.context).isNew());
+    }
+
+    /**
+     * @return the URL marking a change as reviewed, with the given filters, encoded as a source parameter
+     */
+    private static String reviewURL(String filters)
+    {
+        return URLEncoder.encode("/xwiki/bin/view/AntiSpam/?form_token=token&filtersSubmitted=true&" + filters,
+            StandardCharsets.UTF_8);
     }
 
     private void assertNoInterpretedMarkup(Document html)
     {
         assertTrue(html.select(".box.infomessage").isEmpty(), html.html());
         assertTrue(html.select("b").isEmpty(), html.html());
-    }
-
-    @Test
-    void listThePagesToCleanByHandOnce() throws Exception
-    {
-        this.stubRequest.put("query", "term");
-        this.stubRequest.put("form_token", "token");
-        when(this.csrfScriptService.isTokenValid("token")).thenReturn(true);
-        DocumentReference firstAuthorReference = createDocument("XWiki", "First");
-        DocumentReference secondAuthorReference = createDocument("XWiki", "Second");
-        when(this.antiSpamScriptService.getLastAuthorReferences(any()))
-            .thenReturn(Set.of(firstAuthorReference, secondAuthorReference));
-        // Both spammers changed the same page, then someone else did.
-        DocumentReference sharedDocumentReference = createDocument("Sandbox", "Shared");
-        AuthorChanges changes = new AuthorChanges(Set.of(), Set.of(sharedDocumentReference));
-        when(this.antiSpamScriptService.getChanges(firstAuthorReference, 500)).thenReturn(changes);
-        when(this.antiSpamScriptService.getChanges(secondAuthorReference, 500)).thenReturn(changes);
-
-        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
-
-        assertEquals(List.of(sharedDocumentReference.toString()),
-            html.select("#antispamCleanByHand + p + ul a").eachText(), html.html());
     }
 
     private DocumentReference createDocument(String space, String name) throws Exception

@@ -37,12 +37,15 @@ import org.apache.solr.common.SolrDocument;
 import org.apache.solr.common.SolrDocumentList;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.antispam.AntiSpamException;
+import org.xwiki.contrib.antispam.KeywordMatch;
 import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamLog;
 import org.xwiki.contrib.antispam.SpamLogEntry;
+import org.xwiki.contrib.antispam.internal.SpamScanJobStatus;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.job.AbstractJob;
-import org.xwiki.job.DefaultJobStatus;
+import org.xwiki.job.Job;
+import org.xwiki.job.event.status.JobStatus;
 import org.xwiki.model.EntityType;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
@@ -74,7 +77,7 @@ import com.xpn.xwiki.objects.BaseObject;
  */
 @Component
 @Named(SpamScanRequest.JOB_TYPE)
-public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<SpamScanRequest>>
+public class SpamScanJob extends AbstractJob<SpamScanRequest, SpamScanJobStatus>
 {
     private static final int BATCH_SIZE = 100;
 
@@ -86,6 +89,11 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
     private static final long INDEXING_TIMEOUT = 60000L;
 
     private static final long INDEXING_WAIT = 100L;
+
+    /**
+     * The maximum number of pages matching the keywords recorded in the job status, which is kept in memory.
+     */
+    private static final int MAX_KEYWORD_MATCHES = 1000;
 
     @Inject
     private QueryManager queryManager;
@@ -133,6 +141,15 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
     }
 
     @Override
+    protected SpamScanJobStatus createNewStatus(SpamScanRequest request)
+    {
+        Job currentJob = this.jobContext.getCurrentJob();
+        JobStatus currentJobStatus = currentJob != null ? currentJob.getStatus() : null;
+        return new SpamScanJobStatus(getType(), request, currentJobStatus, this.observationManager,
+            this.loggerManager);
+    }
+
+    @Override
     protected void runInternal() throws Exception
     {
         String testedKeywords = this.request.getTestedKeywords();
@@ -141,7 +158,7 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
             if (!areValidKeywords(this.keywords)) {
                 return;
             }
-        } else if (!this.model.iSpamCheckingActive()) {
+        } else if (!this.request.isSearch() && !this.model.iSpamCheckingActive()) {
             this.logger.info("Spam checking is not active, the pages are not scanned.");
             return;
         }
@@ -156,7 +173,7 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
         try {
             waitForIndexing();
             scan(getFilterQuery(), xcontext);
-            if (this.keywords == null) {
+            if (!this.request.isSearch()) {
                 this.notifier.notify(this.spamFound);
             }
         } finally {
@@ -236,7 +253,7 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
             }
         } finally {
             this.progressManager.popLevelProgress(this);
-            if (this.keywords != null) {
+            if (this.request.isSearch()) {
                 this.logger.info("Scanned [{}] pages, the keywords match [{}] of them.", offset, this.spamCount);
             } else {
                 this.logger.info("Scanned [{}] pages, found spam in [{}] of them.", offset, this.spamCount);
@@ -270,12 +287,11 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
             }
             DocumentReference authorReference = document.getAuthorReference();
             BaseObject userObject = getUserObject(authorReference, xcontext);
-            // The spam of disabled users has already been handled.
-            if (userObject != null && userObject.getIntValue("active") == 0) {
+            // The spam of disabled users has already been handled, but it's still in the pages, which a search finds.
+            if (this.request.isSearch()) {
+                search(documentReference, document, authorReference);
+            } else if (userObject != null && userObject.getIntValue("active") == 0) {
                 return;
-            }
-            if (this.keywords != null) {
-                testKeywords(documentReference, document, authorReference);
             } else if (!this.spamLog.hasEntry(documentReference, document.getDate())) {
                 // Spam already logged is logged once.
                 SpamLogEntry entry =
@@ -291,12 +307,19 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, DefaultJobStatus<S
         }
     }
 
-    private void testKeywords(DocumentReference documentReference, XWikiDocument document,
+    private void search(DocumentReference documentReference, XWikiDocument document,
         DocumentReference authorReference) throws AntiSpamException
     {
-        Map<String, String> matchedContent = this.detector.matchKeywords(document, this.keywords);
+        // The spam keywords of the wiki of the page, which is the current one, as when the page is saved.
+        List<String> searchedKeywords = this.keywords != null ? this.keywords : this.model.getSpamKeywords();
+        Map<String, String> matchedContent = this.detector.matchKeywords(document, searchedKeywords);
         if (!matchedContent.isEmpty()) {
             this.spamCount++;
+            if (this.spamCount <= MAX_KEYWORD_MATCHES) {
+                this.status.addKeywordMatch(new KeywordMatch(documentReference, authorReference, matchedContent));
+            } else if (this.spamCount == MAX_KEYWORD_MATCHES + 1) {
+                this.logger.warn("Only the first [{}] pages matching the keywords are listed.", MAX_KEYWORD_MATCHES);
+            }
             StringBuilder matches = new StringBuilder();
             for (Map.Entry<String, String> match : matchedContent.entrySet()) {
                 matches.append(" [").append(match.getKey()).append(" = [...")

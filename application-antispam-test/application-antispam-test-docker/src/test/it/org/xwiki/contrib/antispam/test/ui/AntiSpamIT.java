@@ -19,8 +19,9 @@
  */
 package org.xwiki.contrib.antispam.test.ui;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Order;
@@ -29,11 +30,14 @@ import org.openqa.selenium.By;
 import org.xwiki.administration.test.po.AdministrationPage;
 import org.xwiki.antispam.test.po.AccessDeniedPage;
 import org.xwiki.antispam.test.po.AntiSpamAdministrationSectionPage;
+import org.xwiki.antispam.test.po.AntiSpamDeleteAuthorsPage;
+import org.xwiki.antispam.test.po.AntiSpamFindSpamTab;
 import org.xwiki.antispam.test.po.AntiSpamHomePage;
 import org.xwiki.antispam.test.po.AntiSpamInactiveUsersPage;
 import org.xwiki.antispam.test.po.AntiSpamLogEntryPage;
 import org.xwiki.antispam.test.po.AntiSpamLogPage;
 import org.xwiki.antispam.test.po.AntiSpamScanPage;
+import org.xwiki.antispam.test.po.AntiSpamUserChangesTab;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.reference.ObjectReference;
@@ -51,7 +55,6 @@ import org.xwiki.test.ui.po.editor.WikiEditPage;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -335,56 +338,81 @@ class AntiSpamIT
         page.setContent("new content by admin user\n" + "line1\ngreat hotline\nline2");
         setup.rest().save(page, 202);
 
-        // Search for a spam keyword and verify the results
-        home = AntiSpamHomePage.gotoPage();
-        home = home.searchSpam("hotline");
-        // Verify the Matched Pages
-        assertTrue(home.getMatchedPagesText().contains(spamHotlineReference.toString()));
-        assertTrue(home.getMatchedPagesText().contains(spamInTitleReference.toString()));
-        assertTrue(home.getMatchedPagesText().contains(spamXObjectReference.toString()));
-        assertTrue(home.getMatchedPagesText().contains(spamInContentReference.toString()));
-        // Verify the Matched Authors (the error macro outputs an "Error" text alternative for its icon)
-        assertEquals("xwiki:XWiki.spamuser\nxwiki:XWiki.superadmin\nError\nExcluded for safety since the user has "
-            + "protected access to the page", home.getMatchedAuthorsText());
-        // Verify the Matched Related Pages: the pages changed by the spammer, except their profile, deleted with them,
-        // and the page that the admin changed afterwards, to clean by hand.
-        assertEquals(relatedReference + "\n"
-            + spamHotlineReference + "\n"
-            + spamInTitleReference + "\n"
-            + spamXObjectReference, home.getMatchedRelatedPagesText());
-        assertEquals(spamInContentReference.toString(), home.getPagesToCleanByHandText());
-        // Verify the Matched Activity Stream
-        List<String> asTexts = Arrays.asList(StringUtils.split(home.getMatchedActivityStreamText(), "\n "));
-        assertTrue(asTexts.size() >= 7);
+        // Search for a spam keyword and verify the results: the pages found, grouped by author.
+        AntiSpamFindSpamTab findSpam = AntiSpamFindSpamTab.gotoPage().findSpam("hotline", 1);
+        assertEquals(List.of("xwiki:XWiki.spamuser", "xwiki:XWiki.superadmin Protected"), findSpam.getAuthors());
+        assertEquals(Set.of(spamHotlineReference.toString(), spamInTitleReference.toString(),
+            spamXObjectReference.toString()), Set.copyOf(findSpam.getPages("xwiki:XWiki.spamuser")));
+        assertEquals(List.of(spamInContentReference.toString()), findSpam.getPages("xwiki:XWiki.superadmin"));
+        // The protected users cannot be deleted.
+        assertFalse(findSpam.canDelete("xwiki:XWiki.superadmin"));
 
-        // Press "Delete" to clean the spam and press "Confirm Delete"
-        home.deleteSpam().confirmDeleteSpam();
+        // The changes of the spammer are listed too, with their events.
+        AntiSpamUserChangesTab userChanges = AntiSpamUserChangesTab.gotoPage("XWiki.spamuser");
+        assertTrue(userChanges.getPagesChangedLast().contains(relatedReference.toString()),
+            userChanges.getPagesChangedLast().toString());
+        assertEquals(List.of(spamInContentReference.toString()), userChanges.getPagesChangedAfterwards());
+        assertTrue(userChanges.getEventCount() >= 5);
+        assertFalse(AntiSpamUserChangesTab.gotoPage("XWiki.superadmin").canDelete());
+
+        // Delete the spammer: what will be deleted is listed first, the pages changed by the spammer, except their
+        // profile, deleted with them, and the page that the admin changed afterwards, to clean by hand.
+        AntiSpamDeleteAuthorsPage deleteAuthors =
+            AntiSpamFindSpamTab.gotoPage().findSpam("hotline", 1).deleteAuthors("xwiki:XWiki.spamuser");
+        assertEquals(List.of("xwiki:XWiki.spamuser"), deleteAuthors.getAuthorsToDelete());
+        assertEquals(Set.of(relatedReference.toString(), spamHotlineReference.toString(),
+            spamInTitleReference.toString(), spamXObjectReference.toString()),
+            Set.copyOf(deleteAuthors.getCleanablePages()));
+        assertEquals(List.of(spamInContentReference.toString()), deleteAuthors.getPagesToCleanByHand());
+        assertEquals(List.of("User [xwiki:XWiki.spamuser] has been deleted, with their changes and their events."),
+            deleteAuthors.confirm().getResultMessages());
 
         // Verify that the Spam pages have been deleted
         assertFalse(setup.pageExists("XWiki", "spamuser"));
         assertFalse(setup.rest().exists(spamInTitleReference));
         assertFalse(setup.rest().exists(spamHotlineReference));
         assertFalse(setup.rest().exists(spamXObjectReference));
+        assertFalse(setup.rest().exists(relatedReference));
 
         // Verify that "spam-in-content" page still exists since a new revision has been created above by the superadmin
-        // user but that revision 1.1 is gone.
+        // user, with the spam of revision 1.1, which is kept to be cleaned by hand.
         assertTrue(setup.rest().exists(spamInContentReference));
-        setup.gotoPage(spamInContentReference, "viewrev", "rev=1.1");
-        vp = new ViewPage();
-        assertEquals("", vp.getContent());
 
-        // Click Search again to ensure everything's been deleted
-        home = AntiSpamHomePage.gotoPage();
-        home = home.searchSpam("hotline");
-        assertEquals(spamInContentReference + "\nError\nThis change was made by [xwiki:XWiki.superadmin] and won't be "
-            + "removed since it's a protected user!", home.getMatchedPagesText());
-        assertEquals("xwiki:XWiki.superadmin\nError\nExcluded for safety since the user has protected access to the "
-            + "page", home.getMatchedAuthorsText());
-        assertNull(home.getMatchedRelatedPagesText());
-        assertNull(home.getMatchedActivityStreamText());
+        // The deletion is logged, with the content found by the search, as confirmed spam.
+        assertLogEntry(AntiSpamLogPage.gotoPage().getEntries("xwiki:XWiki.spamuser").get(0), "xwiki:XWiki.spamuser",
+            new DocumentReference("xwiki", "XWiki", "spamuser"), "hotline", "Deleted by an administrator", "No",
+            "Confirmed spam");
+
+        // Search again to ensure everything's been deleted
+        findSpam = AntiSpamFindSpamTab.gotoPage().findSpam("hotline", 1);
+        assertEquals(List.of("xwiki:XWiki.superadmin Protected"), findSpam.getAuthors());
+
+        // Delete the event of a change that doesn't need a review: it's no longer listed. The changes are listed most
+        // recent first.
+        DocumentReference noReviewReference = new DocumentReference("no-review", baseReference);
+        setup.createPage(noReviewReference, "no spam", "no spam");
+        String noReviewPage = noReviewReference.toString();
+        home = AntiSpamHomePage.gotoPage().waitUntilChangeListed(noReviewPage);
+        assertTrue(home.getRecentChangePages().get(0).startsWith(noReviewPage + " "), home.getRecentChangePages()
+            .toString());
+        home = home.deleteRecentChanges(1);
+        assertTrue(home.getRecentChangePages().stream().noneMatch(text -> text.startsWith(noReviewPage + " ")),
+            home.getRecentChangePages().toString());
+
+        // Mark a change and the older ones as reviewed: only the more recent changes are listed.
+        DocumentReference reviewedReference = new DocumentReference("reviewed", baseReference);
+        setup.createPage(reviewedReference, "no spam", "no spam");
+        DocumentReference notReviewedReference = new DocumentReference("not-reviewed", baseReference);
+        setup.createPage(notReviewedReference, "no spam", "no spam");
+        home = AntiSpamHomePage.gotoPage().waitUntilChangeListed(notReviewedReference.toString());
+        assertTrue(home.getRecentChangePages().get(1).startsWith(reviewedReference + " "),
+            home.getRecentChangePages().toString());
+        home = home.markReviewedUpTo(2);
+        assertEquals(1, home.getRecentChangesCount());
+        assertTrue(home.getRecentChangePages().get(0).startsWith(notReviewedReference + " "),
+            home.getRecentChangePages().toString());
 
         // Mark the recent changes as reviewed: they're no longer listed, unless asked.
-        home = AntiSpamHomePage.gotoPage();
         assertTrue(home.getRecentChangesCount() > 0);
         home = home.markAllAsReviewed();
         assertTrue(home.getReviewState().startsWith("Reviewed up to"), home.getReviewState());
@@ -493,7 +521,7 @@ class AntiSpamIT
 
         setup.loginAsSuperAdmin();
         setSpamCheckingActive(true);
-        AntiSpamHomePage.gotoPage().openScanTab().scanRecentChanges(1);
+        AntiSpamHomePage.gotoPage().clickScanNow().scanRecentChanges(1);
 
         DocumentReference spammerReference = new DocumentReference("xwiki", "XWiki", "scanspammer");
         assertEquals("0", getUserProperty(setup, spammerReference, "active"));
@@ -534,9 +562,22 @@ class AntiSpamIT
         AntiSpamScanPage.gotoPage().scanRecentChanges(1);
         assertEquals(entryCount, AntiSpamLogPage.gotoPage().getEntries().size());
 
+        // Search for spam with the spam keywords: the pages matching them are listed, without logging nor disabling
+        // anything. The pages of disabled users are listed too since their spam is still there.
+        AntiSpamFindSpamTab findSpam = AntiSpamFindSpamTab.gotoPage().findSpam(null, 1);
+        List<String> pages = new ArrayList<>();
+        for (String author : List.of("xwiki:XWiki.superadmin", "xwiki:XWiki.scanspammer")) {
+            pages.addAll(findSpam.getPages(author));
+        }
+        assertTrue(pages.contains(adminSpamReference.toString()), pages.toString());
+        assertTrue(pages.contains(userSpamReference.toString()), pages.toString());
+        assertEquals(entryCount, AntiSpamLogPage.gotoPage().getEntries().size());
+
+        String messages;
+
         // The spammer that has just been disabled is not deleted, to leave time to enable it again if needed, and the
         // inactive users are not deleted by default.
-        String messages = String.join("\n",
+        messages = String.join("\n",
             AntiSpamHomePage.gotoPage().clickCleanUpUsers().cleanUpNow().getLastCleanupMessages());
         assertTrue(messages.contains("Found [0] users disabled as spammers more than [30] days ago."), messages);
         assertFalse(messages.contains("haven't contributed"), messages);

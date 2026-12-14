@@ -143,7 +143,7 @@
       <separators>|</separators>
       <size>1</size>
       <sort>none</sort>
-      <values>keywords=Spam keywords|ip_address=Spammer IP address|profile_links=Links in the profile of an untrusted user</values>
+      <values>keywords=Spam keywords|ip_address=Spammer IP address|profile_links=Links in the profile of an untrusted user|administrator=Chosen by an administrator</values>
       <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
     </reason>
     <source>
@@ -165,7 +165,7 @@
       <separators>|</separators>
       <size>1</size>
       <sort>none</sort>
-      <values>save=Save cancelled|scan=Found by a scan</values>
+      <values>save=Save cancelled|scan=Found by a scan|manual=Deleted by an administrator</values>
       <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
     </source>
     <userDisabled>

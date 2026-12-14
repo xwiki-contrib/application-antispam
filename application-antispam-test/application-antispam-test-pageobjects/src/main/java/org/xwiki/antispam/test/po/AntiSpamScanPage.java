@@ -24,10 +24,11 @@ import java.util.stream.Collectors;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
+import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.test.ui.po.ViewPage;
 
 /**
- * Represents the tab of the AntiSpam home page scanning pages for spam.
+ * Represents the page scanning pages for spam.
  *
  * @version $Id$
  * @since 1.14
@@ -39,11 +40,11 @@ public class AntiSpamScanPage extends ViewPage
     private static final By RESULT = By.id("scanResult");
 
     /**
-     * @return the scan tab of the AntiSpam home page
+     * @return the page scanning pages for spam
      */
     public static AntiSpamScanPage gotoPage()
     {
-        getUtil().gotoPage("AntiSpam", "WebHome", "view", "findTab=scan");
+        getUtil().gotoPage(new LocalDocumentReference(List.of("AntiSpam", "Code"), "Scan"));
         return new AntiSpamScanPage();
     }
 
@@ -54,20 +55,6 @@ public class AntiSpamScanPage extends ViewPage
      * @return the scan page, once the scan is finished
      */
     public AntiSpamScanPage scanRecentChanges(int days)
-    {
-        return submit(days);
-    }
-
-    /**
-     * @return the messages of the last scan (e.g. the pages where spam has been found)
-     */
-    public List<String> getLastScanMessages()
-    {
-        return getDriver().findElement(RESULT).findElements(By.tagName("li")).stream().map(WebElement::getText)
-            .collect(Collectors.toList());
-    }
-
-    private AntiSpamScanPage submit(int days)
     {
         WebElement form = getDriver().findElement(FORM);
         form.findElement(By.cssSelector("input[name='scope'][value='changes']")).click();
@@ -82,11 +69,20 @@ public class AntiSpamScanPage extends ViewPage
             if (getDriver().findElementsWithoutWaiting(FORM).isEmpty()
                 || getDriver().findElementsWithoutWaiting(RESULT).isEmpty())
             {
-                getUtil().gotoPage("AntiSpam", "WebHome", "view", "findTab=scan");
+                gotoPage();
                 return false;
             }
             return true;
         });
         return new AntiSpamScanPage();
+    }
+
+    /**
+     * @return the messages of the last scan (e.g. the pages where spam has been found)
+     */
+    public List<String> getLastScanMessages()
+    {
+        return getDriver().findElement(RESULT).findElements(By.tagName("li")).stream().map(WebElement::getText)
+            .collect(Collectors.toList());
     }
 }

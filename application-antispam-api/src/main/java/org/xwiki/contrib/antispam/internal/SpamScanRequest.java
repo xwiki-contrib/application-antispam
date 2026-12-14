@@ -37,6 +37,11 @@ public class SpamScanRequest extends AbstractRequest
      */
     public static final String JOB_TYPE = "antispamScan";
 
+    /**
+     * The identifier of the searches for spam, which are scans too (see {@link #isSearch()}).
+     */
+    public static final String SEARCH_JOB_ID = "antispamSearch";
+
     private static final long serialVersionUID = 1L;
 
     private static final String SINCE = "since";
@@ -44,6 +49,8 @@ public class SpamScanRequest extends AbstractRequest
     private static final String PROFILES_ONLY = "profilesOnly";
 
     private static final String TESTED_KEYWORDS = "testedKeywords";
+
+    private static final String ALL_KEYWORDS = "allKeywords";
 
     /**
      * Creates a request with the scan job id.
@@ -100,5 +107,33 @@ public class SpamScanRequest extends AbstractRequest
     public String getTestedKeywords()
     {
         return getProperty(TESTED_KEYWORDS);
+    }
+
+    /**
+     * @param allKeywords {@code true} to search for the pages matching the spam keywords of their wiki, without
+     *            disabling nor logging anything, instead of the keywords to test
+     */
+    public void setAllKeywords(boolean allKeywords)
+    {
+        setProperty(ALL_KEYWORDS, allKeywords);
+    }
+
+    /**
+     * @return {@code true} to search for the pages matching the spam keywords of their wiki, without disabling nor
+     *         logging anything
+     */
+    public boolean isAllKeywords()
+    {
+        return getProperty(ALL_KEYWORDS, false);
+    }
+
+    /**
+     * @return {@code true} when searching for spam with keywords (the spam keywords or the keywords to test): the pages
+     *         matching them are recorded in the job status (see {@link SpamScanJobStatus}), without disabling nor
+     *         logging anything
+     */
+    public boolean isSearch()
+    {
+        return getTestedKeywords() != null || isAllKeywords();
     }
 }
