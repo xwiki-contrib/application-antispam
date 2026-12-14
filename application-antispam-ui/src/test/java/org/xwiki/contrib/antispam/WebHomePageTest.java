@@ -35,6 +35,8 @@ import org.xwiki.container.servlet.HttpServletRequestStub;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.eventstream.Event;
+import org.xwiki.eventstream.query.CompareQueryCondition;
+import org.xwiki.eventstream.query.CompareQueryCondition.CompareType;
 import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.LocalDocumentReference;
@@ -154,6 +156,22 @@ class WebHomePageTest extends PageTest
         Set<String> linkTexts = html.select("#events a").stream().map(Element::text).collect(Collectors.toSet());
         assertTrue(linkTexts.contains(existingDocumentReference + " (v1.1)"), linkTexts.toString());
         assertTrue(linkTexts.contains(existingUserReference.toString()), linkTexts.toString());
+    }
+
+    @Test
+    void hideTheChangesOfTheAntiSpamPages() throws Exception
+    {
+        SimpleEventQuery query = new SimpleEventQuery();
+        when(this.antiSpamScriptService.createEventQuery()).thenReturn(query);
+        this.stubRequest.put("filterAntispamPages", "on");
+
+        renderHTMLPage(WEB_HOME_REFERENCE);
+
+        // The lists that the checks update when they find spam are in the AntiSpam.Code space.
+        for (String space : List.of("AntiSpam", "AntiSpam.Code", "AntiSpam.Code.SpamLog")) {
+            assertTrue(query.getConditions().contains(new CompareQueryCondition("space", space, CompareType.EQUALS,
+                true)), query.getConditions().toString());
+        }
     }
 
     @Test

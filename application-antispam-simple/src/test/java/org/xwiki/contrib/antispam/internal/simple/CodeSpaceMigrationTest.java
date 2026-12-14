@@ -21,9 +21,12 @@ package org.xwiki.contrib.antispam.internal.simple;
 
 import java.util.List;
 
+import jakarta.inject.Named;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.reference.SpaceReference;
@@ -33,6 +36,8 @@ import org.xwiki.test.LogLevel;
 import org.xwiki.test.junit5.LogCaptureExtension;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
+import org.xwiki.user.UserReference;
+import org.xwiki.user.UserReferenceResolver;
 
 import com.xpn.xwiki.XWiki;
 import com.xpn.xwiki.XWikiContext;
@@ -45,12 +50,15 @@ import com.xpn.xwiki.test.reference.ReferenceComponentList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -79,6 +87,12 @@ class CodeSpaceMigrationTest
     @MockComponent
     private QueryManager queryManager;
 
+    @MockComponent
+    @Named("document")
+    private UserReferenceResolver<DocumentReference> userReferenceResolver;
+
+    private UserReference installingUser;
+
     @RegisterExtension
     private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.INFO);
 
@@ -91,6 +105,10 @@ class CodeSpaceMigrationTest
     {
         this.xcontext = this.oldcore.getXWikiContext();
         this.xwiki = this.oldcore.getSpyXWiki();
+        DocumentReference adminReference = new DocumentReference("xwiki", "XWiki", "Admin");
+        this.xcontext.setUserReference(adminReference);
+        this.installingUser = mock(UserReference.class);
+        when(this.userReferenceResolver.resolve(adminReference)).thenReturn(this.installingUser);
 
         Query query = mock(Query.class);
         when(this.queryManager.createQuery(anyString(), any())).thenReturn(query);
@@ -133,6 +151,8 @@ class CodeSpaceMigrationTest
         assertEquals("Spaces Excluded from Spam Checking", moved.getTitle());
         assertTrue(moved.isHidden());
         assertEquals("AntiSpam.Code.AntiSpamSheet", moved.getXObject(SHEET_BINDING_CLASS).getStringValue("sheet"));
+        // The move is attributed to the user who installed the application.
+        assertSame(this.installingUser, moved.getAuthors().getOriginalMetadataAuthor());
 
         assertFalse(this.xwiki.exists(wikiKeywords.getDocumentReference(), this.xcontext));
         XWikiDocument movedWikiKeywords =
@@ -191,5 +211,74 @@ class CodeSpaceMigrationTest
         XWikiDocument unchanged = this.xwiki.getDocument(keywords.getDocumentReference(), this.xcontext);
         assertEquals("casino", unchanged.getContent());
         assertEquals(version, unchanged.getVersion());
+    }
+
+    @Test
+    void migrateLeavesTheOldPageWhenTheNewOneWasEdited() throws Exception
+    {
+        XWikiDocument installed = new XWikiDocument(new DocumentReference("IPAddresses", CODE_SPACE));
+        installed.setContent("10.0.0.1");
+        this.xwiki.saveDocument(installed, this.xcontext);
+        // The checks added a blocked IP address since the application was installed.
+        XWikiDocument edited = this.xwiki.getDocument(installed.getDocumentReference(), this.xcontext).clone();
+        edited.setContent("10.0.0.1\n10.0.0.2");
+        this.xwiki.saveDocument(edited, this.xcontext);
+
+        XWikiDocument old = new XWikiDocument(new DocumentReference("IPAddresses", OLD_SPACE));
+        old.setContent("10.0.0.9");
+        this.xwiki.saveDocument(old, this.xcontext);
+
+        this.migration.migrate();
+
+        assertEquals("10.0.0.1\n10.0.0.2",
+            this.xwiki.getDocument(installed.getDocumentReference(), this.xcontext).getContent());
+        assertEquals("10.0.0.9", this.xwiki.getDocument(old.getDocumentReference(), this.xcontext).getContent());
+        assertEquals("[xwiki:AntiSpam.Code.IPAddresses] was edited since the application was installed: "
+            + "[xwiki:AntiSpam.IPAddresses] is left where it is, its content has to be merged by hand if needed",
+            this.logCapture.getMessage(0));
+    }
+
+    @Test
+    void migrateLeavesTheOldConfigurationWhenTheNewOneWasEdited() throws Exception
+    {
+        DocumentReference newClass = new DocumentReference("AntiSpamConfigClass", CODE_SPACE);
+        XWikiDocument installed = new XWikiDocument(new DocumentReference("AntiSpamConfig", CODE_SPACE));
+        installed.newXObject(newClass, this.xcontext).setIntValue("active", 1);
+        this.xwiki.saveDocument(installed, this.xcontext);
+        XWikiDocument edited = this.xwiki.getDocument(installed.getDocumentReference(), this.xcontext).clone();
+        edited.getXObject(newClass).setIntValue("matchWholeWords", 0);
+        this.xwiki.saveDocument(edited, this.xcontext);
+
+        XWikiDocument old = new XWikiDocument(new DocumentReference("AntiSpamConfig", OLD_SPACE));
+        old.newXObject(new DocumentReference("AntiSpamConfigClass", OLD_SPACE), this.xcontext)
+            .setIntValue("active", 0);
+        this.xwiki.saveDocument(old, this.xcontext);
+
+        this.migration.migrate();
+
+        BaseObject config =
+            this.xwiki.getDocument(installed.getDocumentReference(), this.xcontext).getXObject(newClass);
+        assertEquals(1, config.getIntValue("active"));
+        assertEquals(0, config.getIntValue("matchWholeWords"));
+        assertTrue(this.xwiki.exists(old.getDocumentReference(), this.xcontext));
+        assertEquals("[xwiki:AntiSpam.Code.AntiSpamConfig] was edited since the application was installed: "
+            + "[xwiki:AntiSpam.AntiSpamConfig] is left where it is, its content has to be merged by hand if needed",
+            this.logCapture.getMessage(0));
+    }
+
+    @Test
+    void migrateFailsWhenAPageCantBeMoved() throws Exception
+    {
+        XWikiDocument old = new XWikiDocument(new DocumentReference("Keywords", OLD_SPACE));
+        old.setContent("casino");
+        this.xwiki.saveDocument(old, this.xcontext);
+        doReturn(false).when(this.xwiki).renameDocument(any(DocumentReference.class), any(DocumentReference.class),
+            anyBoolean(), anyList(), anyList(), any(XWikiContext.class));
+
+        AntiSpamException exception = assertThrows(AntiSpamException.class, () -> this.migration.migrate());
+
+        assertEquals("Failed to move [xwiki:AntiSpam.Keywords] to [xwiki:AntiSpam.Code.Keywords]",
+            exception.getMessage());
+        assertTrue(this.xwiki.exists(old.getDocumentReference(), this.xcontext));
     }
 }

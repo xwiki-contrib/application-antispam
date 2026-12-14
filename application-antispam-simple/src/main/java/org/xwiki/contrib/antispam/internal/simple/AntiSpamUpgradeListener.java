@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.util.Date;
 import java.util.List;
 
 import jakarta.inject.Inject;
@@ -31,25 +32,28 @@ import org.xwiki.component.annotation.Component;
 import org.xwiki.extension.InstalledExtension;
 import org.xwiki.extension.job.InstallRequest;
 import org.xwiki.extension.repository.InstalledExtensionRepository;
-import org.xwiki.extension.version.VersionConstraint;
-import org.xwiki.extension.version.internal.DefaultVersionConstraint;
 import org.xwiki.job.DefaultRequest;
+import org.xwiki.job.Job;
 import org.xwiki.job.JobException;
 import org.xwiki.job.JobExecutor;
 import org.xwiki.job.event.JobFinishedEvent;
 import org.xwiki.observation.AbstractEventListener;
 import org.xwiki.observation.event.Event;
+import org.xwiki.wiki.descriptor.WikiDescriptorManager;
 
 import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.job.JobRequestContext;
 
 /**
  * Moves the pages that versions older than 1.14 kept directly in the {@code AntiSpam} space to the
- * {@code AntiSpam.Code} space, once an install job has installed a version of the application using that space. It
- * only runs at the end of the install jobs, never while the application is used.
+ * {@code AntiSpam.Code} space, at the end of the install job that installed or upgraded the application, also when
+ * it came as the dependency of another extension. Install jobs that don't touch the application start nothing, and
+ * once the pages are moved the migration finds nothing left to do on the following upgrades.
  * <p>
  * The migration can't run when the application is upgraded ({@code ExtensionUpgradedEvent}): the extension manager
- * loads the components of an upgraded JAR, this listener included, only at the end of the job.
+ * loads the components of an upgraded JAR, this listener included, only at the end of the job. Being in the JAR of
+ * a version using the {@code AntiSpam.Code} space, this listener only receives the end of the jobs that installed
+ * such a version.
  *
  * @version $Id$
  * @since 1.14
@@ -68,18 +72,14 @@ public class AntiSpamUpgradeListener extends AbstractEventListener
 
     private static final String INSTALL_JOB_TYPE = "install";
 
-    private static final String MAIN_WIKI_NAMESPACE = "wiki:xwiki";
-
-    /**
-     * The versions that kept the pages directly in the {@code AntiSpam} space.
-     */
-    private static final VersionConstraint OLD_LAYOUT_VERSIONS = new DefaultVersionConstraint("(,1.14)");
-
     @Inject
     private Provider<InstalledExtensionRepository> installedExtensionRepositoryProvider;
 
     @Inject
     private Provider<JobExecutor> jobExecutorProvider;
+
+    @Inject
+    private Provider<WikiDescriptorManager> wikiDescriptorManagerProvider;
 
     @Inject
     private Provider<XWikiContext> xcontextProvider;
@@ -100,10 +100,11 @@ public class AntiSpamUpgradeListener extends AbstractEventListener
     {
         JobFinishedEvent jobFinishedEvent = (JobFinishedEvent) event;
         if (INSTALL_JOB_TYPE.equals(jobFinishedEvent.getJobType())
-            && jobFinishedEvent.getRequest() instanceof InstallRequest && isCodeLayoutInstalled())
+            && jobFinishedEvent.getRequest() instanceof InstallRequest installRequest && !installRequest.isRemote()
+            && source instanceof Job job && isApplicationInstalledBy(job))
         {
             DefaultRequest request = new DefaultRequest();
-            request.setId(List.of("antispam", "codeSpaceMigration"));
+            request.setId(CodeSpaceMigrationJob.JOB_ID);
             // The moved pages are saved by the user who installed the application.
             JobRequestContext.set(request, this.xcontextProvider.get());
             try {
@@ -115,11 +116,18 @@ public class AntiSpamUpgradeListener extends AbstractEventListener
         }
     }
 
-    private boolean isCodeLayoutInstalled()
+    private boolean isApplicationInstalledBy(Job job)
     {
         // The application only works on the main wiki, where it is installed, or on the root namespace.
+        String namespace = "wiki:" + this.wikiDescriptorManagerProvider.get().getMainWikiId();
         InstalledExtension extension =
-            this.installedExtensionRepositoryProvider.get().getInstalledExtension(EXTENSION_ID, MAIN_WIKI_NAMESPACE);
-        return extension != null && !OLD_LAYOUT_VERSIONS.containsVersion(extension.getId().getVersion());
+            this.installedExtensionRepositoryProvider.get().getInstalledExtension(EXTENSION_ID, namespace);
+        if (extension == null) {
+            return false;
+        }
+        // Installing or upgrading an extension, as a dependency too, resets its install date.
+        Date installDate = extension.getInstallDate(extension.getNamespaces() == null ? null : namespace);
+        Date jobStartDate = job.getStatus().getStartDate();
+        return installDate != null && jobStartDate != null && !installDate.before(jobStartDate);
     }
 }

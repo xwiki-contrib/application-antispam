@@ -120,7 +120,7 @@ class DefaultSpamScanNotifierTest
         when(this.contextProvider.get()).thenReturn(xcontext);
         when(xcontext.getWiki()).thenReturn(xwiki);
         when(xwiki.getExternalURL("xwiki:AntiSpam.Code.SpamLog.WebHome", "view", xcontext))
-            .thenReturn("https://wiki.example.org/xwiki/bin/view/AntiSpam/SpamLog/");
+            .thenReturn("https://wiki.example.org/xwiki/bin/view/AntiSpam/Code/SpamLog/");
 
         SpamLogEntry disabledEntry = new SpamLogEntry(AUTHOR_REFERENCE, new DocumentReference("xwiki", "XWiki",
             "Spammer"), SpamLogEntry.Reason.PROFILE_LINKS, SpamLogEntry.Source.SCAN).setUserDisabled(true);
@@ -147,7 +147,7 @@ class DefaultSpamScanNotifierTest
             * xwiki:XWiki.Spammer, by xwiki:XWiki.Spammer: the user has been disabled
             * xwiki:Sandbox.Page, by Guest: to review
 
-            See the spam log: https://wiki.example.org/xwiki/bin/view/AntiSpam/SpamLog/
+            See the spam log: https://wiki.example.org/xwiki/bin/view/AntiSpam/Code/SpamLog/
             """, message.getContent());
     }
 

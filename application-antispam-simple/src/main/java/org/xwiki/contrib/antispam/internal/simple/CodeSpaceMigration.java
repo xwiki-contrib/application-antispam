@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.List;
 
 import jakarta.inject.Inject;
+import jakarta.inject.Named;
 import jakarta.inject.Provider;
 import jakarta.inject.Singleton;
 
@@ -37,6 +38,9 @@ import org.xwiki.model.reference.WikiReference;
 import org.xwiki.query.Query;
 import org.xwiki.query.QueryException;
 import org.xwiki.query.QueryManager;
+import org.xwiki.user.UserReference;
+import org.xwiki.user.UserReferenceResolver;
+import org.xwiki.wiki.descriptor.WikiDescriptorManager;
 
 import com.xpn.xwiki.XWiki;
 import com.xpn.xwiki.XWikiContext;
@@ -49,7 +53,10 @@ import com.xpn.xwiki.objects.BaseProperty;
  * Moves the pages that an older version of the application kept directly in the {@code AntiSpam} space of the main
  * wiki to the {@code AntiSpam.Code} space, where the application now reads them: the lists edited by the
  * administrators keep their content and history, and the configuration values are copied to the configuration page
- * installed by the new version. Pages already moved are skipped, so running it again changes nothing.
+ * installed by the new version.
+ * <p>
+ * A page of the {@code AntiSpam.Code} space is only replaced while it is still the version installed with the
+ * application: once edited, it holds data more recent than the old page, which is then left where it is.
  *
  * @version $Id$
  * @since 1.14
@@ -58,14 +65,9 @@ import com.xpn.xwiki.objects.BaseProperty;
 @Singleton
 public class CodeSpaceMigration
 {
-    private static final String MAIN_WIKI = "xwiki";
-
     private static final String ANTISPAM_SPACE = "AntiSpam";
 
-    private static final SpaceReference OLD_SPACE_REFERENCE =
-        new SpaceReference(ANTISPAM_SPACE, new WikiReference(MAIN_WIKI));
-
-    private static final SpaceReference CODE_SPACE_REFERENCE = new SpaceReference("Code", OLD_SPACE_REFERENCE);
+    private static final String CODE_SPACE = "Code";
 
     /**
      * The pages holding data that the older versions kept directly in the {@code AntiSpam} space: the lists shipped
@@ -89,11 +91,23 @@ public class CodeSpaceMigration
 
     private static final String COMMENT = "Moved to the AntiSpam.Code space";
 
+    /**
+     * The version of a page that has not been edited since it was created, by the installation of the application.
+     */
+    private static final String INSTALLED_VERSION = "1.1";
+
     @Inject
     private Provider<XWikiContext> contextProvider;
 
     @Inject
     private QueryManager queryManager;
+
+    @Inject
+    private WikiDescriptorManager wikiDescriptorManager;
+
+    @Inject
+    @Named("document")
+    private UserReferenceResolver<DocumentReference> userReferenceResolver;
 
     @Inject
     private Logger logger;
@@ -108,12 +122,14 @@ public class CodeSpaceMigration
     {
         XWikiContext xcontext = this.contextProvider.get();
         WikiReference currentWiki = xcontext.getWikiReference();
-        xcontext.setWikiReference(OLD_SPACE_REFERENCE.getWikiReference());
+        SpaceReference oldSpace =
+            new SpaceReference(ANTISPAM_SPACE, new WikiReference(this.wikiDescriptorManager.getMainWikiId()));
+        xcontext.setWikiReference(oldSpace.getWikiReference());
         try {
-            for (String pageName : getPagesToMove()) {
-                movePage(pageName, xcontext);
+            for (String pageName : getPagesToMove(oldSpace)) {
+                movePage(pageName, oldSpace, xcontext);
             }
-            migrateConfiguration(xcontext);
+            migrateConfiguration(oldSpace, xcontext);
         } catch (QueryException | XWikiException e) {
             throw new AntiSpamException("Failed to move the AntiSpam pages to the AntiSpam.Code space", e);
         } finally {
@@ -121,7 +137,7 @@ public class CodeSpaceMigration
         }
     }
 
-    private List<String> getPagesToMove() throws QueryException
+    private List<String> getPagesToMove(SpaceReference oldSpace) throws QueryException
     {
         List<String> pageNames = new ArrayList<>(MOVED_PAGES);
         // The keywords specific to a wiki are in pages named after it, which the administrators create.
@@ -129,22 +145,27 @@ public class CodeSpaceMigration
             "select doc.name from XWikiDocument doc where doc.space = :space and doc.name like :name", Query.HQL);
         query.bindValue("space", ANTISPAM_SPACE);
         query.bindValue("name", "Keywords-%");
-        query.setWiki(MAIN_WIKI);
+        query.setWiki(oldSpace.getWikiReference().getName());
         List<String> wikiKeywordsPages = query.execute();
         pageNames.addAll(wikiKeywordsPages);
         return pageNames;
     }
 
-    private void movePage(String pageName, XWikiContext xcontext) throws XWikiException, AntiSpamException
+    private void movePage(String pageName, SpaceReference oldSpace, XWikiContext xcontext)
+        throws XWikiException, AntiSpamException
     {
         XWiki xwiki = xcontext.getWiki();
-        DocumentReference oldReference = new DocumentReference(pageName, OLD_SPACE_REFERENCE);
+        DocumentReference oldReference = new DocumentReference(pageName, oldSpace);
         if (xwiki.getDocument(oldReference, xcontext).isNew()) {
             return;
         }
-        DocumentReference newReference = new DocumentReference(pageName, CODE_SPACE_REFERENCE);
+        DocumentReference newReference = new DocumentReference(pageName, new SpaceReference(CODE_SPACE, oldSpace));
+        XWikiDocument installedDocument = xwiki.getDocument(newReference, xcontext);
+        if (isEdited(installedDocument, oldReference)) {
+            return;
+        }
         // The page installed by the new version, replaced by the moved one, only gives its title.
-        String installedTitle = xwiki.getDocument(newReference, xcontext).getTitle();
+        String installedTitle = installedDocument.getTitle();
         if (!xwiki.renameDocument(oldReference, newReference, true, Collections.emptyList(),
             Collections.emptyList(), xcontext))
         {
@@ -161,31 +182,57 @@ public class CodeSpaceMigration
                 binding.setStringValue(SHEET, NEW_SHEET);
             }
         }
-        xwiki.saveDocument(movedDocument, COMMENT, xcontext);
+        saveAsCurrentUser(movedDocument, COMMENT, xcontext);
         this.logger.info("Moved [{}] to [{}]", oldReference, newReference);
     }
 
-    private void migrateConfiguration(XWikiContext xcontext) throws XWikiException
+    private void migrateConfiguration(SpaceReference oldSpace, XWikiContext xcontext) throws XWikiException
     {
         XWiki xwiki = xcontext.getWiki();
-        DocumentReference oldReference = new DocumentReference(CONFIG_PAGE, OLD_SPACE_REFERENCE);
+        DocumentReference oldReference = new DocumentReference(CONFIG_PAGE, oldSpace);
         XWikiDocument oldDocument = xwiki.getDocument(oldReference, xcontext);
         BaseObject oldConfig = oldDocument.getXObject(new LocalDocumentReference(ANTISPAM_SPACE, CONFIG_CLASS));
-        if (!oldDocument.isNew() && oldConfig != null) {
-            DocumentReference newReference = new DocumentReference(CONFIG_PAGE, CODE_SPACE_REFERENCE);
-            XWikiDocument newDocument = xwiki.getDocument(newReference, xcontext).clone();
-            DocumentReference newClass = new DocumentReference(CONFIG_CLASS, CODE_SPACE_REFERENCE);
-            BaseObject newConfig = newDocument.getXObject(newClass, true, xcontext);
-            for (String propertyName : oldConfig.getPropertyList()) {
-                BaseProperty<?> property = (BaseProperty<?>) oldConfig.get(propertyName);
-                if (property != null) {
-                    newConfig.safeput(propertyName, property.clone());
-                }
-            }
-            xwiki.saveDocument(newDocument, String.format("Configuration copied from [%s]", oldReference),
-                xcontext);
-            xwiki.deleteDocument(oldDocument, xcontext);
-            this.logger.info("Copied the configuration of [{}] to [{}]", oldReference, newReference);
+        if (oldDocument.isNew() || oldConfig == null) {
+            return;
         }
+        SpaceReference codeSpace = new SpaceReference(CODE_SPACE, oldSpace);
+        DocumentReference newReference = new DocumentReference(CONFIG_PAGE, codeSpace);
+        XWikiDocument installedDocument = xwiki.getDocument(newReference, xcontext);
+        if (isEdited(installedDocument, oldReference)) {
+            return;
+        }
+        XWikiDocument newDocument = installedDocument.clone();
+        BaseObject newConfig =
+            newDocument.getXObject(new DocumentReference(CONFIG_CLASS, codeSpace), true, xcontext);
+        for (String propertyName : oldConfig.getPropertyList()) {
+            BaseProperty<?> property = (BaseProperty<?>) oldConfig.get(propertyName);
+            if (property != null) {
+                newConfig.safeput(propertyName, property.clone());
+            }
+        }
+        saveAsCurrentUser(newDocument, String.format("Configuration copied from [%s]", oldReference), xcontext);
+        xwiki.deleteDocument(oldDocument, xcontext);
+        this.logger.info("Copied the configuration of [{}] to [{}]", oldReference, newReference);
+    }
+
+    private boolean isEdited(XWikiDocument installedDocument, DocumentReference oldReference)
+    {
+        if (!installedDocument.isNew() && !INSTALLED_VERSION.equals(installedDocument.getVersion())) {
+            this.logger.warn("[{}] was edited since the application was installed: [{}] is left where it is, its "
+                + "content has to be merged by hand if needed", installedDocument.getDocumentReference(),
+                oldReference);
+            return true;
+        }
+        return false;
+    }
+
+    private void saveAsCurrentUser(XWikiDocument document, String comment, XWikiContext xcontext)
+        throws XWikiException
+    {
+        // The content is unchanged: only the metadata is attributed to the user who installed the application.
+        UserReference user = this.userReferenceResolver.resolve(xcontext.getUserReference());
+        document.getAuthors().setOriginalMetadataAuthor(user);
+        document.getAuthors().setEffectiveMetadataAuthor(user);
+        xcontext.getWiki().saveDocument(document, comment, xcontext);
     }
 }

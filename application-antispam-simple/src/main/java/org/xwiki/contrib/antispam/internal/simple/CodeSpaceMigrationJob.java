@@ -19,6 +19,8 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.util.List;
+
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 
@@ -26,10 +28,13 @@ import org.xwiki.component.annotation.Component;
 import org.xwiki.job.AbstractJob;
 import org.xwiki.job.DefaultJobStatus;
 import org.xwiki.job.DefaultRequest;
+import org.xwiki.job.GroupedJob;
+import org.xwiki.job.JobGroupPath;
 
 /**
  * Runs the {@link CodeSpaceMigration} in its own thread: the thread of the install job that triggers it still carries
- * the state of the extension installation, which the listeners of the saved pages read.
+ * the state of the extension installation, which the listeners of the saved pages read. The migrations run one after
+ * the other, never at the same time.
  *
  * @version $Id$
  * @since 1.14
@@ -37,11 +42,19 @@ import org.xwiki.job.DefaultRequest;
 @Component
 @Named(CodeSpaceMigrationJob.JOB_TYPE)
 public class CodeSpaceMigrationJob extends AbstractJob<DefaultRequest, DefaultJobStatus<DefaultRequest>>
+    implements GroupedJob
 {
     /**
      * The type of the job.
      */
     public static final String JOB_TYPE = "antispamCodeSpaceMigration";
+
+    /**
+     * The identifier of the job, which is also its group.
+     */
+    public static final List<String> JOB_ID = List.of("antispam", "codeSpaceMigration");
+
+    private static final JobGroupPath GROUP_PATH = new JobGroupPath(JOB_ID);
 
     @Inject
     private CodeSpaceMigration migration;
@@ -50,6 +63,12 @@ public class CodeSpaceMigrationJob extends AbstractJob<DefaultRequest, DefaultJo
     public String getType()
     {
         return JOB_TYPE;
+    }
+
+    @Override
+    public JobGroupPath getGroupPath()
+    {
+        return GROUP_PATH;
     }
 
     @Override

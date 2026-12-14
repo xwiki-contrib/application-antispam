@@ -664,6 +664,7 @@
   #end
   #if ($filterAntispamPages)
     #set ($query = $query.not().eq('space', 'AntiSpam'))
+    #set ($query = $query.not().eq('space', 'AntiSpam.Code'))
     #set ($query = $query.not().eq('space', 'AntiSpam.Code.SpamLog'))
   #end
   #if ($filterPlaygrounds)
