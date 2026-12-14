@@ -27,6 +27,7 @@ import jakarta.inject.Provider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.extension.InstalledExtension;
 import org.xwiki.extension.job.InstallRequest;
 import org.xwiki.extension.job.UninstallRequest;
@@ -91,6 +92,11 @@ class AntiSpamUpgradeListenerTest
     @MockComponent
     private Provider<XWikiContext> xcontextProvider;
 
+    @MockComponent
+    private Provider<CodeSpaceMigration> migrationProvider;
+
+    private CodeSpaceMigration migration;
+
     @RegisterExtension
     private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.ERROR);
 
@@ -101,6 +107,8 @@ class AntiSpamUpgradeListenerTest
         XWikiContext xcontext = mock(XWikiContext.class);
         when(xcontext.getUserReference()).thenReturn(ADMIN_REFERENCE);
         when(this.xcontextProvider.get()).thenReturn(xcontext);
+        this.migration = mock(CodeSpaceMigration.class);
+        when(this.migrationProvider.get()).thenReturn(this.migration);
     }
 
     @Test
@@ -125,6 +133,7 @@ class AntiSpamUpgradeListenerTest
         when(extension.getInstallDate(null)).thenReturn(new Date(2000));
         when(this.installedExtensionRepository.getInstalledExtension(UI_ID, MAIN_WIKI_NAMESPACE))
             .thenReturn(extension);
+        when(this.migration.isNeeded()).thenReturn(true);
 
         finishJob(INSTALL, new InstallRequest());
 
@@ -167,6 +176,31 @@ class AntiSpamUpgradeListenerTest
     }
 
     @Test
+    void onEventDoesNothingOnceThePagesAreMoved() throws Exception
+    {
+        installedOnMainWikiAt(new Date(2000));
+        when(this.migration.isNeeded()).thenReturn(false);
+
+        finishJob(INSTALL, new InstallRequest());
+
+        // Starting it again would replace the log of the migration that moved the pages.
+        verify(this.jobExecutor, never()).execute(anyString(), any());
+    }
+
+    @Test
+    void onEventLogsWhenThePagesToMoveCantBeChecked() throws Exception
+    {
+        installedOnMainWikiAt(new Date(2000));
+        when(this.migration.isNeeded()).thenThrow(new AntiSpamException("error"));
+
+        finishJob(INSTALL, new InstallRequest());
+
+        verify(this.jobExecutor, never()).execute(anyString(), any());
+        assertEquals("Failed to check whether the pages of the AntiSpam application need to be moved",
+            this.logCapture.getMessage(0));
+    }
+
+    @Test
     void onEventLogsWhenTheMigrationCantStart() throws Exception
     {
         installedOnMainWikiAt(new Date(2000));
@@ -179,8 +213,9 @@ class AntiSpamUpgradeListenerTest
             this.logCapture.getMessage(0));
     }
 
-    private void installedOnMainWikiAt(Date installDate)
+    private void installedOnMainWikiAt(Date installDate) throws Exception
     {
+        when(this.migration.isNeeded()).thenReturn(true);
         InstalledExtension extension = mock(InstalledExtension.class);
         when(extension.getNamespaces()).thenReturn(List.of(MAIN_WIKI_NAMESPACE));
         when(extension.getInstallDate(MAIN_WIKI_NAMESPACE)).thenReturn(installDate);

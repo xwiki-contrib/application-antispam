@@ -74,6 +74,13 @@ public class CodeSpaceMigrationJob extends AbstractJob<DefaultRequest, DefaultJo
     @Override
     protected void runInternal() throws Exception
     {
-        this.migration.migrate();
+        // Moving a page reports the progress of its link updates, which needs a step of this job to belong to.
+        this.progressManager.pushLevelProgress(1, this);
+        try {
+            this.progressManager.startStep(this);
+            this.migration.migrate();
+        } finally {
+            this.progressManager.popLevelProgress(this);
+        }
     }
 }

@@ -506,20 +506,21 @@
   &lt;a class="antispam-pill" href="$escapetool.xml($adminURL)"&gt;Settings&lt;/a&gt;
 &lt;/div&gt;
 {{/html}}
+
 ## ------------------------------------------------------------------------------------------------------------
 ## The pages that the upgrade to 1.14 left in the AntiSpam space, which the application no longer uses: the pages of
 ## the application that the administrators customized, and the lists whose new page in AntiSpam.Code was edited
-## before the migration could move them. Displayed until they are all deleted, or when the migration failed.
+## before the migration could move them, also when it failed. Displayed until they are all deleted.
 ## ------------------------------------------------------------------------------------------------------------
 #if ($services.security.authorization.hasAccess('admin', $xcontext.userReference, $doc.documentReference.wikiReference))
   #set ($antispamSpace = $services.model.createSpaceReference('AntiSpam', $doc.documentReference.wikiReference))
   #set ($codeSpace = $services.model.createSpaceReference('Code', $antispamSpace))
-  #set ($leftPagesStatement = "select doc.name from Document doc where doc.space = 'AntiSpam'")
+  #set ($leftPagesStatement = "select distinct doc.name from Document doc where doc.space = 'AntiSpam'")
   #set ($leftPagesStatement = "$leftPagesStatement and doc.name not in ('WebHome', 'WebPreferences') order by doc.name")
   #set ($leftPageNames = $services.query.xwql($leftPagesStatement).execute())
   #set ($migrationStatus = $services.job.getJobStatus(['antispam', 'codeSpaceMigration']))
   #set ($migrationFailed = "$!migrationStatus.error" != '')
-  #if (!$leftPageNames.isEmpty() || $migrationFailed)
+  #if (!$leftPageNames.isEmpty())
 {{html}}
 &lt;div id="antispamCodeSpaceMigration" class="box warningmessage"&gt;
   &lt;p&gt;&lt;strong&gt;$escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.title'))&lt;/strong&gt;&lt;/p&gt;
@@ -566,9 +567,9 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
   #end
 &lt;/div&gt;
 {{/html}}
+
   #end
 #end
-
 (% class="row antispam-home" %)
 (((
 (% class="col-xs-12 col-md-9 antispam-main" %)
@@ -824,7 +825,7 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
   &lt;ul&gt;
     #foreach ($job in [['ScanJob', 'Scan Recent Changes for Spam'], ['ProfileScanJob', 'Scan User Profiles for Spam'],
         ['CleanupJob', 'Clean Up Users']])
-      &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL("AntiSpam.$job.get(0)"))"&gt;$job.get(1)&lt;/a&gt;:
+      &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL("AntiSpam.Code.$job.get(0)"))"&gt;$job.get(1)&lt;/a&gt;:
         #if ($jobStates.get($job.get(0)))on#{else}off#end#if ($job.get(0) == 'CleanupJob') (&lt;a
           id="antispamCleanUpUsers" href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.Cleanup'))"&gt;clean up now&lt;/a&gt;)#end
         #set ($jobRun = $jobRuns.get($job.get(0)))

@@ -281,4 +281,18 @@ class CodeSpaceMigrationTest
             exception.getMessage());
         assertTrue(this.xwiki.exists(old.getDocumentReference(), this.xcontext));
     }
+
+    @Test
+    void isNeededWhileTheOldSpaceHoldsAListOrTheConfiguration() throws Exception
+    {
+        assertFalse(this.migration.isNeeded());
+
+        XWikiDocument keywords = new XWikiDocument(new DocumentReference("Keywords-subwiki", OLD_SPACE));
+        this.xwiki.saveDocument(keywords, this.xcontext);
+        assertTrue(this.migration.isNeeded());
+
+        this.xwiki.deleteDocument(keywords, this.xcontext);
+        this.xwiki.saveDocument(new XWikiDocument(new DocumentReference("AntiSpamConfig", OLD_SPACE)), this.xcontext);
+        assertTrue(this.migration.isNeeded());
+    }
 }

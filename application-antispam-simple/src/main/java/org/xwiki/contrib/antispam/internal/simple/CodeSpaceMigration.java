@@ -113,6 +113,28 @@ public class CodeSpaceMigration
     private Logger logger;
 
     /**
+     * @return {@code true} when the {@code AntiSpam} space of the main wiki still holds pages to move or the old
+     *     configuration
+     * @throws AntiSpamException when the pages can't be checked
+     */
+    public boolean isNeeded() throws AntiSpamException
+    {
+        XWikiContext xcontext = this.contextProvider.get();
+        SpaceReference oldSpace =
+            new SpaceReference(ANTISPAM_SPACE, new WikiReference(this.wikiDescriptorManager.getMainWikiId()));
+        try {
+            for (String pageName : getPagesToMove(oldSpace)) {
+                if (xcontext.getWiki().exists(new DocumentReference(pageName, oldSpace), xcontext)) {
+                    return true;
+                }
+            }
+            return xcontext.getWiki().exists(new DocumentReference(CONFIG_PAGE, oldSpace), xcontext);
+        } catch (QueryException | XWikiException e) {
+            throw new AntiSpamException("Failed to look for the AntiSpam pages to move to the AntiSpam.Code space", e);
+        }
+    }
+
+    /**
      * Moves the pages of the application from the {@code AntiSpam} space to the {@code AntiSpam.Code} space of the
      * main wiki.
      *

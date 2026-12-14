@@ -26,6 +26,7 @@ import jakarta.inject.Singleton;
 
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
+import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.extension.InstalledExtension;
 import org.xwiki.extension.job.InstallRequest;
 import org.xwiki.extension.repository.InstalledExtensionRepository;
@@ -44,8 +45,9 @@ import com.xpn.xwiki.job.JobRequestContext;
 /**
  * Moves the pages that versions older than 1.14 kept directly in the {@code AntiSpam} space to the
  * {@code AntiSpam.Code} space, at the end of the install job that installed or upgraded the application, also when
- * it came as the dependency of another extension. Install jobs that don't touch the application start nothing, and
- * once the pages are moved the migration finds nothing left to do on the following upgrades.
+ * it came as the dependency of another extension, when the {@code AntiSpam} space still holds pages to move. Install
+ * jobs that don't touch the application start nothing, and once the pages are moved the following upgrades start
+ * nothing either.
  * <p>
  * The migration can't run when the application is upgraded ({@code ExtensionUpgradedEvent}): the extension manager
  * loads the components of an upgraded JAR, this listener included, only at the end of the job. Being in the JAR of
@@ -76,6 +78,9 @@ public class AntiSpamUpgradeListener extends AbstractEventListener
     private Provider<JobExecutor> jobExecutorProvider;
 
     @Inject
+    private Provider<CodeSpaceMigration> migrationProvider;
+
+    @Inject
     private Provider<WikiDescriptorManager> wikiDescriptorManagerProvider;
 
     @Inject
@@ -98,7 +103,7 @@ public class AntiSpamUpgradeListener extends AbstractEventListener
         JobFinishedEvent jobFinishedEvent = (JobFinishedEvent) event;
         if (INSTALL_JOB_TYPE.equals(jobFinishedEvent.getJobType())
             && jobFinishedEvent.getRequest() instanceof InstallRequest installRequest && !installRequest.isRemote()
-            && source instanceof Job job && isApplicationInstalledBy(job))
+            && source instanceof Job job && isApplicationInstalledBy(job) && isMigrationNeeded())
         {
             DefaultRequest request = new DefaultRequest();
             request.setId(CodeSpaceMigrationJob.JOB_ID);
@@ -110,6 +115,18 @@ public class AntiSpamUpgradeListener extends AbstractEventListener
                 this.logger.error("Failed to move the pages of the AntiSpam application to the AntiSpam.Code space",
                     e);
             }
+        }
+    }
+
+    private boolean isMigrationNeeded()
+    {
+        // Running the migration with nothing to move would replace the log of the one that moved the pages, which
+        // the home page displays.
+        try {
+            return this.migrationProvider.get().isNeeded();
+        } catch (AntiSpamException e) {
+            this.logger.error("Failed to check whether the pages of the AntiSpam application need to be moved", e);
+            return false;
         }
     }
 

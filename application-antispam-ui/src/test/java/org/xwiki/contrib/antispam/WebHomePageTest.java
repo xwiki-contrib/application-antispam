@@ -209,6 +209,9 @@ class WebHomePageTest extends PageTest
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
 
         assertNoInterpretedMarkup(html);
+        // The message is an HTML block of its own, like the status above it.
+        assertTrue(html.select(".xwikirenderingerror").isEmpty(), html.html());
+        assertEquals("Spam checking: off", html.select("#antispamStatus .antispam-pill-off").get(0).text());
         Elements pages = html.select("#antispamCodeSpaceMigrationPages li");
         assertEquals(3, pages.size(), html.html());
         assertEquals("AntiSpam.AntiSpamSheet", pages.get(0).select(".antispam-left-page").text());
@@ -238,15 +241,21 @@ class WebHomePageTest extends PageTest
     void displayTheFailureOfTheMigration() throws Exception
     {
         loginAsAdmin();
-        leavePages();
+        leavePages("Keywords");
         finishMigration(new LogQueue(), new RuntimeException("error"));
 
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
 
         assertEquals("antispam.home.codeSpaceMigration.failed",
             html.select("#antispamCodeSpaceMigrationFailed").text());
-        assertTrue(html.select("#antispamCodeSpaceMigrationPages").isEmpty(), html.html());
+        assertEquals("AntiSpam.Keywords", html.select("#antispamCodeSpaceMigrationPages li").text());
         assertFalse(html.select("#antispamCodeSpaceMigrationShowLog").isEmpty(), html.html());
+
+        // Once the administrator has handled the pages left, the failure no longer matters.
+        leavePages();
+        html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertTrue(html.select("#antispamCodeSpaceMigration").isEmpty(), html.html());
     }
 
     @Test
@@ -350,6 +359,9 @@ class WebHomePageTest extends PageTest
         assertEquals(List.of("Spam Log 3 to review", "Disabled Spam Users (0)", "Banned IP Addresses (0)",
             "Find Inactive Users"), html.select("#antispamResults li").eachText());
         assertEquals("Scan Recent Changes for Spam: off", html.select("#antispamAutomation li").get(0).text());
+        assertEquals(List.of("/xwiki/bin/view/AntiSpam/Code/ScanJob", "/xwiki/bin/view/AntiSpam/Code/ProfileScanJob",
+            "/xwiki/bin/view/AntiSpam/Code/CleanupJob", "/xwiki/bin/view/AntiSpam/Code/Cleanup"),
+            html.select("#antispamAutomation a").eachAttr("href"));
         assertEquals("Spam checking: off", html.select("#antispamStatus .antispam-pill-off").get(0).text());
         // The AntiSpam configuration doesn't exist, so spam checking is off.
         assertTrue(html.select("#antispamCheckingOff").text().contains("Spam checking is off"),

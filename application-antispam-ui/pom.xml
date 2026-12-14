@@ -48,6 +48,13 @@
       <scope>runtime</scope>
     </dependency>
     <dependency>
+      <!-- The home page shows the pages left by the upgrade to the administrators only. -->
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-security-authorization-script</artifactId>
+      <version>${platform.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
       <!-- The home page reads the log of the migration job ($services.job). -->
       <groupId>org.xwiki.platform</groupId>
       <artifactId>xwiki-platform-job-script</artifactId>
