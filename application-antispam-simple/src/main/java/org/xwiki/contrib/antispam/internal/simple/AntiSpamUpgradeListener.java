@@ -19,9 +19,6 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
-import java.util.Date;
-import java.util.List;
-
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.inject.Provider;
@@ -126,8 +123,9 @@ public class AntiSpamUpgradeListener extends AbstractEventListener
             return false;
         }
         // Installing or upgrading an extension, as a dependency too, resets its install date.
-        Date installDate = extension.getInstallDate(extension.getNamespaces() == null ? null : namespace);
-        Date jobStartDate = job.getStatus().getStartDate();
-        return installDate != null && jobStartDate != null && !installDate.before(jobStartDate);
+        var installDate = extension.getInstallDate(extension.getNamespaces() == null ? null : namespace);
+        var jobStartDate = job.getStatus().getStartDate();
+        return installDate != null && jobStartDate != null
+            && !installDate.toInstant().isBefore(jobStartDate.toInstant());
     }
 }
