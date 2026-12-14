@@ -35,10 +35,12 @@ import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.reference.SpaceReference;
 import org.xwiki.model.reference.WikiReference;
 import org.xwiki.query.Query;
+import org.xwiki.query.QueryException;
 import org.xwiki.query.QueryManager;
 
 import com.xpn.xwiki.XWiki;
 import com.xpn.xwiki.XWikiContext;
+import com.xpn.xwiki.XWikiException;
 import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 import com.xpn.xwiki.objects.BaseProperty;
@@ -112,14 +114,14 @@ public class CodeSpaceMigration
                 movePage(pageName, xcontext);
             }
             migrateConfiguration(xcontext);
-        } catch (Exception e) {
+        } catch (QueryException | XWikiException e) {
             throw new AntiSpamException("Failed to move the AntiSpam pages to the AntiSpam.Code space", e);
         } finally {
             xcontext.setWikiReference(currentWiki);
         }
     }
 
-    private List<String> getPagesToMove() throws Exception
+    private List<String> getPagesToMove() throws QueryException
     {
         List<String> pageNames = new ArrayList<>(MOVED_PAGES);
         // The keywords specific to a wiki are in pages named after it, which the administrators create.
@@ -133,7 +135,7 @@ public class CodeSpaceMigration
         return pageNames;
     }
 
-    private void movePage(String pageName, XWikiContext xcontext) throws Exception
+    private void movePage(String pageName, XWikiContext xcontext) throws XWikiException, AntiSpamException
     {
         XWiki xwiki = xcontext.getWiki();
         DocumentReference oldReference = new DocumentReference(pageName, OLD_SPACE_REFERENCE);
@@ -163,7 +165,7 @@ public class CodeSpaceMigration
         this.logger.info("Moved [{}] to [{}]", oldReference, newReference);
     }
 
-    private void migrateConfiguration(XWikiContext xcontext) throws Exception
+    private void migrateConfiguration(XWikiContext xcontext) throws XWikiException
     {
         XWiki xwiki = xcontext.getWiki();
         DocumentReference oldReference = new DocumentReference(CONFIG_PAGE, OLD_SPACE_REFERENCE);
