@@ -77,6 +77,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 )
 class AntiSpamIT
 {
+    private static final String SPAM_MESSAGE =
+        "Your change looks like spam and hasn't been saved. If this is a mistake, please contact an administrator.";
+
     private static final String USER_CLASS = "XWiki.XWikiUsers";
 
     private static final List<String> CODE_SPACE = List.of("AntiSpam", "Code");
@@ -163,8 +166,7 @@ class AntiSpamIT
         // Create a page with some spam in its content (we put the spam content in a multiline to verify multiline
         // checking works)
         setup.createPage(spamInContentReference, "line1\ngreat hotline\nline2", "not spam");
-        assertTrue(vp.getErrorContent().contains("The update of [" + spamInContentReference + "] has been cancelled "
-            + "since it contains spam."), "Got: [" + vp.getErrorContent() + "]");
+        assertTrue(vp.getErrorContent().contains(SPAM_MESSAGE), "Got: [" + vp.getErrorContent() + "]");
 
         // Verify that the user is disabled (navigate to a page and verify it cannot be viewed)
         setup.gotoPage("Whatever", "whatever");
@@ -200,8 +202,7 @@ class AntiSpamIT
 
         // Create a page with some spam in its title
         setup.createPage(spamInTitleReference, "not spam", "call hotline now!");
-        assertTrue(vp.getErrorContent().contains("The update of [" + spamInTitleReference + "] has been cancelled "
-            + "since it contains spam."), "Got: [" + vp.getErrorContent() + "]");
+        assertTrue(vp.getErrorContent().contains(SPAM_MESSAGE), "Got: [" + vp.getErrorContent() + "]");
 
         // Verify that the user is disabled (navigate to a page and verify it cannot be viewed)
         setup.gotoPage("Whatever", "whatever");
@@ -227,8 +228,7 @@ class AntiSpamIT
 
         // Create a page with some spam in the page name
         setup.createPage(spamHotlineReference, "not spam", "not spam");
-        assertTrue(vp.getErrorContent().contains("The update of [" + spamHotlineReference + "] has been cancelled "
-            + "since it contains spam."), "Got: [" + vp.getErrorContent() + "]");
+        assertTrue(vp.getErrorContent().contains(SPAM_MESSAGE), "Got: [" + vp.getErrorContent() + "]");
 
         // Verify that the user is disabled (navigate to a page and verify it cannot be viewed)
         setup.gotoPage("Whatever", "whatever");
@@ -255,8 +255,7 @@ class AntiSpamIT
         // Create a page with some spam in a comment xobject
         setup.createPage(spamXObjectReference, "not spam", "not spam");
         setup.addObject(spamXObjectReference, "XWiki.XWikiComments", "comment", "line1\ngreat hotline\nline2");
-        assertTrue(vp.getErrorContent().contains("The update of [" + spamXObjectReference + "] has been cancelled "
-            + "since it contains spam."), "Got: [" + vp.getErrorContent() + "]");
+        assertTrue(vp.getErrorContent().contains(SPAM_MESSAGE), "Got: [" + vp.getErrorContent() + "]");
 
         // Verify that the user is disabled (navigate to a page and verify it cannot be viewed)
         setup.gotoPage("Whatever", "whatever");
@@ -461,8 +460,8 @@ class AntiSpamIT
 
         // A link to any other domain is considered as spam, since the user hasn't contributed anything else yet.
         setup.updateObject(profileReference, USER_CLASS, 0, "comment", "[[Casino>>https://casino.example/]]");
-        assertTrue(new ViewPage().getErrorContent().contains("The update of [" + profileReference + "] has been "
-            + "cancelled since it contains spam."), "Got: [" + new ViewPage().getErrorContent() + "]");
+        assertTrue(new ViewPage().getErrorContent().contains(SPAM_MESSAGE),
+            "Got: [" + new ViewPage().getErrorContent() + "]");
 
         setup.loginAsSuperAdmin();
         assertEquals("See https://github.com/linkspammer", getUserProperty(setup, profileReference, "comment"));
