@@ -43,10 +43,20 @@ The spam found when pages are saved, which is blocked, and by the scans of the e
 The spam found before version 1.14 of the AntiSpam application is in the [[old spam log&gt;&gt;AntiSpam.Code.Logs]].
 #end
 
-#set ($filters = '')
+## The entries to review, or those of a source (save, scan) since a date (in milliseconds), as the statistics of the
+## home page count them.
+#set ($filterList = [])
 #if ("$!request.toReview" == 'true')
-  #set ($filters = 'status=to_review')
+  #set ($discard = $filterList.add('status=to_review'))
 #end
+#if ($request.source == 'save' || $request.source == 'scan' || $request.source == 'manual')
+  #set ($discard = $filterList.add("source=$request.source"))
+#end
+#set ($sinceMillis = $numbertool.toNumber($request.since).longValue())
+#if ($sinceMillis)
+  #set ($discard = $filterList.add("date=${sinceMillis}-$datetool.date.time"))
+#end
+#set ($filters = $stringtool.join($filterList, '&amp;'))
 {{liveData id="spamLog" properties="date,status,author,document,reason,matches,ip,source,userDisabled,reviewer,reviewNote" source="liveTable" sourceParameters="className=AntiSpam.Code.LogEntryClass&amp;queryFilters=currentlanguage&amp;translationPrefix=antispam.spamLog." sort="date:desc" filters="$filters" limit="25"}}
 {
   "meta": {

@@ -118,6 +118,14 @@
 #set ($discard = $sinceCalendar.add(5, -30))
 #set ($since = $sinceCalendar.time)
 #set ($toReviewCount = $services.antispam.countLogEntries($NULL, $NULL, 'TO_REVIEW'))
+## The changes not reviewed yet, as the review tab lists them by default.
+#set ($notReviewedQuery = $services.antispam.createEventQuery().eq('application', 'xwiki'))
+## Without the changes of the AntiSpam pages (the review state included), hidden by default.
+#set ($notReviewedQuery = $notReviewedQuery.not().eq('space', 'AntiSpam').not().startsWith('space', 'AntiSpam.'))
+#if ($reviewedUpTo)
+  #set ($notReviewedQuery = $notReviewedQuery.after($reviewedUpTo))
+#end
+#set ($notReviewedCount = $services.antispam.countEvents($notReviewedQuery))
 ## The spammers deleted by the next cleanup, whether scheduled or started by hand (the delay defaults to 30 days).
 #set ($spammersToDelete = [])
 #set ($deletionDelay = $numbertool.toNumber("$!config.getValue('disabledUserDeletionDelay')"))
@@ -219,7 +227,7 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
 (((
 (% class="col-xs-12 col-md-9 antispam-main" %)
 (((
-#if (!$checkingActive || $toReviewCount &gt; 0 || !$spammersToDelete.isEmpty())
+#if (!$checkingActive || $toReviewCount &gt; 0 || !$spammersToDelete.isEmpty() || $notReviewedCount &gt; 0)
 == Needs your attention ==
 
 {{html}}
@@ -238,6 +246,15 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
         &lt;strong&gt;protected users&lt;/strong&gt;, who couldn't be disabled.&lt;/div&gt;
       &lt;a class="btn btn-warning btn-sm"
         href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.SpamLog.WebHome', 'view', 'toReview=true'))"&gt;Review them&lt;/a&gt;
+    &lt;/div&gt;
+  #end
+  #if ($notReviewedCount &gt; 0)
+    &lt;div id="antispamNotReviewed" class="antispam-card"&gt;
+      &lt;div class="antispam-card-value"&gt;$notReviewedCount&lt;/div&gt;
+      &lt;div&gt;#if ($notReviewedCount == 1)change#{else}changes#end not reviewed yet: the checks may have missed some
+        spam.&lt;/div&gt;
+      &lt;a class="btn btn-default btn-sm" href="$escapetool.xml($xwiki.getURL($doc.documentReference, 'view',
+        'findTab=review', 'antispamReviewTabPane'))"&gt;Review them&lt;/a&gt;
     &lt;/div&gt;
   #end
   #if (!$spammersToDelete.isEmpty())
@@ -260,9 +277,12 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
 {{html}}
 &lt;div id="antispamStatistics" class="antispam-cards"&gt;
   #set ($toReviewURL = $xwiki.getURL('AntiSpam.Code.SpamLog.WebHome', 'view', 'toReview=true'))
+  ## The spam log entries counted by each statistic: their source, during the last 30 days.
+  #set ($blockedURL = $xwiki.getURL('AntiSpam.Code.SpamLog.WebHome', 'view', "source=save&amp;since=$since.time"))
+  #set ($scannedURL = $xwiki.getURL('AntiSpam.Code.SpamLog.WebHome', 'view', "source=scan&amp;since=$since.time"))
   #foreach ($statistic in [[$blockedCount, "#if ($blockedCount == 1)save#{else}saves#end of spam blocked",
-        $spamLogURL, $previousBlockedCount],
-      [$scannedCount, 'spam found by the scans', $spamLogURL, $previousScannedCount],
+        $blockedURL, $previousBlockedCount],
+      [$scannedCount, 'spam found by the scans', $scannedURL, $previousScannedCount],
       [$toReviewCount, "#if ($toReviewCount == 1)spam log entry#{else}spam log entries#end to review",
         $toReviewURL]])
     &lt;a class="antispam-card antispam-stat" href="$escapetool.xml($statistic.get(2))"&gt;
@@ -308,10 +328,13 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
 #set ($eventFilters = [['onlyNotReviewed', 'Only not reviewed yet'], ['filterKnownUsers', 'Hide known users'],
   ['filterUserPages', 'Hide user pages'], ['filterPlaygrounds', 'Hide playground wikis'],
   ['filterAntispamPages', 'Hide AntiSpam pages']])
-## Whether each filter is checked.
+## Whether each filter is checked. "Only not reviewed yet" and "Hide AntiSpam pages" are checked by default: the
+## AntiSpam pages are never checked for spam, since they hold the configuration, and only administrators change them.
 #foreach ($filter in $eventFilters)
   #if ($filter.get(0) == 'onlyNotReviewed')
     #set ($discard = $filter.add($onlyNotReviewed))
+  #elseif ($filter.get(0) == 'filterAntispamPages')
+    #set ($discard = $filter.add(!$filtersSubmitted || $request.getParameter($filter.get(0)) == 'on'))
   #else
     #set ($discard = $filter.add($request.getParameter($filter.get(0)) == 'on'))
   #end
@@ -451,7 +474,9 @@ $escapetool.xml($xwiki.getPlainUserName($reviewerReference))&lt;/a&gt;#end.
 {{/html}}
 
 #set ($homeLinksDoc = $xwiki.getDocument('AntiSpam.Code.HomeLinks'))
-#if (!$homeLinksDoc.isNew() &amp;&amp; "$!homeLinksDoc.content.trim()" != '')
+## The panel is displayed when the page holds links, not only the comment explaining what to write in it.
+#set ($homeLinksContent = $homeLinksDoc.content.replaceAll('(?s)\{\{comment}}.*?\{\{/comment}}', ''))
+#if (!$homeLinksDoc.isNew() &amp;&amp; "$!homeLinksContent.trim()" != '')
 (% id="antispamLinks" class="antispam-side-panel" %)
 (((
 (% class="antispam-side-title" %)
@@ -467,11 +492,13 @@ Links
   &lt;ul&gt;
     #foreach ($link in [['AntiSpam.Code.Keywords', 'Spam Keywords'], ['AntiSpam.Code.AllowedDomains', 'Allowed Link Domains'],
         ['AntiSpam.Code.Excludes', 'Excludes'], ['AntiSpam.Code.KnownUsers', 'Known Users'],
-        ['AntiSpam.Code.KnownGroups', 'Known Groups'], ['AntiSpam.Code.HomeLinks', 'Links of this page']])
+        ['AntiSpam.Code.KnownGroups', 'Known Groups'], ['AntiSpam.Code.HomeLinks', 'Links panel']])
       #set ($linkURL = $xwiki.getURL($link.get(0)))
       #if ($link.get(0) == 'AntiSpam.Code.HomeLinks' &amp;&amp; $homeLinksDoc.isNew())
-        ## The page holding the links of the Links panel doesn't exist until an admin adds links.
-        #set ($linkURL = $xwiki.getURL($link.get(0), 'edit', 'editor=wiki&amp;parent=AntiSpam.WebHome'))
+        ## The page holding the links of the Links panel doesn't exist until an admin adds links: create it from the
+        ## template explaining what to write in it.
+        #set ($linkURL = $xwiki.getURL($link.get(0), 'edit',
+          'editor=wiki&amp;parent=AntiSpam.WebHome&amp;template=AntiSpam.Code.HomeLinksTemplate'))
       #end
       &lt;li&gt;&lt;a href="$escapetool.xml($linkURL)"&gt;$link.get(1)&lt;/a&gt;
         #if ($link.get(0) == 'AntiSpam.Code.Keywords' || $link.get(0) == 'AntiSpam.Code.AllowedDomains')
