@@ -35,11 +35,13 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.xwiki.container.servlet.HttpServletRequestStub;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.eventstream.Event;
+import org.xwiki.eventstream.EventQuery;
 import org.xwiki.eventstream.query.CompareQueryCondition;
 import org.xwiki.eventstream.query.CompareQueryCondition.CompareType;
 import org.xwiki.eventstream.query.SimpleEventQuery;
@@ -131,6 +133,9 @@ class WebHomePageTest extends PageTest
 
     @MockComponent
     private MacroCategoryManager macroCategoryManager;
+
+    private static final DocumentReference HOME_LINKS_REFERENCE =
+        new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "HomeLinks");
 
     private AntiSpamScriptService antiSpamScriptService;
 
@@ -334,6 +339,7 @@ class WebHomePageTest extends PageTest
         // The spammers are deleted after 30 days when the configuration doesn't say otherwise.
         when(this.antiSpamScriptService.getDisabledSpammers(30))
             .thenReturn(Arrays.asList(new DocumentReference("xwiki", "XWiki", "Spammer")));
+        when(this.antiSpamScriptService.countEvents(any())).thenReturn(2L);
 
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
         // A view without any form sent doesn't check the CSRF token, which would log a warning.
@@ -360,6 +366,10 @@ class WebHomePageTest extends PageTest
             html.html());
         assertTrue(html.select("#antispamSpammersToDelete").text().startsWith("1 user disabled as spammers for "
             + "more than 30 days"), html.html());
+        assertTrue(html.select("#antispamNotReviewed").text().startsWith("2 changes not reviewed yet"),
+            html.html());
+        assertEquals("/xwiki/bin/view/AntiSpam/?findTab=review#antispamReviewTabPane",
+            html.select("#antispamNotReviewed a").attr("href"));
         // The users to delete are listed by the Cleanup page.
         assertEquals("/xwiki/bin/view/AntiSpam/Code/Cleanup#antispamUsersToDelete",
             html.select("#antispamSpammersToDelete a").attr("href"));
@@ -370,13 +380,77 @@ class WebHomePageTest extends PageTest
         // The counts include the previous 30 days, which are subtracted.
         assertEquals(Arrays.asList("0 during the previous 30 days", "0 during the previous 30 days"),
             html.select("#antispamStatistics .antispam-stat-trend").eachText());
-        // The changes not reviewed yet are displayed by default.
+        // The changes not reviewed yet are displayed by default, without the changes of the AntiSpam pages.
         assertTrue(html.select("#onlyNotReviewed").hasAttr("checked"), html.html());
+        assertTrue(html.select("#filterAntispamPages").hasAttr("checked"), html.html());
         assertTrue(html.select("#reviewState").text().contains("never been marked as reviewed"), html.html());
-        assertEquals("reviewURL=" + reviewURL("onlyNotReviewed=on"),
+        assertEquals("filterAntispamPages=true&reviewURL=" + reviewURL("onlyNotReviewed=on&filterAntispamPages=on"),
             html.select(".test-livedata").attr("data-sourceparameters"));
         // Nothing to mark as reviewed.
         assertTrue(html.select("#antispamMarkAllAsReviewed").isEmpty(), html.html());
+    }
+
+    @Test
+    void displayNoCardWhenAllTheChangesAreReviewed() throws Exception
+    {
+        when(this.antiSpamScriptService.countEvents(any())).thenReturn(0L);
+
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertTrue(html.select("#antispamNotReviewed").isEmpty(), html.html());
+    }
+
+    @Test
+    void openWhatTheStatisticsCount() throws Exception
+    {
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        // Each statistic opens the spam log entries it counts: their source during the last 30 days.
+        List<String> statisticURLs = html.select("#antispamStatistics a").eachAttr("href");
+        assertTrue(statisticURLs.get(0).matches("/xwiki/bin/view/AntiSpam/Code/SpamLog/\\?source=save&since=\\d+"),
+            statisticURLs.get(0));
+        assertTrue(statisticURLs.get(1).matches("/xwiki/bin/view/AntiSpam/Code/SpamLog/\\?source=scan&since=\\d+"),
+            statisticURLs.get(1));
+        // The changes counted as not reviewed are the ones the review tab lists by default, without the AntiSpam
+        // pages.
+        ArgumentCaptor<EventQuery> countedQuery = ArgumentCaptor.forClass(EventQuery.class);
+        verify(this.antiSpamScriptService).countEvents(countedQuery.capture());
+        assertTrue(((SimpleEventQuery) countedQuery.getValue()).getConditions().containsAll(List.of(
+            new CompareQueryCondition("space", "AntiSpam", CompareType.EQUALS, true),
+            new CompareQueryCondition("space", "AntiSpam.", CompareType.STARTS_WITH, true))),
+            countedQuery.getValue().toString());
+    }
+
+    @Test
+    void displayTheLinksPanel() throws Exception
+    {
+        Document html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        // The page holding the links doesn't exist: it is created from the template explaining what to write.
+        assertTrue(html.select("#antispamLinks").isEmpty(), html.html());
+        assertEquals("/xwiki/bin/edit/AntiSpam/Code/HomeLinks?editor=wiki&parent=AntiSpam.WebHome"
+            + "&template=AntiSpam.Code.HomeLinksTemplate",
+            html.select("#antispamConfiguration a:contains(Links panel)").attr("href"));
+
+        // Only the explanation of the template: no link to display.
+        XWikiDocument homeLinks = this.xwiki.getDocument(HOME_LINKS_REFERENCE, this.context);
+        homeLinks.setContent("{{comment}}\nThe links of the panel.\n{{/comment}}\n");
+        this.xwiki.saveDocument(homeLinks, this.context);
+
+        html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        assertTrue(html.select("#antispamLinks").isEmpty(), html.html());
+        assertEquals("/xwiki/bin/view/AntiSpam/Code/HomeLinks",
+            html.select("#antispamConfiguration a:contains(Links panel)").attr("href"));
+
+        homeLinks = this.xwiki.getDocument(HOME_LINKS_REFERENCE, this.context);
+        homeLinks.setContent(homeLinks.getContent() + "* [[Spam guide>>Main.SpamGuide]]\n");
+        this.xwiki.saveDocument(homeLinks, this.context);
+
+        html = renderHTMLPage(WEB_HOME_REFERENCE);
+
+        // The panel includes the page holding the links.
+        assertEquals(1, html.select("#antispamLinks").size(), html.html());
     }
 
     @Test
@@ -431,7 +505,8 @@ class WebHomePageTest extends PageTest
         // The name of the reviewer, not their reference.
         assertEquals("Ada Lovelace", html.select("#reviewState a").text());
         // Only the changes made after the review are listed.
-        assertEquals("reviewedUpTo=1000&reviewURL=" + reviewURL("onlyNotReviewed=on"),
+        assertEquals("reviewedUpTo=1000&filterAntispamPages=true&reviewURL="
+            + reviewURL("onlyNotReviewed=on&filterAntispamPages=on"),
             html.select(".test-livedata").attr("data-sourceparameters"));
         // Marking all the changes as reviewed records the date of the last one.
         assertEquals("0", html.select("#antispamMarkAllAsReviewed").attr("value"));
