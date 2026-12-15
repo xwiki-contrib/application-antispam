@@ -159,6 +159,11 @@ class LogEntrySheetPageTest extends PageTest
         assertNotNull(entry.getDateValue("reviewDate"));
         assertEquals("not_spam", html.select("#spamLogEntryReview input[checked]").attr("value"));
         assertTrue(html.select("b").isEmpty(), html.html());
+        // The status radio buttons are a group named after its label, described by its hint.
+        Element statusGroup = html.select("#spamLogEntryReview [role=radiogroup]").first();
+        assertEquals(3, statusGroup.select("input[type=radio][name=status]").size());
+        assertEquals("Status", html.getElementById(statusGroup.attr("aria-labelledby")).text());
+        assertTrue(html.getElementById(statusGroup.attr("aria-describedby")).text().startsWith("Confirming the spam"));
     }
 
     @Test
