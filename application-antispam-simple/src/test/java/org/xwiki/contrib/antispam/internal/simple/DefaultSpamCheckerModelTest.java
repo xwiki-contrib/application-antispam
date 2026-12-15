@@ -19,8 +19,13 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
-import java.util.List;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.inject.Named;
 import javax.inject.Provider;
@@ -45,8 +50,12 @@ import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -60,6 +69,15 @@ import static org.mockito.Mockito.when;
 @ComponentTest
 class DefaultSpamCheckerModelTest
 {
+    /**
+     * An update of an AntiSpam page.
+     */
+    @FunctionalInterface
+    private interface Update
+    {
+        void execute() throws Exception;
+    }
+
     @InjectMockComponents
     private DefaultSpamCheckerModel model;
 
@@ -213,6 +231,94 @@ class DefaultSpamCheckerModelTest
 
         verify(addresses, never()).setContent(anyString());
         verify(disabledUsers, never()).setContent(anyString());
+    }
+
+    @Test
+    void logSpamAddressAtTheSameTime() throws Exception
+    {
+        String content = updateAtTheSameTime("IPAddresses", () -> this.model.logSpamAddress("10.0.0.1"),
+            () -> this.model.logSpamAddress("10.0.0.2"));
+
+        assertEquals("# Banned\n10.0.0.1\n10.0.0.2", content);
+    }
+
+    @Test
+    void logDisabledUserAtTheSameTime() throws Exception
+    {
+        DocumentReference spammer1 = new DocumentReference("xwiki", "XWiki", "Spammer1");
+        DocumentReference spammer2 = new DocumentReference("xwiki", "XWiki", "Spammer2");
+        when(this.entityReferenceSerializer.serialize(spammer1)).thenReturn("xwiki:XWiki.Spammer1");
+        when(this.entityReferenceSerializer.serialize(spammer2)).thenReturn("xwiki:XWiki.Spammer2");
+
+        String content = updateAtTheSameTime("DisabledUsers", () -> this.model.logDisabledUser(spammer1),
+            () -> this.model.logDisabledUser(spammer2));
+
+        assertEquals("# Banned\nxwiki:XWiki.Spammer1\nxwiki:XWiki.Spammer2", content);
+    }
+
+    /**
+     * Run the second update while the first one is saving the page, and return the content saved last. The first
+     * save waits until the second update has either read the page or is waiting for the first one to finish.
+     */
+    private String updateAtTheSameTime(String pageName, Update firstUpdate, Update secondUpdate)
+        throws Exception
+    {
+        AtomicReference<String> savedContent = new AtomicReference<>("# Banned");
+        Map<XWikiDocument, String> newContents = new ConcurrentHashMap<>();
+        AtomicInteger reads = new AtomicInteger();
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", List.of("AntiSpam", "Code"),
+            pageName), this.xcontext)).then(invocation -> {
+                reads.incrementAndGet();
+                String content = savedContent.get();
+                XWikiDocument document = mock(XWikiDocument.class);
+                when(document.getContent()).thenReturn(content);
+                when(document.getAuthors()).thenReturn(new DefaultDocumentAuthors(document));
+                doAnswer(setContent -> newContents.put(document, setContent.getArgument(0))).when(document)
+                    .setContent(anyString());
+                XWikiDocument cachedDocument = mock(XWikiDocument.class);
+                when(cachedDocument.clone()).thenReturn(document);
+                return cachedDocument;
+            });
+        AtomicReference<Exception> secondError = new AtomicReference<>();
+        Thread secondThread = new Thread(() -> {
+            try {
+                secondUpdate.execute();
+            } catch (Exception e) {
+                secondError.set(e);
+            }
+        });
+        doAnswer(invocation -> {
+            XWikiDocument document = invocation.getArgument(0);
+            if (Thread.currentThread() != secondThread) {
+                secondThread.start();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (reads.get() < 2 && !isWaiting(secondThread)) {
+                    if (System.nanoTime() > deadline) {
+                        fail("The second update neither read the page nor waited for the first one");
+                    }
+                    Thread.onSpinWait();
+                }
+            }
+            savedContent.set(newContents.get(document));
+            return null;
+        }).when(this.xwiki).saveDocument(any(XWikiDocument.class), anyString(), eq(true), eq(this.xcontext));
+
+        firstUpdate.execute();
+        secondThread.join(10000);
+
+        assertFalse(secondThread.isAlive());
+        if (secondError.get() != null) {
+            throw secondError.get();
+        }
+        assertEquals(2, reads.get());
+        return savedContent.get();
+    }
+
+    private boolean isWaiting(Thread thread)
+    {
+        Thread.State state = thread.getState();
+        return state == Thread.State.BLOCKED || state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING
+            || state == Thread.State.TERMINATED;
     }
 
     @Test
