@@ -32,6 +32,7 @@ import javax.mail.Session;
 import javax.mail.internet.InternetAddress;
 import javax.mail.internet.MimeMessage;
 
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.component.manager.ComponentManager;
@@ -40,6 +41,7 @@ import org.xwiki.mail.MailListener;
 import org.xwiki.mail.MailSender;
 import org.xwiki.mail.MailSenderConfiguration;
 import org.xwiki.mail.SessionFactory;
+import org.xwiki.model.reference.DocumentReference;
 
 import com.xpn.xwiki.XWikiContext;
 
@@ -90,8 +92,8 @@ public class DefaultSpamScanNotifier implements SpamScanNotifier
                 message.setFrom(new InternetAddress(from));
             }
             message.setRecipients(Message.RecipientType.TO, InternetAddress.parse(String.join(",", emails)));
-            message.setSubject(String.format("[AntiSpam] Spam found in %d pages", entries.size()),
-                StandardCharsets.UTF_8.name());
+            message.setSubject(String.format("[AntiSpam] Spam found in %d %s", entries.size(),
+                entries.size() == 1 ? "page" : "pages"), StandardCharsets.UTF_8.name());
             message.setText(getText(entries), StandardCharsets.UTF_8.name());
             // Store the status of the email, so that a failure to send it is listed in the mail administration.
             MailListener mailListener = componentManager.getInstance(MailListener.class, "database");
@@ -106,22 +108,43 @@ public class DefaultSpamScanNotifier implements SpamScanNotifier
     {
         StringBuilder text = new StringBuilder("The scan found spam in the following pages:\n\n");
         for (SpamLogEntry entry : entries) {
-            text.append("* ").append(entry.getDocumentReference()).append(", by ")
-                .append(entry.getAuthorReference() == null ? "Guest" : entry.getAuthorReference())
+            // The URL of the page, so that it can be opened from the email.
+            String page = entry.getDocumentReference().toString();
+            text.append("* ").append(page).append(": ").append(getExternalURL(page)).append('\n');
+            text.append("  by ").append(getAuthor(entry.getAuthorReference()))
                 .append(entry.isUserDisabled() ? ": the user has been disabled" : ": to review").append('\n');
         }
-        text.append("\nSee the spam log: ").append(getSpamLogURL()).append('\n');
+        text.append("\nSee the spam log: ").append(getExternalURL(SPAM_LOG)).append('\n');
         return text.toString();
     }
 
-    private String getSpamLogURL()
+    private String getAuthor(DocumentReference authorReference)
+    {
+        String author;
+        if (authorReference == null) {
+            author = "Guest";
+        } else {
+            String name;
+            try {
+                XWikiContext xcontext = this.contextProvider.get();
+                name = xcontext.getWiki().getPlainUserName(authorReference, xcontext);
+            } catch (Exception e) {
+                name = null;
+            }
+            author = StringUtils.isBlank(name) ? authorReference.toString()
+                : String.format("%s (%s)", name, authorReference);
+        }
+        return author;
+    }
+
+    private String getExternalURL(String reference)
     {
         try {
             XWikiContext xcontext = this.contextProvider.get();
-            return xcontext.getWiki().getExternalURL(SPAM_LOG, "view", xcontext);
+            return xcontext.getWiki().getExternalURL(reference, "view", xcontext);
         } catch (Exception e) {
             // The URL cannot always be computed outside of a request, e.g. in a scheduler job.
-            return SPAM_LOG;
+            return reference;
         }
     }
 }

@@ -121,6 +121,11 @@ class DefaultSpamScanNotifierTest
         when(xcontext.getWiki()).thenReturn(xwiki);
         when(xwiki.getExternalURL("xwiki:AntiSpam.Code.SpamLog.WebHome", "view", xcontext))
             .thenReturn("https://wiki.example.org/xwiki/bin/view/AntiSpam/Code/SpamLog/");
+        when(xwiki.getExternalURL("xwiki:XWiki.Spammer", "view", xcontext))
+            .thenReturn("https://wiki.example.org/xwiki/bin/view/XWiki/Spammer");
+        when(xwiki.getExternalURL("xwiki:Sandbox.Page", "view", xcontext))
+            .thenReturn("https://wiki.example.org/xwiki/bin/view/Sandbox/Page");
+        when(xwiki.getPlainUserName(AUTHOR_REFERENCE, xcontext)).thenReturn("Spam Bot");
 
         SpamLogEntry disabledEntry = new SpamLogEntry(AUTHOR_REFERENCE, new DocumentReference("xwiki", "XWiki",
             "Spammer"), SpamLogEntry.Reason.PROFILE_LINKS, SpamLogEntry.Source.SCAN).setUserDisabled(true);
@@ -144,11 +149,23 @@ class DefaultSpamScanNotifierTest
         assertEquals("""
             The scan found spam in the following pages:
 
-            * xwiki:XWiki.Spammer, by xwiki:XWiki.Spammer: the user has been disabled
-            * xwiki:Sandbox.Page, by Guest: to review
+            * xwiki:XWiki.Spammer: https://wiki.example.org/xwiki/bin/view/XWiki/Spammer
+              by Spam Bot (xwiki:XWiki.Spammer): the user has been disabled
+            * xwiki:Sandbox.Page: https://wiki.example.org/xwiki/bin/view/Sandbox/Page
+              by Guest: to review
 
             See the spam log: https://wiki.example.org/xwiki/bin/view/AntiSpam/Code/SpamLog/
             """, message.getContent());
+    }
+
+    @Test
+    void notifyASinglePage() throws Exception
+    {
+        when(this.model.getScanNotificationEmails()).thenReturn(List.of("admin@example.org"));
+
+        this.notifier.notify(this.entries.subList(1, 2));
+
+        assertEquals("[AntiSpam] Spam found in 1 page", getSentMessage().getSubject());
     }
 
     @Test
