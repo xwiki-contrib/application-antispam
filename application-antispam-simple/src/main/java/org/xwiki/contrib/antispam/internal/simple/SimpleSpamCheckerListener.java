@@ -26,6 +26,7 @@ import java.util.Map;
 import javax.inject.Inject;
 import javax.inject.Named;
 import javax.inject.Singleton;
+import jakarta.servlet.ServletRequestWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
@@ -36,6 +37,7 @@ import org.xwiki.bridge.event.DocumentUpdatingEvent;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.container.Container;
 import org.xwiki.container.Request;
+import org.xwiki.container.servlet.HttpServletRequestStub;
 import org.xwiki.container.servlet.ServletRequest;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.SpamLog;
@@ -227,11 +229,15 @@ public class SimpleSpamCheckerListener implements EventListener
         return disabled;
     }
 
+    /**
+     * @return the IP address of the client making the change, or {@code null} when it cannot be determined
+     */
     private String extractIP()
     {
         String ip = null;
         Request request = this.container.getRequest();
-        if (request instanceof ServletRequest servletContainerRequest) {
+        if (request instanceof ServletRequest servletContainerRequest
+            && !isRequestStub(servletContainerRequest.getRequest())) {
             // First check if there's a XFF header
             // See https://en.wikipedia.org/wiki/X-Forwarded-For
             HttpServletRequest servletRequest = servletContainerRequest.getRequest();
@@ -264,6 +270,23 @@ public class SimpleSpamCheckerListener implements EventListener
             }
         }
         return ip;
+    }
+
+    /**
+     * @param request the request of the current thread
+     * @return {@code true} if the request is a stub, as given to the threads that don't handle an HTTP request (e.g.
+     *         the jobs copying or moving pages, the scheduler jobs), for which no IP address is used
+     */
+    private boolean isRequestStub(jakarta.servlet.ServletRequest request)
+    {
+        jakarta.servlet.ServletRequest currentRequest = request;
+        while (currentRequest != null) {
+            if (currentRequest instanceof HttpServletRequestStub) {
+                return true;
+            }
+            currentRequest = currentRequest instanceof ServletRequestWrapper wrapper ? wrapper.getRequest() : null;
+        }
+        return false;
     }
 
     /**

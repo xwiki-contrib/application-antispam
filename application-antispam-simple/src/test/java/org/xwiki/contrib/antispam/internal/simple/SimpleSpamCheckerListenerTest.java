@@ -19,16 +19,17 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
-import java.util.List;
 import java.io.Reader;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import javax.inject.Named;
 import javax.inject.Provider;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -36,6 +37,7 @@ import org.mockito.ArgumentCaptor;
 import org.xwiki.bridge.event.DocumentCreatingEvent;
 import org.xwiki.bridge.event.DocumentUpdatingEvent;
 import org.xwiki.container.Container;
+import org.xwiki.container.servlet.HttpServletRequestStub;
 import org.xwiki.container.servlet.ServletRequest;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.SpamLog;
@@ -115,7 +117,7 @@ class SimpleSpamCheckerListenerTest
         when(this.contextProvider.get()).thenReturn(xcontext);
         when(xcontext.getUserReference()).thenReturn(new DocumentReference("userwiki", "userspace", "userpage"));
 
-        XWikiDocument document = createDocument(new DocumentReference("wiki", "space", "page"), xcontext);
+        XWikiDocument document = createDocument(new DocumentReference("wiki", "space", "page"));
 
         when(this.model.iSpamCheckingActive()).thenReturn(true);
         when(this.model.getExcludes()).thenReturn(Collections.emptyList());
@@ -140,7 +142,7 @@ class SimpleSpamCheckerListenerTest
         DocumentReference documentReference = new DocumentReference("wiki", List.of("AntiSpam", "Code"), "Keywords");
         XWikiContext xcontext = setUpSave();
 
-        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
+        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference), xcontext);
 
         verify(this.checker, never()).isSpam(any(Reader.class), any(Map.class));
     }
@@ -152,7 +154,7 @@ class SimpleSpamCheckerListenerTest
             new DocumentReference("wiki", Arrays.asList("Sandbox", "AntiSpam"), "Page");
         XWikiContext xcontext = setUpSave();
 
-        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
+        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference), xcontext);
 
         verify(this.checker).isSpam(any(Reader.class), any(Map.class));
     }
@@ -164,7 +166,7 @@ class SimpleSpamCheckerListenerTest
             new DocumentReference("wiki", Arrays.asList("AntiSpam", "Other"), "Page");
         XWikiContext xcontext = setUpSave();
 
-        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
+        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference), xcontext);
 
         verify(this.checker).isSpam(any(Reader.class), any(Map.class));
     }
@@ -176,7 +178,7 @@ class SimpleSpamCheckerListenerTest
             new DocumentReference("wiki", Arrays.asList("AntiSpam", "Code", "SpamLog"), "Entry-20261212-091500-123");
         XWikiContext xcontext = setUpSave();
 
-        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
+        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference), xcontext);
 
         verify(this.checker, never()).isSpam(any(Reader.class), any(Map.class));
     }
@@ -188,7 +190,7 @@ class SimpleSpamCheckerListenerTest
             new DocumentReference("wiki", Arrays.asList("Sandbox", "AntiSpam", "SpamLog"), "Page");
         XWikiContext xcontext = setUpSave();
 
-        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
+        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference), xcontext);
 
         verify(this.checker).isSpam(any(Reader.class), any(Map.class));
     }
@@ -198,8 +200,8 @@ class SimpleSpamCheckerListenerTest
     {
         DocumentReference documentReference = new DocumentReference("wiki", "Space", "Page");
         XWikiContext xcontext = setUpSave();
-        XWikiDocument document = createDocument(documentReference, xcontext);
-        XWikiDocument previousDocument = createDocument(documentReference, xcontext);
+        XWikiDocument document = createDocument(documentReference);
+        XWikiDocument previousDocument = createDocument(documentReference);
         when(previousDocument.getContent()).thenReturn("previous content");
         when(document.getOriginalDocument()).thenReturn(previousDocument);
 
@@ -217,8 +219,8 @@ class SimpleSpamCheckerListenerTest
     {
         DocumentReference documentReference = new DocumentReference("wiki", "Space", "Page");
         XWikiContext xcontext = setUpSave();
-        XWikiDocument document = createDocument(documentReference, xcontext);
-        XWikiDocument previousDocument = createDocument(documentReference, xcontext);
+        XWikiDocument document = createDocument(documentReference);
+        XWikiDocument previousDocument = createDocument(documentReference);
         when(previousDocument.isNew()).thenReturn(true);
         when(document.getOriginalDocument()).thenReturn(previousDocument);
 
@@ -234,9 +236,9 @@ class SimpleSpamCheckerListenerTest
     {
         XWikiContext xcontext = setUpSave();
         DocumentReference userReference = new DocumentReference("userwiki", "userspace", "userpage");
-        XWikiDocument profile = createDocument(userReference, xcontext);
+        XWikiDocument profile = createDocument(userReference);
         // Only the links that the save adds are the author's: the checker compares with the document before the save.
-        XWikiDocument previousProfile = createDocument(userReference, xcontext);
+        XWikiDocument previousProfile = createDocument(userReference);
         when(profile.getOriginalDocument()).thenReturn(previousProfile);
         when(this.profileLinkChecker.getForbiddenLinks(profile, previousProfile, userReference))
             .thenReturn(Arrays.asList("https://bqplate.in/", "https://www.bet953.com/en/"));
@@ -274,7 +276,7 @@ class SimpleSpamCheckerListenerTest
             .thenReturn(true);
         DocumentReference documentReference = new DocumentReference("wiki", "space", "page");
 
-        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
+        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference), xcontext);
 
         SpamLogEntry entry = getLogEntry();
         assertEquals(SpamLogEntry.Reason.KEYWORDS, entry.getReason());
@@ -296,7 +298,7 @@ class SimpleSpamCheckerListenerTest
         doThrow(new AntiSpamException("error")).when(this.spamLog).log(any());
         DocumentUpdatingEvent event = new DocumentUpdatingEvent();
 
-        this.listener.onEvent(event, createDocument(new DocumentReference("wiki", "space", "page"), xcontext),
+        this.listener.onEvent(event, createDocument(new DocumentReference("wiki", "space", "page")),
             xcontext);
 
         assertTrue(event.isCanceled());
@@ -316,7 +318,7 @@ class SimpleSpamCheckerListenerTest
         XWikiContext xcontext = setUpSave();
         DocumentUpdatingEvent event = new DocumentUpdatingEvent();
 
-        this.listener.onEvent(event, createDocument(new DocumentReference("wiki", "XWiki", "User"), xcontext),
+        this.listener.onEvent(event, createDocument(new DocumentReference("wiki", "XWiki", "User")),
             xcontext);
 
         assertFalse(event.isCanceled());
@@ -330,7 +332,7 @@ class SimpleSpamCheckerListenerTest
         when(this.checker.isSpam(any(Reader.class), any(Map.class))).thenReturn(new SpamCheckerResult(true));
 
         this.listener.onEvent(new DocumentUpdatingEvent(),
-            createDocument(new DocumentReference("wiki", "XWiki", "User"), xcontext), xcontext);
+            createDocument(new DocumentReference("wiki", "XWiki", "User")), xcontext);
 
         verify(this.profileLinkChecker, never()).getForbiddenLinks(any(), any(), any());
     }
@@ -346,7 +348,7 @@ class SimpleSpamCheckerListenerTest
         return xcontext;
     }
 
-    private XWikiDocument createDocument(DocumentReference documentReference, XWikiContext xcontext) throws Exception
+    private XWikiDocument createDocument(DocumentReference documentReference)
     {
         XWikiDocument document = mock(XWikiDocument.class);
         when(document.getDocumentReference()).thenReturn(documentReference);
@@ -417,12 +419,31 @@ class SimpleSpamCheckerListenerTest
         verify(this.model, never()).logSpamAddress(any());
     }
 
+    @Test
+    void onEventWhenSpamAndRequestStub() throws Exception
+    {
+        // The threads that don't handle an HTTP request (e.g. a job copying a page) have a request stub.
+        HttpServletRequestStub requestStub = new HttpServletRequestStub.Builder()
+            .setHeaders(Map.of("X-Forwarded-For", List.of("198.51.100.2"))).setRemoteAddr("203.0.113.3").build();
+
+        Map<String, Object> parameters = saveSpam(new HttpServletRequestWrapper(requestStub), -1);
+
+        assertFalse(parameters.containsKey("ip"));
+        verify(this.model, never()).logSpamAddress(any());
+    }
+
     private Map<String, Object> saveSpam(String xffHeaderValue, int xffHeaderIPPosition, String remoteAddress)
         throws Exception
     {
         HttpServletRequest httpServletRequest = mock(HttpServletRequest.class);
         when(httpServletRequest.getHeader("X-Forwarded-For")).thenReturn(xffHeaderValue);
         when(httpServletRequest.getRemoteAddr()).thenReturn(remoteAddress);
+        return saveSpam(httpServletRequest, xffHeaderIPPosition);
+    }
+
+    private Map<String, Object> saveSpam(HttpServletRequest httpServletRequest, int xffHeaderIPPosition)
+        throws Exception
+    {
         when(this.container.getRequest()).thenReturn(new ServletRequest(httpServletRequest));
         when(this.model.getXFFHeaderIPPosition()).thenReturn(xffHeaderIPPosition);
 
@@ -430,7 +451,7 @@ class SimpleSpamCheckerListenerTest
         when(this.checker.isSpam(any(Reader.class), any(Map.class))).thenReturn(new SpamCheckerResult(true));
 
         DocumentReference documentReference = new DocumentReference("wiki", "space", "page");
-        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference, xcontext), xcontext);
+        this.listener.onEvent(new DocumentUpdatingEvent(), createDocument(documentReference), xcontext);
 
         ArgumentCaptor<Map<String, Object>> parametersCaptor = ArgumentCaptor.forClass(Map.class);
         verify(this.checker).isSpam(any(Reader.class), parametersCaptor.capture());
