@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -121,6 +122,23 @@ class DefaultDocumentSpamDetectorTest
     {
         assertFalse(this.detector.isChecked(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "Keywords")));
         assertTrue(this.detector.isChecked(new DocumentReference("xwiki", List.of("AntiSpam", "Other"), "Page")));
+    }
+
+    @Test
+    void matchKeywordsDisplaysTheTextOfTheMatchedElement() throws Exception
+    {
+        XWikiDocument document = mock(XWikiDocument.class);
+        when(document.toXML(anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any())).thenReturn("xml");
+        Map<String, String> matches = new LinkedHashMap<>();
+        matches.put("casino", "alse</hidden>\n<content>best casino &amp; more</content>\n<x>no</x>");
+        // A regular expression matching across elements.
+        matches.put("end</content>", "the end</content><x>no</x");
+        when(this.checker.isSpam(any(), any())).thenReturn(new SpamCheckerResult(true, matches));
+
+        Map<String, String> expected = new LinkedHashMap<>();
+        expected.put("casino", "best casino & more");
+        expected.put("end</content>", "the end no");
+        assertEquals(expected, this.detector.matchKeywords(document, List.of("casino", "end</content>")));
     }
 
     @Test

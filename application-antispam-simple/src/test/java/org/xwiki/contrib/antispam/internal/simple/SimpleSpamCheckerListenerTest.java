@@ -265,9 +265,10 @@ class SimpleSpamCheckerListenerTest
     void onEventWhenKeywordSpamByProtectedUserIsLogged() throws Exception
     {
         XWikiContext xcontext = setUpSave();
-        // The text around the keyword comes from the XML serialization of the document, cut anywhere.
+        // The text around the keyword comes from the XML serialization of the document, cut anywhere, with the values
+        // of the elements around the matched one.
         Map<String, String> matches = Collections.singletonMap("casino",
-            "dden>\n  <content>&lt;b>online casino&lt;/b> &amp; \"here\"</content>\n</xwi");
+            "alse</hidden>\n  <content>&lt;b>online casino&lt;/b> &amp; \"here\"</content>\n<x>no</x>\n</xwi");
         when(this.checker.isSpam(any(Reader.class), any(Map.class))).thenReturn(new SpamCheckerResult(true, matches));
         when(this.protectionManager.isProtectedUser(any(DocumentReference.class), any(DocumentReference.class)))
             .thenReturn(true);
