@@ -270,12 +270,13 @@ $escapetool.xml($documentToCleanString)&lt;/a&gt;&lt;/li&gt;
       &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
       &lt;dl&gt;
         &lt;dt&gt;
-          &lt;label&gt;Status&lt;/label&gt;
-          &lt;span class="xHint"&gt;Confirming the spam deletes its author with their changes, their profile history and
+          ## Names the group of radio buttons below, which has no single field to label.
+          &lt;span id="spamLogEntryStatusLabel" class="label"&gt;Status&lt;/span&gt;
+          &lt;span id="spamLogEntryStatusHint" class="xHint"&gt;Confirming the spam deletes its author with their changes, their profile history and
             their events, after showing what will be deleted. Adjust the spam keywords or the allowed domains when
             it's not spam.&lt;/span&gt;
         &lt;/dt&gt;
-        &lt;dd&gt;
+        &lt;dd role="radiogroup" aria-labelledby="spamLogEntryStatusLabel" aria-describedby="spamLogEntryStatusHint"&gt;
           #foreach ($option in [['spam', 'Confirmed spam'], ['not_spam', 'Not spam'],
               ['to_review', 'To review']])
             &lt;label&gt;&lt;input type="radio" name="status" value="$option.get(0)"
