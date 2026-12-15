@@ -46,8 +46,8 @@ AntiSpam.Code.AntiSpamConfigClass_preventUntrustedProfileIndexing.hint=Adds a no
 AntiSpam.Code.AntiSpamConfigClass_trustedUserMinimumContributions.hint=Number of changes to pages other than their own profile after which the profile checks above no longer apply to a user, even if these pages are deleted later. Default: 1.
 AntiSpam.Code.AntiSpamConfigClass_matchWholeWords.hint=When checked (the default), "tefl" doesn't match "deleteFlamingo". Uncheck it to also match keywords inside words.
 AntiSpam.Code.AntiSpamConfigClass_scanNotificationEmails.hint=Separated with commas. Leave empty (the default) to not send any email.
-AntiSpam.Code.AntiSpamConfigClass_disabledUserDeletionDelay.hint=The daily cleanup deletes for good, with their profile history and events, the ones who only changed their profile, unless enabled again meanwhile; the others wait for their spam to be confirmed. 0 (or less) never deletes them. Default: 30.
-AntiSpam.Code.AntiSpamConfigClass_inactiveUserDeletionDelay.hint=Only the users listed by Find Inactive Users are deleted, except those with an avatar: since it lists the users who haven't contributed for 30 days, a lower value counts as 30. 0 (the default) or less never deletes them.
+AntiSpam.Code.AntiSpamConfigClass_disabledUserDeletionDelay.hint=Deletes those who only changed their profile, for good with its history and events, unless enabled again; others wait until their spam is confirmed. 0: never. Default: 30.
+AntiSpam.Code.AntiSpamConfigClass_inactiveUserDeletionDelay.hint=Deletes the users listed by Find Inactive Users except those with an avatar; below 30 counts as 30, as that page lists who hasn't contributed for 30 days. 0 (default): never.
 
 # Home page: the pages left by the upgrade to 1.14
 antispam.home.codeSpaceMigration.title=Pages left by the upgrade to AntiSpam 1.14
