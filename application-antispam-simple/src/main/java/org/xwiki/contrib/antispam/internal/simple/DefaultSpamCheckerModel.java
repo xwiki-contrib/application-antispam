@@ -103,6 +103,19 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
 
     private static final int DEFAULT_INACTIVE_USER_DELETION_DELAY = 0;
 
+    /**
+     * Held while the Banned IP Addresses page is read, modified and saved: two spam saves at the same time would
+     * otherwise both read the same version and the second save would lose the line added by the first one. This lock
+     * only covers the saves done on this cluster node, by this installation of the extension (one for the whole farm
+     * usually, but one per wiki when it's installed on each wiki).
+     */
+    private final Object addressesLock = new Object();
+
+    /**
+     * Held while the Disabled Users page is read, modified and saved, for the same reason as {@link #addressesLock}.
+     */
+    private final Object disabledUsersLock = new Object();
+
     @Inject
     private Logger logger;
 
@@ -154,21 +167,23 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     @Override
     public void logSpamAddress(String ip) throws AntiSpamException
     {
-        try {
-            XWikiContext xcontext = getXWikiContext();
-            XWikiDocument addressDocument = getDocumentForUpdate(ADDRESSES_DOCUMENT_REFERENCE, xcontext);
-            // Make sure the log is stored as plain text
-            addressDocument.setSyntax(Syntax.PLAIN_1_0);
-            // Only log the IP if it's not already in the list
-            List<String> loggedIPs = parseContentByLine(addressDocument.getContent()).stream().map(String::trim)
-                .toList();
-            if (!loggedIPs.contains(ip)) {
-                addressDocument.setContent(addressDocument.getContent() + "\n" + ip);
-                saveDocument(addressDocument, "Adding new spammer ip", xcontext);
+        synchronized (this.addressesLock) {
+            try {
+                XWikiContext xcontext = getXWikiContext();
+                XWikiDocument addressDocument = getDocumentForUpdate(ADDRESSES_DOCUMENT_REFERENCE, xcontext);
+                // Make sure the log is stored as plain text
+                addressDocument.setSyntax(Syntax.PLAIN_1_0);
+                // Only log the IP if it's not already in the list
+                List<String> loggedIPs = parseContentByLine(addressDocument.getContent()).stream().map(String::trim)
+                    .toList();
+                if (!loggedIPs.contains(ip)) {
+                    addressDocument.setContent(addressDocument.getContent() + "\n" + ip);
+                    saveDocument(addressDocument, "Adding new spammer ip", xcontext);
+                }
+            } catch (Exception e) {
+                throw new AntiSpamException(String.format("Failed to add ip [%s] to containing spam IP addresses[%s]",
+                    ip, KEYWORDS_DOCUMENT_REFERENCE), e);
             }
-        } catch (Exception e) {
-            throw new AntiSpamException(String.format("Failed to add ip [%s] to containing spam IP addresses[%s]",
-                ip, KEYWORDS_DOCUMENT_REFERENCE), e);
         }
     }
 
@@ -191,48 +206,53 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
     @Override
     public void logDisabledUser(DocumentReference authorReference) throws AntiSpamException
     {
-        try {
-            XWikiContext xcontext = getXWikiContext();
-            XWikiDocument disabledUsersDocument = getDocumentForUpdate(DISABLED_USERS_DOCUMENT_REFERENCE, xcontext);
-            // Make sure the log is stored as plain text
-            disabledUsersDocument.setSyntax(Syntax.PLAIN_1_0);
-            // Only log the user if he's not already in the list
-            List<String> disabledUsers = parseContentByLine(disabledUsersDocument.getContent()).stream()
-                .map(String::trim).toList();
-            String authorReferenceAsString = this.entityReferenceSerializer.serialize(authorReference);
-            if (!disabledUsers.contains(authorReferenceAsString)) {
-                disabledUsersDocument.setContent(disabledUsersDocument.getContent() + "\n" + authorReferenceAsString);
-                saveDocument(disabledUsersDocument, String.format("Adding user [%s]", authorReference), xcontext);
+        synchronized (this.disabledUsersLock) {
+            try {
+                XWikiContext xcontext = getXWikiContext();
+                XWikiDocument disabledUsersDocument = getDocumentForUpdate(DISABLED_USERS_DOCUMENT_REFERENCE, xcontext);
+                // Make sure the log is stored as plain text
+                disabledUsersDocument.setSyntax(Syntax.PLAIN_1_0);
+                // Only log the user if he's not already in the list
+                List<String> disabledUsers = parseContentByLine(disabledUsersDocument.getContent()).stream()
+                    .map(String::trim).toList();
+                String authorReferenceAsString = this.entityReferenceSerializer.serialize(authorReference);
+                if (!disabledUsers.contains(authorReferenceAsString)) {
+                    disabledUsersDocument.setContent(
+                        disabledUsersDocument.getContent() + "\n" + authorReferenceAsString);
+                    saveDocument(disabledUsersDocument, String.format("Adding user [%s]", authorReference), xcontext);
+                }
+            } catch (Exception e) {
+                throw new AntiSpamException(String.format("Failed to log disabled spam user [%s] to [%s]",
+                    authorReference, DISABLED_USERS_DOCUMENT_REFERENCE), e);
             }
-        } catch (Exception e) {
-            throw new AntiSpamException(String.format("Failed to log disabled spam user [%s] to [%s]",
-                authorReference, DISABLED_USERS_DOCUMENT_REFERENCE), e);
         }
     }
 
     @Override
     public void removeDisabledUsers(Collection<DocumentReference> userReferences) throws AntiSpamException
     {
-        try {
-            XWikiContext xcontext = getXWikiContext();
-            XWikiDocument disabledUsersDocument = getDocumentForUpdate(DISABLED_USERS_DOCUMENT_REFERENCE, xcontext);
-            // Keep the comments and the other users, whatever the way their reference is written.
-            List<String> keptLines = new ArrayList<>();
-            for (String line : IOUtils.readLines(new StringReader(disabledUsersDocument.getContent()))) {
-                if (StringUtils.isBlank(line) || line.startsWith("#")
-                    || !userReferences.contains(this.userDocumentReferenceResolver.resolve(line.trim())))
-                {
-                    keptLines.add(line);
+        synchronized (this.disabledUsersLock) {
+            try {
+                XWikiContext xcontext = getXWikiContext();
+                XWikiDocument disabledUsersDocument = getDocumentForUpdate(DISABLED_USERS_DOCUMENT_REFERENCE, xcontext);
+                // Keep the comments and the other users, whatever the way their reference is written.
+                List<String> keptLines = new ArrayList<>();
+                for (String line : IOUtils.readLines(new StringReader(disabledUsersDocument.getContent()))) {
+                    if (StringUtils.isBlank(line) || line.startsWith("#")
+                        || !userReferences.contains(this.userDocumentReferenceResolver.resolve(line.trim())))
+                    {
+                        keptLines.add(line);
+                    }
                 }
+                String content = String.join("\n", keptLines);
+                if (!content.equals(disabledUsersDocument.getContent())) {
+                    disabledUsersDocument.setContent(content);
+                    saveDocument(disabledUsersDocument, String.format("Removing users %s", userReferences), xcontext);
+                }
+            } catch (Exception e) {
+                throw new AntiSpamException(String.format("Failed to remove users %s from [%s]", userReferences,
+                    DISABLED_USERS_DOCUMENT_REFERENCE), e);
             }
-            String content = String.join("\n", keptLines);
-            if (!content.equals(disabledUsersDocument.getContent())) {
-                disabledUsersDocument.setContent(content);
-                saveDocument(disabledUsersDocument, String.format("Removing users %s", userReferences), xcontext);
-            }
-        } catch (Exception e) {
-            throw new AntiSpamException(String.format("Failed to remove users %s from [%s]", userReferences,
-                DISABLED_USERS_DOCUMENT_REFERENCE), e);
         }
     }
 
