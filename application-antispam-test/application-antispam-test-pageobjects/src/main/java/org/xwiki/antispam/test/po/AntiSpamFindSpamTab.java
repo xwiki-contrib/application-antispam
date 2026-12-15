@@ -39,6 +39,8 @@ public class AntiSpamFindSpamTab extends ViewPage
 
     private static final String AUTHOR_CHECKBOX = "input[name='author'][value='%s']";
 
+    private static final String EVENTS_CLASS = "antispam-author-events";
+
     /**
      * @return the tab of the AntiSpam home page searching for spam by keywords
      */
@@ -82,12 +84,38 @@ public class AntiSpamFindSpamTab extends ViewPage
     }
 
     /**
-     * @return the authors of the pages found, with their badges (e.g. "xwiki:XWiki.Admin Protected")
+     * @return the authors of the pages found, with their badges (e.g. "xwiki:XWiki.Admin Protected"), without their
+     *         number of events
      */
     public List<String> getAuthors()
     {
         return getDriver().findElementsWithoutWaiting(By.cssSelector(".antispam-author")).stream()
-            .map(WebElement::getText).toList();
+            .map(author -> {
+                String text = author.getText();
+                List<WebElement> events = author.findElements(By.className(EVENTS_CLASS));
+                String eventCount = events.isEmpty() ? "" : events.get(0).getText();
+                return text.endsWith(eventCount) ? text.substring(0, text.length() - eventCount.length()).trim()
+                    : text;
+            }).toList();
+    }
+
+    /**
+     * @param author the serialized reference of an author
+     * @return the number of events of the author, as displayed (e.g. "3 events")
+     */
+    public String getEventCount(String author)
+    {
+        return getAuthorMatches(author).findElement(By.className(EVENTS_CLASS)).getText();
+    }
+
+    /**
+     * @param author the serialized reference of an author
+     * @return {@code true} if the author is selected to be deleted
+     */
+    public boolean isSelected(String author)
+    {
+        return getDriver().findElementWithoutWaiting(By.cssSelector(String.format(AUTHOR_CHECKBOX, author)))
+            .isSelected();
     }
 
     /**
@@ -111,7 +139,7 @@ public class AntiSpamFindSpamTab extends ViewPage
     }
 
     /**
-     * Select authors and ask to delete them.
+     * Select only the passed authors and ask to delete them.
      *
      * @param authors the serialized references of the authors to delete
      * @return the page listing what will be deleted, to confirm the deletion
@@ -119,8 +147,11 @@ public class AntiSpamFindSpamTab extends ViewPage
     public AntiSpamDeleteAuthorsPage deleteAuthors(String... authors)
     {
         WebElement form = getDriver().findElementWithoutWaiting(By.id("antispamKeywordMatches"));
-        for (String author : authors) {
-            form.findElement(By.cssSelector(String.format(AUTHOR_CHECKBOX, author))).click();
+        List<String> selectedAuthors = List.of(authors);
+        for (WebElement checkbox : form.findElements(By.cssSelector("input[name='author']:enabled"))) {
+            if (checkbox.isSelected() != selectedAuthors.contains(checkbox.getAttribute("value"))) {
+                checkbox.click();
+            }
         }
         getDriver().addPageNotYetReloadedMarker();
         form.findElement(By.cssSelector("input[type='submit']")).click();

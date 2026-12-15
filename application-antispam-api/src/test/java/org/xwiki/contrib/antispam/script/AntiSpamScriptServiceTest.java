@@ -46,6 +46,9 @@ import org.xwiki.contrib.antispam.internal.PurgeAuthorsRequest;
 import org.xwiki.contrib.antispam.internal.SpamCleanupRequest;
 import org.xwiki.contrib.antispam.internal.SpamScanJobStatus;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
+import org.xwiki.eventstream.EventSearchResult;
+import org.xwiki.eventstream.EventStore;
+import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.job.Job;
 import org.xwiki.job.JobExecutor;
 import org.xwiki.job.JobStatusStore;
@@ -121,6 +124,9 @@ class AntiSpamScriptServiceTest
     @MockComponent
     private Provider<XWikiContext> contextProvider;
 
+    @MockComponent
+    private EventStore eventStore;
+
     private SpamChecker spamChecker;
 
     @BeforeComponent
@@ -138,6 +144,29 @@ class AntiSpamScriptServiceTest
         when(this.spamChecker.isSpam(any(Reader.class), any())).thenReturn(result);
 
         assertSame(result, this.scriptService.isSpam("simple", "content", Collections.emptyMap()));
+    }
+
+    @Test
+    void countEvents() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        SimpleEventQuery query = new SimpleEventQuery(0, 1);
+        EventSearchResult result = mock(EventSearchResult.class);
+        when(result.getTotalHits()).thenReturn(42L);
+        when(this.eventStore.search(query)).thenReturn(result);
+
+        assertEquals(42L, this.scriptService.countEvents(query));
+        verify(result).close();
+    }
+
+    @Test
+    void countEventsWhenNoProgrammingRights()
+    {
+        AntiSpamException exception = assertThrows(AntiSpamException.class,
+            () -> this.scriptService.countEvents(new SimpleEventQuery()));
+
+        assertEquals("You need Programming Rights to access this api", exception.getMessage());
+        verifyNoInteractions(this.eventStore);
     }
 
     @Test

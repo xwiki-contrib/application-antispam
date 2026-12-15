@@ -99,12 +99,15 @@
         &lt;span class="xHint"&gt;One regular expression per line, as in the spam keywords page. Leave empty to search
         the spam keywords of the wiki of each page.&lt;/span&gt;&lt;/dt&gt;
       &lt;dd&gt;&lt;textarea id="antispamFindKeywords" name="keywords" rows="4"&gt;&lt;/textarea&gt;&lt;/dd&gt;
-      &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="changes" checked="checked"/&gt;
-        Pages modified during the last&lt;/label&gt;
-        &lt;input type="number" name="days" value="7" min="1" aria-label="Number of days"/&gt; days&lt;/dt&gt;
-      &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="profiles"/&gt; All user profiles&lt;/label&gt;&lt;/dt&gt;
-      &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="all"/&gt; All pages&lt;/label&gt;&lt;/dt&gt;
     &lt;/dl&gt;
+    &lt;fieldset class="antispam-scope"&gt;
+      &lt;legend&gt;Pages&lt;/legend&gt;
+      &lt;div&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="changes" checked="checked"/&gt;
+        Pages modified during the last&lt;/label&gt;
+        &lt;input type="number" name="days" value="7" min="1" aria-label="Number of days"/&gt; days&lt;/div&gt;
+      &lt;div&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="profiles"/&gt; All user profiles&lt;/label&gt;&lt;/div&gt;
+      &lt;div&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="all"/&gt; All pages&lt;/label&gt;&lt;/div&gt;
+    &lt;/fieldset&gt;
     ## CSRF protection
     &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
     &lt;input type="submit" name="findSpam" value="Find Spam" class="btn btn-primary"/&gt;
@@ -158,12 +161,25 @@ $escapetool.xml($logEvent.formattedMessage)&lt;/li&gt;
               Guest
             #else
               #set ($isProtected = $services.antispam.isProtectedUser($authorReference, $doc.documentReference))
+              ## Checked by default, so that only the authors of legitimate content matched by a keyword are unchecked.
               &lt;label&gt;&lt;input type="checkbox" name="author" value="$escapetool.xml($authorKey)"
-                #if ($isProtected)disabled="disabled"#end/&gt;
+                #if ($isProtected)disabled="disabled"#{else}checked="checked"#end/&gt;
               #if ($xwiki.exists($authorReference))&lt;a href="$escapetool.xml($xwiki.getURL($authorReference))"&gt;##
 $escapetool.xml($authorKey)&lt;/a&gt;#{else}$escapetool.xml($authorKey)#end&lt;/label&gt;
               #findSpamUserBadge($authorReference)
-              #if ($isProtected)&lt;span class="antispam-badge antispam-badge-protected"&gt;Protected&lt;/span&gt;#end
+              #if ($isProtected)
+                &lt;span class="antispam-badge antispam-badge-protected"&gt;Protected&lt;/span&gt;
+              #end
+              ## The events that the user's changes list: the changes of the pages, without the review recordings.
+              #set ($authorEventQuery = $services.antispam.createEventQuery().eq('application', 'xwiki'))
+              #set ($authorEventQuery = $authorEventQuery.not().eq('document',
+                "${xcontext.mainWikiName}:AntiSpam.Code.ReviewState"))
+              #set ($discard = $authorEventQuery.eq('user', $authorKey))
+              #set ($discard = $authorEventQuery.setLimit(1))
+              #set ($authorEventCount = $services.antispam.countEvents($authorEventQuery))
+              #set ($authorChangesURL = $doc.getURL('view', $escapetool.url({'findTab': 'user', 'user': $authorKey})))
+              &lt;a class="antispam-author-events" href="$escapetool.xml($authorChangesURL)"&gt;##
+$authorEventCount #if ($authorEventCount == 1)event#{else}events#end&lt;/a&gt;
             #end
             &lt;/div&gt;
             &lt;ul&gt;

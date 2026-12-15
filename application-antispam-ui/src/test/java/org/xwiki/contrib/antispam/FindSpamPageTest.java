@@ -19,6 +19,8 @@
  */
 package org.xwiki.contrib.antispam;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -32,6 +34,9 @@ import org.xwiki.container.servlet.HttpServletResponseStub;
 import org.xwiki.contrib.antispam.internal.SpamScanRequest;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
+import org.xwiki.eventstream.EventQuery;
+import org.xwiki.eventstream.query.CompareQueryCondition;
+import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.job.Job;
 import org.xwiki.job.event.status.JobStatus;
 import org.xwiki.logging.LogQueue;
@@ -55,6 +60,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -178,6 +184,19 @@ class FindSpamPageTest extends PageTest
     }
 
     @Test
+    void displayTheForm() throws Exception
+    {
+        Document html = renderHTMLPage(FIND_SPAM_REFERENCE);
+
+        assertEquals("Pages", html.select("#antispamFindSpam fieldset.antispam-scope > legend").text());
+        assertEquals(List.of("changes", "profiles", "all"),
+            html.select("#antispamFindSpam fieldset.antispam-scope input[name=scope]").eachAttr("value"));
+        // The definition list only holds the keywords, with their definition.
+        assertEquals(1, html.select("#antispamFindSpam dl > dt").size());
+        assertEquals(1, html.select("#antispamFindSpam dl > dd").size());
+    }
+
+    @Test
     void displayThePagesFoundByAuthor() throws Exception
     {
         this.xwiki.getUserClass(this.context);
@@ -191,6 +210,9 @@ class FindSpamPageTest extends PageTest
             new KeywordMatch(firstPage, spammer, Map.of("casino", "best casino" + SPECIAL)),
             new KeywordMatch(secondPage, admin, Map.of("casino", "casino night")),
             new KeywordMatch(secondPage, spammer, Map.of("bet", "bet now"))));
+        when(this.antiSpamScriptService.createEventQuery()).thenAnswer(invocation -> new SimpleEventQuery());
+        // The authors are displayed sorted: the admin first.
+        when(this.antiSpamScriptService.countEvents(any())).thenReturn(3L, 1L);
         LogQueue log = new LogQueue();
         log.info("Scanned [{}] pages, the keywords match [{}] of them.", 2, 3);
         log.warn("Only the first [{}] pages matching the keywords are listed.", 1000);
@@ -204,17 +226,28 @@ class FindSpamPageTest extends PageTest
         assertEquals(List.of("Only the first [1000] pages matching the keywords are listed."),
             html.select("#antispamFindProblems li").eachText());
         // Grouped by author, sorted by author.
-        assertEquals(List.of(admin.toString() + " Protected", spammer.toString() + " Disabled"),
+        assertEquals(List.of(admin.toString() + " Protected 3 events", spammer.toString() + " Disabled 1 event"),
             html.select(".antispam-author").eachText());
+        assertEquals("/xwiki/bin/view/AntiSpam/Code/FindSpam?findTab=user&user="
+            + URLEncoder.encode(spammer.toString(), StandardCharsets.UTF_8),
+            html.select(".antispam-author-events").get(1).attr("href"));
         assertEquals(List.of(admin.toString(), spammer.toString()),
             html.select("#antispamKeywordMatches input[name=author]").eachAttr("value"));
         // The protected users cannot be deleted.
         assertEquals(List.of(admin.toString()),
             html.select("#antispamKeywordMatches input[name=author][disabled]").eachAttr("value"));
+        // The other authors are selected by default.
+        assertEquals(List.of(spammer.toString()),
+            html.select("#antispamKeywordMatches input[name=author][checked]").eachAttr("value"));
         assertEquals(List.of("casino: casino night", "casino: best casino" + SPECIAL, "bet: bet now"),
             html.select(".antispam-matched-content li").eachText());
         assertEquals("/xwiki/bin/view/AntiSpam/Code/DeleteAuthors", html.select("#antispamKeywordMatches")
             .attr("action"));
+        // The events counted are the ones the user's changes list: the changes of the pages.
+        ArgumentCaptor<EventQuery> countedQuery = ArgumentCaptor.forClass(EventQuery.class);
+        verify(this.antiSpamScriptService, times(2)).countEvents(countedQuery.capture());
+        assertTrue(((SimpleEventQuery) countedQuery.getValue()).getConditions()
+            .contains(new CompareQueryCondition("application", "xwiki", CompareQueryCondition.CompareType.EQUALS)));
     }
 
     @Test

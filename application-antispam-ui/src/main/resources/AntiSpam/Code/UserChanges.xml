@@ -59,10 +59,10 @@
   #set ($serializedUser = $services.model.serialize($userReference, 'default'))
   #set ($isProtected = $services.antispam.isProtectedUser($userReference, $doc.documentReference))
   #set ($userChanges = $services.antispam.getChanges($userReference, 500))
+  #set ($userObject = $xwiki.getDocument($userReference).getObject('XWiki.XWikiUsers'))
   &lt;div id="antispamUserChangesResult"&gt;
     &lt;h3&gt;#if ($xwiki.exists($userReference))&lt;a href="$escapetool.xml($xwiki.getURL($userReference))"&gt;##
 $escapetool.xml($serializedUser)&lt;/a&gt;#{else}$escapetool.xml($serializedUser)#end
-      #set ($userObject = $xwiki.getDocument($userReference).getObject('XWiki.XWikiUsers'))
       #if ("$!userObject" != '' &amp;&amp; "$!userObject.getValue('active')" == '0')
         &lt;span class="antispam-badge antispam-badge-danger"&gt;Disabled&lt;/span&gt;
       #end
@@ -89,9 +89,22 @@ $escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&
       #end
       &lt;/ul&gt;
     #end
+    ## A user whose profile is gone can still be deleted with their changes, when they have some.
+    #set ($userHasChanges = "$!userObject" != '' || !$userChanges.cleanableDocuments.isEmpty()
+      || !$userChanges.documentsChangedAfterwards.isEmpty())
+    #if (!$userHasChanges)
+      #set ($userEventQuery = $services.antispam.createEventQuery().eq('application', 'xwiki'))
+      #set ($discard = $userEventQuery.eq('user', $serializedUser))
+      #set ($discard = $userEventQuery.setLimit(1))
+      #set ($userHasChanges = $services.antispam.countEvents($userEventQuery) &gt; 0)
+    #end
+    #if ("$!userObject" == '')
+      &lt;p id="antispamUserNotFound"&gt;This user doesn't exist.#if ($userHasChanges) Their changes can still be
+        deleted.#end&lt;/p&gt;
+    #end
     #if ($isProtected)
       &lt;p&gt;The user is protected, so it cannot be deleted.&lt;/p&gt;
-    #else
+    #elseif ($userHasChanges)
       &lt;form id="antispamDeleteUser" method="post" action="$escapetool.xml($xwiki.getURL('AntiSpam.Code.DeleteAuthors'))"&gt;
         &lt;input type="hidden" name="author" value="$escapetool.xml($serializedUser)"/&gt;
         &lt;input type="hidden" name="source" value="user"/&gt;
@@ -107,6 +120,28 @@ $escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&
 
 #if ($changesUser != '')
 {{liveData id="antispamUserEvents" source="antispamEvents" sourceParameters="user=$escapetool.url($serializedUser)" properties="date,page,type,wiki" limit="15"/}}
+
+{{html}}&lt;h4&gt;Spam log entries&lt;/h4&gt;{{/html}}
+
+## The entries of this user only: an exact match on the author, which the filters parameter can't express. The braces
+## are escaped in the JSON so that the user reference cannot end the macro content.
+## The author is a hidden column, since the live table source filters only on the properties it is given.
+#set ($spamLogAuthor = $jsontool.serialize($serializedUser).replace('{', '\u007b').replace('}', '\u007d'))
+{{liveData id="antispamUserSpamLog" properties="date,status,document,reason,matches,source,userDisabled,author" source="liveTable" sourceParameters="className=AntiSpam.Code.LogEntryClass&amp;queryFilters=currentlanguage&amp;translationPrefix=antispam.spamLog." sort="date:desc" limit="10"}}
+{
+  "query": {
+    "filters": [
+      {"property": "author", "constraints": [{"operator": "equals", "value": $spamLogAuthor}]}
+    ]
+  },
+  "meta": {
+    "propertyDescriptors": [
+      {"id": "date", "displayer": {"id": "link", "propertyHref": "doc.url"}},
+      {"id": "author", "visible": false}
+    ]
+  }
+}
+{{/liveData}}
 #end
 {{/velocity}}</content>
 </xwikidoc>
