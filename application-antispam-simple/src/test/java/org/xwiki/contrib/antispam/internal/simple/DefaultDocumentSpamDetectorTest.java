@@ -19,16 +19,14 @@
  */
 package org.xwiki.contrib.antispam.internal.simple;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import javax.inject.Named;
 import javax.inject.Provider;
 
 import org.junit.jupiter.api.Test;
-import org.xwiki.contrib.antispam.SpamChecker;
-import org.xwiki.contrib.antispam.SpamCheckerResult;
 import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.model.internal.reference.DefaultStringEntityReferenceSerializer;
 import org.xwiki.model.internal.reference.DefaultSymbolScheme;
@@ -39,7 +37,13 @@ import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 
 import com.xpn.xwiki.XWikiContext;
+import com.xpn.xwiki.doc.XWikiAttachment;
 import com.xpn.xwiki.doc.XWikiDocument;
+import com.xpn.xwiki.objects.BaseObject;
+import com.xpn.xwiki.objects.StringProperty;
+import com.xpn.xwiki.objects.classes.BaseClass;
+import com.xpn.xwiki.objects.classes.PasswordClass;
+import com.xpn.xwiki.objects.classes.PropertyClass;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -47,7 +51,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -57,7 +60,7 @@ import static org.mockito.Mockito.when;
  * @version $Id$
  */
 @ComponentTest
-@ComponentList({ DefaultStringEntityReferenceSerializer.class, DefaultSymbolScheme.class })
+@ComponentList({ DefaultStringEntityReferenceSerializer.class, DefaultSymbolScheme.class, SimpleSpamChecker.class })
 class DefaultDocumentSpamDetectorTest
 {
     @InjectMockComponents
@@ -65,10 +68,6 @@ class DefaultDocumentSpamDetectorTest
 
     @MockComponent
     private SpamCheckerModel model;
-
-    @MockComponent
-    @Named("simple")
-    private SpamChecker checker;
 
     @MockComponent
     private Provider<XWikiContext> contextProvider;
@@ -125,20 +124,89 @@ class DefaultDocumentSpamDetectorTest
     }
 
     @Test
-    void matchKeywordsDisplaysTheTextOfTheMatchedElement() throws Exception
+    void matchKeywordsOnlyMatchesWhatUsersWrite() throws Exception
     {
-        XWikiDocument document = mock(XWikiDocument.class);
-        when(document.toXML(anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any())).thenReturn("xml");
-        Map<String, String> matches = new LinkedHashMap<>();
-        matches.put("casino", "alse</hidden>\n<content>best casino &amp; more</content>\n<x>no</x>");
-        // A regular expression matching across elements.
-        matches.put("end</content>", "the end</content><x>no</x");
-        when(this.checker.isSpam(any(), any())).thenReturn(new SpamCheckerResult(true, matches));
+        XWikiDocument document = mockDocument();
+        when(document.getDocumentReference()).thenReturn(new DocumentReference("xwiki", "Offers", "WebHome"));
+        when(document.getTitle()).thenReturn("Free casino");
+        when(document.getContent()).thenReturn("Nothing to see here.");
+        XWikiAttachment attachment = mock(XWikiAttachment.class);
+        when(attachment.getFilename()).thenReturn("pills.png");
+        when(document.getAttachmentList()).thenReturn(List.of(attachment));
+        BaseObject comment = mock(BaseObject.class);
+        BaseClass commentClass = mock(BaseClass.class);
+        when(comment.getXClass(any())).thenReturn(commentClass);
+        StringProperty commentText = new StringProperty();
+        commentText.setName("comment");
+        commentText.setValue("Visit my  lottery\nsite");
+        StringProperty password = new StringProperty();
+        password.setName("password");
+        password.setValue("hash:SHA-512:lottery");
+        when(commentClass.get("password")).thenReturn(new PasswordClass());
+        when(comment.getFieldList()).thenReturn(List.of(commentText, password));
+        when(document.getXObjects()).thenReturn(Map.of(new DocumentReference("xwiki", "XWiki", "XWikiComments"),
+            Arrays.asList(null, comment)));
+        // The XML serialization of the document holds technical words that users don't write.
+        when(document.toXML(anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any()))
+            .thenReturn("<xwikidoc><name>WebHome</name><property type=\"String\">casino</property></xwikidoc>");
 
         Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("casino", "best casino & more");
-        expected.put("end</content>", "the end no");
-        assertEquals(expected, this.detector.matchKeywords(document, List.of("casino", "end</content>")));
+        // The matched text is displayed without the texts around it, e.g. the content after the title.
+        expected.put("casino", "Free casino");
+        expected.put("pills", "pills.png");
+        expected.put("lottery", "Visit my lottery site");
+        assertEquals(expected,
+            this.detector.matchKeywords(document, List.of("casino", "pills", "lottery", "String", "xwikidoc")));
+    }
+
+    @Test
+    void matchKeywordsMatchesTheTextsOfTheXClassAndOfTheAttachments() throws Exception
+    {
+        XWikiDocument document = mockDocument();
+        when(document.getDocumentReference()).thenReturn(new DocumentReference("xwiki", "Main", "Page"));
+        XWikiAttachment attachment = mock(XWikiAttachment.class);
+        when(attachment.getFilename()).thenReturn("image.png");
+        when(attachment.getComment()).thenReturn("Cheap watches");
+        when(document.getAttachmentList()).thenReturn(List.of(attachment));
+        BaseClass xclass = new BaseClass();
+        xclass.addTextField("dealField", "Casino deals", 30);
+        ((PropertyClass) xclass.get("dealField")).setHint("Best pills");
+        xclass.addStaticListField("choiceField", "Pick one", "lottery|poker");
+        when(document.getXClass()).thenReturn(xclass);
+
+        Map<String, String> expected = new LinkedHashMap<>();
+        expected.put("watches", "Cheap watches");
+        expected.put("Casino", "Casino deals");
+        expected.put("pills", "Best pills");
+        expected.put("lottery", "lottery|poker");
+        // The names and the types of the properties are not written by users.
+        assertEquals(expected, this.detector.matchKeywords(document,
+            List.of("watches", "casino", "pills", "lottery", "dealfield", "choicefield", "String")));
+    }
+
+    @Test
+    void matchKeywordsDisplaysTheTextOfTheLastMatch() throws Exception
+    {
+        XWikiDocument document = mockDocument();
+        when(document.getDocumentReference()).thenReturn(new DocumentReference("xwiki", "Main", "Offer"));
+        when(document.getTitle()).thenReturn("Free casino");
+        when(document.getContent()).thenReturn("Play at the casino now");
+
+        // The excerpt is taken around the last match, in the content.
+        assertEquals(Map.of("casino", "Play at the casino now"),
+            this.detector.matchKeywords(document, List.of("casino")));
+    }
+
+    @Test
+    void matchKeywordsStopsAtTheEndOfEachText() throws Exception
+    {
+        XWikiDocument document = mockDocument();
+        when(document.getDocumentReference()).thenReturn(new DocumentReference("xwiki", "Main", "Offer"));
+        when(document.getTitle()).thenReturn("Call the hotline now!");
+        when(document.getContent()).thenReturn("Nothing to see here.");
+
+        assertEquals(Map.of("hotline now!", "Call the hotline now!"),
+            this.detector.matchKeywords(document, List.of("hotline.*")));
     }
 
     @Test
@@ -146,25 +214,28 @@ class DefaultDocumentSpamDetectorTest
     {
         DocumentReference documentReference = new DocumentReference("xwiki", "Main", "Page");
         DocumentReference authorReference = new DocumentReference("xwiki", "XWiki", "Author");
-        XWikiDocument document = mock(XWikiDocument.class);
+        when(this.model.getSpamKeywords()).thenReturn(List.of("hotline"));
+        XWikiDocument document = mockDocument();
         when(document.getDocumentReference()).thenReturn(documentReference);
-        when(document.toXML(anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any())).thenReturn("hotline");
+        when(document.getContent()).thenReturn("Call the hotline.");
         // A loaded page has an original document, even when it's not being saved.
-        XWikiDocument previousDocument = mock(XWikiDocument.class);
-        when(previousDocument.toXML(anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any()))
-            .thenReturn("hotline");
+        XWikiDocument previousDocument = mockDocument();
+        when(previousDocument.getDocumentReference()).thenReturn(documentReference);
+        when(previousDocument.getContent()).thenReturn("Call the hotline!");
         when(document.getOriginalDocument()).thenReturn(previousDocument);
-        // The checker only reports the spam that the previous version doesn't have.
-        when(this.checker.isSpam(any(), argThat(parameters -> parameters != null
-            && !parameters.containsKey("previousContent")))).thenReturn(new SpamCheckerResult(true,
-                Map.of("hotline", "hotline")));
-        when(this.checker.isSpam(any(), argThat(parameters -> parameters != null
-            && parameters.containsKey("previousContent")))).thenReturn(new SpamCheckerResult(false));
 
         // A scan checks the whole page.
         SpamLogEntry entry = this.detector.detect(document, authorReference, null, SpamLogEntry.Source.SCAN);
         assertEquals(SpamLogEntry.Reason.KEYWORDS, entry.getReason());
+        assertEquals(Map.of("hotline", "Call the hotline."), entry.getMatchedContent());
         // A save only checks what it adds.
         assertNull(this.detector.detect(document, authorReference, null, SpamLogEntry.Source.SAVE));
+    }
+
+    private XWikiDocument mockDocument()
+    {
+        XWikiDocument document = mock(XWikiDocument.class);
+        when(document.getXClass()).thenReturn(new BaseClass());
+        return document;
     }
 }

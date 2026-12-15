@@ -54,6 +54,7 @@ import org.xwiki.test.junit5.mockito.MockComponent;
 
 import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.doc.XWikiDocument;
+import com.xpn.xwiki.objects.classes.BaseClass;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -114,9 +115,7 @@ class SimpleSpamCheckerListenerTest
         when(this.contextProvider.get()).thenReturn(xcontext);
         when(xcontext.getUserReference()).thenReturn(new DocumentReference("userwiki", "userspace", "userpage"));
 
-        XWikiDocument document = mock(XWikiDocument.class);
-        when(document.getDocumentReference()).thenReturn(new DocumentReference("wiki", "space", "page"));
-        when(document.toXML(true, false, false, false, xcontext)).thenReturn("some xml");
+        XWikiDocument document = createDocument(new DocumentReference("wiki", "space", "page"), xcontext);
 
         when(this.model.iSpamCheckingActive()).thenReturn(true);
         when(this.model.getExcludes()).thenReturn(Collections.emptyList());
@@ -201,14 +200,16 @@ class SimpleSpamCheckerListenerTest
         XWikiContext xcontext = setUpSave();
         XWikiDocument document = createDocument(documentReference, xcontext);
         XWikiDocument previousDocument = createDocument(documentReference, xcontext);
-        when(previousDocument.toXML(true, false, false, false, xcontext)).thenReturn("previous xml");
+        when(previousDocument.getContent()).thenReturn("previous content");
         when(document.getOriginalDocument()).thenReturn(previousDocument);
 
         this.listener.onEvent(new DocumentUpdatingEvent(), document, xcontext);
 
         ArgumentCaptor<Map<String, Object>> parametersCaptor = ArgumentCaptor.forClass(Map.class);
         verify(this.checker).isSpam(any(Reader.class), parametersCaptor.capture());
-        assertEquals("previous xml", parametersCaptor.getValue().get("previousContent"));
+        // The texts written by users in the previous version: the page and space names, and the content.
+        assertEquals("Page\u2029Space\u2029previous content\u2029",
+            parametersCaptor.getValue().get("previousContent"));
     }
 
     @Test
@@ -235,7 +236,7 @@ class SimpleSpamCheckerListenerTest
         DocumentReference userReference = new DocumentReference("userwiki", "userspace", "userpage");
         XWikiDocument profile = createDocument(userReference, xcontext);
         // Only the links that the save adds are the author's: the checker compares with the document before the save.
-        XWikiDocument previousProfile = mock(XWikiDocument.class);
+        XWikiDocument previousProfile = createDocument(userReference, xcontext);
         when(profile.getOriginalDocument()).thenReturn(previousProfile);
         when(this.profileLinkChecker.getForbiddenLinks(profile, previousProfile, userReference))
             .thenReturn(Arrays.asList("https://bqplate.in/", "https://www.bet953.com/en/"));
@@ -265,10 +266,9 @@ class SimpleSpamCheckerListenerTest
     void onEventWhenKeywordSpamByProtectedUserIsLogged() throws Exception
     {
         XWikiContext xcontext = setUpSave();
-        // The text around the keyword comes from the XML serialization of the document, cut anywhere, with the values
-        // of the elements around the matched one.
+        // The text around the keyword is cut anywhere, with the end and the start of the texts around the one matched.
         Map<String, String> matches = Collections.singletonMap("casino",
-            "alse</hidden>\n  <content>&lt;b>online casino&lt;/b> &amp; \"here\"</content>\n<x>no</x>\n</xwi");
+            "itle\u2029<b>online casino</b> &\n \"here\"\u2029a tag\u2029Na");
         when(this.checker.isSpam(any(Reader.class), any(Map.class))).thenReturn(new SpamCheckerResult(true, matches));
         when(this.protectionManager.isProtectedUser(any(DocumentReference.class), any(DocumentReference.class)))
             .thenReturn(true);
@@ -350,7 +350,7 @@ class SimpleSpamCheckerListenerTest
     {
         XWikiDocument document = mock(XWikiDocument.class);
         when(document.getDocumentReference()).thenReturn(documentReference);
-        when(document.toXML(true, false, false, false, xcontext)).thenReturn("some xml");
+        when(document.getXClass()).thenReturn(new BaseClass());
         return document;
     }
 
