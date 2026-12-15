@@ -21,6 +21,7 @@ package org.xwiki.contrib.antispam.internal.simple;
 
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,11 +44,16 @@ import org.xwiki.model.EntityType;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.EntityReference;
 import org.xwiki.model.reference.EntityReferenceSerializer;
-import org.xwiki.xml.XMLUtils;
 
 import com.xpn.xwiki.XWikiContext;
-import com.xpn.xwiki.XWikiException;
+import com.xpn.xwiki.doc.XWikiAttachment;
 import com.xpn.xwiki.doc.XWikiDocument;
+import com.xpn.xwiki.objects.BaseObject;
+import com.xpn.xwiki.objects.BaseProperty;
+import com.xpn.xwiki.objects.classes.BaseClass;
+import com.xpn.xwiki.objects.classes.PasswordClass;
+import com.xpn.xwiki.objects.classes.PropertyClass;
+import com.xpn.xwiki.objects.classes.StaticListClass;
 
 /**
  * Default implementation of {@link DocumentSpamDetector}.
@@ -74,9 +80,12 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
     private static final char WILDCARD = '*';
 
     /**
-     * An XML tag, or the part of a tag cut at the start or at the end of an excerpt of the XML serialization.
+     * Separates the texts written by users in the content checked: the paragraph separator, which the texts don't
+     * contain (it's removed from them). It's a line terminator, which neither {@code .} nor {@code \s} match, and not a
+     * word character: a keyword can't match the end of a text and the start of the next one, and the text displayed
+     * around a match can be cut to the text containing it.
      */
-    private static final Pattern XML_TAG = Pattern.compile("<[^<>]*>|^/?[\\w:.-]*>|<[^>]*$");
+    private static final char TEXT_SEPARATOR = '\u2029';
 
     private static final Pattern WHITESPACES = Pattern.compile("\\s+");
 
@@ -152,12 +161,10 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
         // there (e.g. saved before a matching keyword was added) is not.
         XWikiDocument previousDocument = document.getOriginalDocument();
         if (source == SpamLogEntry.Source.SAVE && previousDocument != null && !previousDocument.isNew()) {
-            parameters.put("previousContent", toXML(previousDocument));
+            parameters.put("previousContent", getUserText(previousDocument));
         }
 
-        // Note: we serialize the document to XML to have its full content including xobjects, xclass definition,
-        // title, name, etc.
-        SpamCheckerResult result = this.checker.isSpam(new StringReader(toXML(document)), parameters);
+        SpamCheckerResult result = this.checker.isSpam(new StringReader(getUserText(document)), parameters);
         result = new SpamCheckerResult(result.isSpam(), toText(result.getMatchedContent()));
         SpamLogEntry.Reason reason;
         if (result.isSpam()) {
@@ -183,51 +190,105 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
         Map<String, Object> parameters = new HashMap<>();
         parameters.put(DOCUMENT_PARAMETER, document.getDocumentReference());
         parameters.put("keywords", keywords);
-        return toText(this.checker.isSpam(new StringReader(toXML(document)), parameters).getMatchedContent());
+        return toText(this.checker.isSpam(new StringReader(getUserText(document)), parameters).getMatchedContent());
     }
 
     /**
-     * The content checked is the XML serialization of the document: display the text around the matched keywords as
-     * the user wrote it, without the XML tags and entities of the serialization.
+     * @param document the document to check
+     * @return the texts that users write in the document, separated by {@link #TEXT_SEPARATOR}: the names of its page
+     *         and spaces, its title, its content, its version summary, the names and comments of its attachments,
+     *         the labels, hints and static list values of the properties of its xclass, and the values of the text and
+     *         list properties of its xobjects (e.g. its comments and its tags), passwords excepted. The rest of the
+     *         document, such as its metadata or the names and types of the properties of its xclass, is not written by
+     *         users and would match keywords that are also technical words.
+     */
+    private String getUserText(XWikiDocument document)
+    {
+        StringBuilder text = new StringBuilder();
+        for (EntityReference reference = document.getDocumentReference();
+            reference != null && reference.getType() != EntityType.WIKI; reference = reference.getParent()) {
+            appendText(text, reference.getName());
+        }
+        appendText(text, document.getTitle());
+        appendText(text, document.getContent());
+        appendText(text, document.getComment());
+        for (XWikiAttachment attachment : document.getAttachmentList()) {
+            appendText(text, attachment.getFilename());
+            appendText(text, attachment.getComment());
+        }
+        for (Object field : document.getXClass().getFieldList()) {
+            PropertyClass propertyClass = (PropertyClass) field;
+            appendText(text, propertyClass.getPrettyName());
+            // The hint as written, not its translation.
+            appendText(text, propertyClass.getLargeStringValue("hint"));
+            if (propertyClass instanceof StaticListClass staticListClass) {
+                appendText(text, staticListClass.getValues());
+            }
+        }
+        XWikiContext xcontext = this.contextProvider.get();
+        for (List<BaseObject> xobjects : document.getXObjects().values()) {
+            for (BaseObject xobject : xobjects) {
+                // The list of xobjects can have holes, for the xobjects that have been removed.
+                if (xobject != null) {
+                    appendPropertyValues(text, xobject, xcontext);
+                }
+            }
+        }
+        return text.toString();
+    }
+
+    private void appendPropertyValues(StringBuilder text, BaseObject xobject, XWikiContext xcontext)
+    {
+        BaseClass xclass = xobject.getXClass(xcontext);
+        for (Object field : xobject.getFieldList()) {
+            BaseProperty<?> property = (BaseProperty<?>) field;
+            if (xclass == null || !(xclass.get(property.getName()) instanceof PasswordClass)) {
+                Object value = property.getValue();
+                if (value instanceof String string) {
+                    appendText(text, string);
+                } else if (value instanceof Collection<?> values) {
+                    values.forEach(item -> appendText(text, String.valueOf(item)));
+                }
+            }
+        }
+    }
+
+    private void appendText(StringBuilder text, String value)
+    {
+        if (StringUtils.isNotEmpty(value)) {
+            text.append(StringUtils.remove(value, TEXT_SEPARATOR)).append(TEXT_SEPARATOR);
+        }
+    }
+
+    /**
+     * Display the text around the matched keywords without the other texts of the document around it, e.g. the end of
+     * the title before the content.
      */
     private Map<String, String> toText(Map<String, String> matchedContent)
     {
         Map<String, String> text = new LinkedHashMap<>();
         for (Map.Entry<String, String> match : matchedContent.entrySet()) {
-            String excerpt = getMatchedElementText(match.getKey(), match.getValue());
-            excerpt = XMLUtils.unescape(excerpt);
-            text.put(match.getKey(), WHITESPACES.matcher(excerpt).replaceAll(" ").trim());
+            String excerpt = getMatchedText(match.getKey(), match.getValue());
+            text.put(match.getKey().replace(TEXT_SEPARATOR, ' '), WHITESPACES.matcher(excerpt).replaceAll(" ").trim());
         }
         return text;
     }
 
     /**
-     * @param matchedText the text matching a keyword, as found in the XML serialization
-     * @param excerpt the XML serialization around the matched text, cut anywhere
-     * @return the text of the XML element containing the matched text, without the values of the elements around it
-     *         (e.g. the {@code false} of the {@code <hidden>} element preceding the {@code <content>} element), or the
-     *         whole excerpt without its tags when the matched text spans several elements
+     * @param matchedText the text matching a keyword
+     * @param excerpt the content checked around the matched text, cut anywhere
+     * @return the last text containing the matched text (the excerpt is taken around the last match), without the
+     *         texts around it, or the whole excerpt when the matched text spans several texts
      */
-    private String getMatchedElementText(String matchedText, String excerpt)
+    private String getMatchedText(String matchedText, String excerpt)
     {
-        // Split on the complete tags and the parts of tags cut at the edges of the excerpt. The text of the document
-        // never contains a raw '<', which is escaped.
-        for (String elementText : XML_TAG.split(excerpt)) {
-            if (elementText.contains(matchedText)) {
-                return elementText;
+        String[] texts = StringUtils.split(excerpt, TEXT_SEPARATOR);
+        for (int i = texts.length - 1; i >= 0; i--) {
+            if (texts[i].contains(matchedText)) {
+                return texts[i];
             }
         }
-        return XML_TAG.matcher(excerpt).replaceAll(" ");
-    }
-
-    private String toXML(XWikiDocument document) throws AntiSpamException
-    {
-        try {
-            return document.toXML(true, false, false, false, this.contextProvider.get());
-        } catch (XWikiException e) {
-            throw new AntiSpamException(String.format("Failed to serialize [%s]", document.getDocumentReference()),
-                e);
-        }
+        return excerpt.replace(TEXT_SEPARATOR, ' ');
     }
 
     /**

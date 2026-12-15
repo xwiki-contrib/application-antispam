@@ -273,8 +273,8 @@ class AntiSpamIT
         assertLogEntry(entries.get(3), "xwiki:XWiki.superadmin", spamInContentReference, "hotline = [...",
             "Save cancelled", "No", "Handled automatically");
         assertLogEntry(entries.get(2), "xwiki:XWiki.spamuser", spamInTitleReference,
-            "hotline now!</title> = [...", "Save cancelled", "Yes", "Handled automatically");
-        assertLogEntry(entries.get(1), "xwiki:XWiki.spamuser", spamHotlineReference, "hotline\" locale=\"\"> = [...",
+            "hotline now! = [...call hotline now!...]", "Save cancelled", "Yes", "Handled automatically");
+        assertLogEntry(entries.get(1), "xwiki:XWiki.spamuser", spamHotlineReference, "hotline = [...spam-hotline...]",
             "Save cancelled", "Yes", "Handled automatically");
         assertLogEntry(entries.get(0), "xwiki:XWiki.spamuser", spamXObjectReference, "hotline = [...",
             "Save cancelled", "Yes", "Handled automatically");
@@ -531,12 +531,12 @@ class AntiSpamIT
         AntiSpamLogPage logPage = AntiSpamLogPage.gotoPage();
         List<AntiSpamLogPage.Entry> userEntries = logPage.getEntries(userSpamReference.toString());
         assertEquals(1, userEntries.size());
-        // The keyword is a regular expression matching up to the end of the line.
-        assertLogEntry(userEntries.get(0), "xwiki:XWiki.scanspammer", userSpamReference, "hotline now</content> = [...",
+        // The keyword is a regular expression matching up to the end of the text.
+        assertLogEntry(userEntries.get(0), "xwiki:XWiki.scanspammer", userSpamReference, "hotline now = [...",
             "Found by a scan", "Yes", "Handled automatically");
         List<AntiSpamLogPage.Entry> adminEntries = logPage.getEntries(adminSpamReference.toString());
         assertEquals(1, adminEntries.size());
-        assertLogEntry(adminEntries.get(0), "xwiki:XWiki.superadmin", adminSpamReference, "hotline</content> = [...",
+        assertLogEntry(adminEntries.get(0), "xwiki:XWiki.superadmin", adminSpamReference, "hotline = [...",
             "Found by a scan", "No", "To review");
         // Only the spam left in the page of the protected user needs a review.
         logPage = AntiSpamLogPage.gotoPageToReview();
