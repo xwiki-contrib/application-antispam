@@ -354,7 +354,8 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
     #set ($reviewer = "$!reviewStateObject.getValue('reviewer')")
     Reviewed up to $escapetool.xml($xwiki.formatDate($reviewedUpTo))#if ($reviewer != ''), by
     #set ($reviewerReference = $services.model.resolveDocument($reviewer, 'user'))
-    &lt;a href="$escapetool.xml($xwiki.getURL($reviewerReference))"&gt;$escapetool.xml($reviewer)&lt;/a&gt;#end.
+    &lt;a href="$escapetool.xml($xwiki.getURL($reviewerReference))"&gt;##
+$escapetool.xml($xwiki.getPlainUserName($reviewerReference))&lt;/a&gt;#end.
   #else
     The changes have never been marked as reviewed.
   #end
@@ -824,19 +825,28 @@ a.antispam-card:focus {
   .tab-content {
     padding: 16px;
   }
-  // The search form, included from AntiSpam.Code.FindSpam.
-  .xform dt label {
-    text-transform: none;
-    font-weight: normal;
+}
+// The pages to search or to scan, in AntiSpam.Code.FindSpam and AntiSpam.Code.Scan.
+.antispam-scope {
+  margin-bottom: 1em;
+  legend {
+    border: 0;
     font-size: @font-size-base;
+    font-weight: bold;
+    margin-bottom: 4px;
   }
-  .xform dt {
+  label {
+    font-weight: normal;
+    text-transform: none;
+  }
+  &gt; div {
     margin-top: 4px;
   }
-  .xform input[name='days'] {
-    display: inline-block;
-    width: 6em;
-  }
+}
+// More specific than the full width of the fields of the forms.
+.xform .antispam-scope input[name='days'] {
+  display: inline-block;
+  width: 6em;
 }
 .antispam-search-fields {
   display: flex;
@@ -938,6 +948,11 @@ a.antispam-card:focus {
 .antispam-matched-content {
   color: @text-muted;
   font-size: 12px;
+}
+// Page and user references can be long words, which must wrap instead of overflowing the column.
+.antispam-author-matches,
+#antispamUserChangesResult {
+  overflow-wrap: anywhere;
 }
 </code>
     </property>

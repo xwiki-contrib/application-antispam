@@ -368,6 +368,26 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
+     * Count the events matching a query in the Event store, whatever the limit of the query.
+     *
+     * @param query the query to use to search for events
+     * @return the number of matching events
+     * @throws AntiSpamException if the current author doesn't have Programming Rights or the search fails
+     * @since 1.14
+     */
+    @Unstable
+    @Programming
+    public long countEvents(EventQuery query) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        try (EventSearchResult result = this.eventStore.search(query)) {
+            return result.getTotalHits();
+        } catch (Exception e) {
+            throw new AntiSpamException(String.format("Failed to count the events matching query [%s]", query), e);
+        }
+    }
+
+    /**
      * Delete an event from the Event store.
      *
      * @param eventId the id of the event to delete

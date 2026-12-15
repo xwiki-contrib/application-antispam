@@ -344,8 +344,11 @@ class AntiSpamIT
         assertEquals(Set.of(spamHotlineReference.toString(), spamInTitleReference.toString(),
             spamXObjectReference.toString()), Set.copyOf(findSpam.getPages("xwiki:XWiki.spamuser")));
         assertEquals(List.of(spamInContentReference.toString()), findSpam.getPages("xwiki:XWiki.superadmin"));
-        // The protected users cannot be deleted.
+        // The protected users cannot be deleted, the other authors are selected by default, with their events.
         assertFalse(findSpam.canDelete("xwiki:XWiki.superadmin"));
+        assertTrue(findSpam.isSelected("xwiki:XWiki.spamuser"));
+        assertTrue(findSpam.getEventCount("xwiki:XWiki.spamuser").matches("\\d+ events?"),
+            findSpam.getEventCount("xwiki:XWiki.spamuser"));
 
         // The changes of the spammer are listed too, with their events.
         AntiSpamUserChangesTab userChanges = AntiSpamUserChangesTab.gotoPage("XWiki.spamuser");

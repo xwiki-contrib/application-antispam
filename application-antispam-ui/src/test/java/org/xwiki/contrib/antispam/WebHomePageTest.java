@@ -74,6 +74,7 @@ import org.xwiki.test.page.XWikiSyntax21ComponentList;
 import org.xwiki.user.internal.document.CurrentUserReferenceResolver;
 
 import com.xpn.xwiki.doc.XWikiDocument;
+import com.xpn.xwiki.objects.BaseObject;
 import com.xpn.xwiki.web.XWikiServletRequestStub;
 import com.xpn.xwiki.web.XWikiServletResponseStub;
 
@@ -394,6 +395,13 @@ class WebHomePageTest extends PageTest
         DocumentReference documentReference = createDocument("Sandbox", "Page");
         List<Event> events = Arrays.asList(mockEvent("1", documentReference, documentReference));
         when(this.antiSpamScriptService.searchEvents(any())).thenReturn(events);
+        this.xwiki.getUserClass(this.context);
+        XWikiDocument adminProfile = new XWikiDocument(new DocumentReference("xwiki", "XWiki", "Admin"));
+        BaseObject adminObject = adminProfile.newXObject(new LocalDocumentReference("XWiki", "XWikiUsers"),
+            this.context);
+        adminObject.setStringValue("first_name", "Ada");
+        adminObject.setStringValue("last_name", "Lovelace");
+        this.xwiki.saveDocument(adminProfile, this.context);
         this.stubRequest.put("reviewedUpTo", "1000");
         this.stubRequest.put("form_token", "token");
         this.stubRequest.put("onlyNotReviewed", "on");
@@ -420,6 +428,8 @@ class WebHomePageTest extends PageTest
             reviewState.getXObject(REVIEW_STATE_CLASS_REFERENCE).getStringValue("reviewer"));
         assertTrue(reviewState.isHidden());
         assertTrue(html.select("#reviewState").text().startsWith("Reviewed up to"), html.html());
+        // The name of the reviewer, not their reference.
+        assertEquals("Ada Lovelace", html.select("#reviewState a").text());
         // Only the changes made after the review are listed.
         assertEquals("reviewedUpTo=1000&reviewURL=" + reviewURL("onlyNotReviewed=on"),
             html.select(".test-livedata").attr("data-sourceparameters"));
