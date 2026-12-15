@@ -486,14 +486,14 @@ public class DefaultSpamCleaner implements SpamCleaner
         Set<DocumentReference> knownUserReferences = new HashSet<>();
 
         // Get all users from the known user list.
-        List<String> knownUsers = this.model.getKnownUsers();
+        List<String> knownUsers = new ArrayList<>(this.model.getKnownUsers());
         knownUsers.add("xwiki:XWiki.superadmin");
         for (String authorReferenceString : knownUsers) {
             knownUserReferences.add(this.userDocumentReferenceResolver.resolve(authorReferenceString));
         }
 
         // Get all users from the known group list.
-        List<String> knownGroups = this.model.getKnownGroups();
+        List<String> knownGroups = new ArrayList<>(this.model.getKnownGroups());
         knownGroups.add("xwiki:XWiki.XWikiAdminGroup");
         for (String groupReferenceString : knownGroups) {
             // Find all users from that group
