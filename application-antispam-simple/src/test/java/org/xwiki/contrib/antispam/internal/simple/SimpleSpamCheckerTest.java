@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -31,6 +32,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamCheckerResult;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.test.LogLevel;
@@ -43,6 +45,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -58,6 +63,10 @@ class SimpleSpamCheckerTest
      */
     private static final String SLOW_CONTENT = StringUtils.repeat('a', 200000);
 
+    private static final DocumentReference AUTHOR_REFERENCE = new DocumentReference("wiki", "XWiki", "Author");
+
+    private static final DocumentReference DOCUMENT_REFERENCE = new DocumentReference("wiki", "Space", "Page");
+
     @RegisterExtension
     private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
 
@@ -66,6 +75,9 @@ class SimpleSpamCheckerTest
 
     @MockComponent
     private SpamCheckerModel model;
+
+    @MockComponent
+    private SpamCheckerProtectionManager protectionManager;
 
     @Test
     void isSpam() throws Exception
@@ -87,6 +99,42 @@ class SimpleSpamCheckerTest
         assertEquals("test spam1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxx", result.getMatchedContent().get("spam1"));
         assertEquals("xxxxxxxxxxxxxxxxxxxxxxxxxxxxx spammer2", result.getMatchedContent().get("spammer2"));
 
+    }
+
+    @Test
+    void isSpamWhenSpammerIP() throws Exception
+    {
+        when(this.model.getSpamAddresses()).thenReturn(List.of("203.0.113.1"));
+
+        SpamCheckerResult result =
+            this.spamChecker.isSpam(new StringReader("no spam keyword"), ipParameters("203.0.113.1"));
+
+        assertTrue(result.isSpam());
+        assertTrue(result.getMatchedContent().isEmpty());
+    }
+
+    @Test
+    void isSpamWhenSpammerIPAndProtectedUser() throws Exception
+    {
+        when(this.model.getSpamAddresses()).thenReturn(List.of("203.0.113.1"));
+        when(this.model.getSpamKeywords()).thenReturn(List.of("casino"));
+        Map<String, Object> parameters = ipParameters("203.0.113.1");
+        when(this.protectionManager.isProtectedUser(AUTHOR_REFERENCE, DOCUMENT_REFERENCE)).thenReturn(true);
+
+        assertFalse(this.spamChecker.isSpam(new StringReader("no spam keyword"), parameters).isSpam());
+        // A protected user is still checked against the spam keywords.
+        assertTrue(this.spamChecker.isSpam(new StringReader("online casino"), parameters).isSpam());
+    }
+
+    @Test
+    void isSpamWhenNotSpammerIP() throws Exception
+    {
+        when(this.model.getSpamAddresses()).thenReturn(List.of("203.0.113.1"));
+
+        assertFalse(
+            this.spamChecker.isSpam(new StringReader("no spam keyword"), ipParameters("203.0.113.2")).isSpam());
+        // The rights and groups of the author are only checked for a spammer IP address.
+        verify(this.protectionManager, never()).isProtectedUser(any(), any());
     }
 
     @Test
@@ -218,5 +266,14 @@ class SimpleSpamCheckerTest
         assertFalse(result.isSpam());
         assertEquals(1, this.logCapture.size());
         assertTrue(this.logCapture.getMessage(0).startsWith("Stopped looking for spam keywords"));
+    }
+
+    private Map<String, Object> ipParameters(String ip)
+    {
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("ip", ip);
+        parameters.put("authorReference", AUTHOR_REFERENCE);
+        parameters.put("documentReference", DOCUMENT_REFERENCE);
+        return parameters;
     }
 }

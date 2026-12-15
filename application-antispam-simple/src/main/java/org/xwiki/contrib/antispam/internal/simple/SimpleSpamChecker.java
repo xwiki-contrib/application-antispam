@@ -38,6 +38,7 @@ import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.contrib.antispam.AntiSpamException;
 import org.xwiki.contrib.antispam.SpamChecker;
+import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamCheckerResult;
 import org.xwiki.model.reference.DocumentReference;
 
@@ -84,6 +85,9 @@ public class SimpleSpamChecker implements SpamChecker
     private SpamCheckerModel model;
 
     @Inject
+    private SpamCheckerProtectionManager protectionManager;
+
+    @Inject
     private Logger logger;
 
     private long matchTimeout = DEFAULT_MATCH_TIMEOUT;
@@ -91,14 +95,17 @@ public class SimpleSpamChecker implements SpamChecker
     @Override
     public SpamCheckerResult isSpam(Reader content, Map<String, Object> parameters) throws AntiSpamException
     {
-        // Step 1: Check for known IP addresses of spammers. Consider that all content created by a spammer ip to
-        //         be spam. Don't consider the guest user a spammer just based on its IP address (only consider it a
-        //         spammer if it also matches a spam keywords. This is because at startup XWiki tries to save some
-        //         documents with the guest user (e.g. a scheduler job can have its status updated), and we don't
-        //         want to prevent this from working.
+        // Step 1: Check for known IP addresses of spammers. Consider that all content created from a spammer IP is
+        //         spam, except for protected users (guest, administrators, known users and groups): they aren't
+        //         disabled when they save spam, and they often share an IP address with other users (same office
+        //         network, same reverse proxy), so a spammer's IP address must not prevent them from working. For
+        //         instance, XWiki saves some documents as guest at startup (e.g. the status of a scheduler job). They
+        //         are still checked against the spam keywords below.
         DocumentReference authorReference = (DocumentReference) parameters.get(AUTHOR_PARAMETER);
         String ip = (String) parameters.get(IP_PARAMETER);
-        if (ip != null && authorReference != null && this.model.getSpamAddresses().contains(ip)) {
+        DocumentReference documentReference = (DocumentReference) parameters.get(DOCUMENT_PARAMETER);
+        if (ip != null && this.model.getSpamAddresses().contains(ip)
+            && !this.protectionManager.isProtectedUser(authorReference, documentReference)) {
             return new SpamCheckerResult(true);
         }
 
