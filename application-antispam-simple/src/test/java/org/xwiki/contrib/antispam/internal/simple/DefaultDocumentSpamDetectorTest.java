@@ -27,6 +27,7 @@ import java.util.Map;
 import javax.inject.Provider;
 
 import org.junit.jupiter.api.Test;
+import org.xwiki.contrib.antispam.SpamCheckerProtectionManager;
 import org.xwiki.contrib.antispam.SpamLogEntry;
 import org.xwiki.model.internal.reference.DefaultStringEntityReferenceSerializer;
 import org.xwiki.model.internal.reference.DefaultSymbolScheme;
@@ -68,6 +69,9 @@ class DefaultDocumentSpamDetectorTest
 
     @MockComponent
     private SpamCheckerModel model;
+
+    @MockComponent
+    private SpamCheckerProtectionManager protectionManager;
 
     @MockComponent
     private Provider<XWikiContext> contextProvider;

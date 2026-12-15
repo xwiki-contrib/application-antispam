@@ -171,18 +171,13 @@ public class SimpleSpamCheckerListener implements EventListener
         // won't know what triggered the spam detection.
         String message;
         if (this.protectionManager.isProtectedUser(userReference, documentReference)) {
-            if (entry.getMatchedContent().isEmpty()) {
-                message = String.format("The update of [%s] has been cancelled since the IP for user [%s] is in the "
-                    + "list of spammer IPs.", documentReference, userReference);
-            } else {
-                StringBuilder builder = new StringBuilder();
-                for (Map.Entry<String, String> match : entry.getMatchedContent().entrySet()) {
-                    builder.append('[').append(match.getKey()).append(" = [...")
-                        .append(removeNewLines(match.getValue())).append("...]]");
-                }
-                message = String.format("The update of [%s] by user [%s] has been cancelled since it contains spam. "
-                    + "Found spam: [%s]", documentReference, userReference, builder);
+            StringBuilder builder = new StringBuilder();
+            for (Map.Entry<String, String> match : entry.getMatchedContent().entrySet()) {
+                builder.append('[').append(match.getKey()).append(" = [...")
+                    .append(removeNewLines(match.getValue())).append("...]]");
             }
+            message = String.format("The update of [%s] by user [%s] has been cancelled since it contains spam. "
+                + "Found spam: [%s]", documentReference, userReference, builder);
         } else {
             // Plain words, since this message is displayed in the editor, to users who may have been caught by
             // mistake.
