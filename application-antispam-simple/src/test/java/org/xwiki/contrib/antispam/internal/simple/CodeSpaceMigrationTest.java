@@ -167,6 +167,45 @@ class CodeSpaceMigrationTest
     }
 
     @Test
+    void migrateUpdatesTheInstructionsOfThePreviousVersion() throws Exception
+    {
+        XWikiDocument installedExcludes = new XWikiDocument(new DocumentReference("Excludes", CODE_SPACE));
+        installedExcludes.setContent("# The pages not checked for spam:\n#   xwiki:Sandbox\nxwiki:Default");
+        this.xwiki.saveDocument(installedExcludes, this.xcontext);
+        XWikiDocument oldExcludes = new XWikiDocument(new DocumentReference("Excludes", OLD_SPACE));
+        oldExcludes.setContent("""
+            # List of full references of spaces to excludes during spam checking.\r
+            # Example: \r
+            #   wiki:space\r
+            xwiki:Sandbox\r
+              xwiki:Playground""");
+        this.xwiki.saveDocument(oldExcludes, this.xcontext);
+
+        XWikiDocument installedKeywords = new XWikiDocument(new DocumentReference("Keywords", CODE_SPACE));
+        installedKeywords.setContent("# New instructions\ncasino");
+        this.xwiki.saveDocument(installedKeywords, this.xcontext);
+        // Instructions modified by the administrators are kept.
+        XWikiDocument oldKeywords = new XWikiDocument(new DocumentReference("Keywords", OLD_SPACE));
+        oldKeywords.setContent("""
+            # Add keywords/sentences that should be considered as spam content (one per line).
+            # Our own instructions
+            #   avast.*phone support
+            pills""");
+        this.xwiki.saveDocument(oldKeywords, this.xcontext);
+
+        this.migration.migrate();
+
+        assertEquals("# The pages not checked for spam:\n#   xwiki:Sandbox\nxwiki:Sandbox\n  xwiki:Playground",
+            this.xwiki.getDocument(installedExcludes.getDocumentReference(), this.xcontext).getContent());
+        assertEquals(oldKeywords.getContent(),
+            this.xwiki.getDocument(installedKeywords.getDocumentReference(), this.xcontext).getContent());
+        assertEquals("Moved [xwiki:AntiSpam.Keywords] to [xwiki:AntiSpam.Code.Keywords]",
+            this.logCapture.getMessage(0));
+        assertEquals("Moved [xwiki:AntiSpam.Excludes] to [xwiki:AntiSpam.Code.Excludes]",
+            this.logCapture.getMessage(1));
+    }
+
+    @Test
     void migrateCopiesTheConfigurationValues() throws Exception
     {
         XWikiDocument installed = new XWikiDocument(new DocumentReference("AntiSpamConfig", CODE_SPACE));

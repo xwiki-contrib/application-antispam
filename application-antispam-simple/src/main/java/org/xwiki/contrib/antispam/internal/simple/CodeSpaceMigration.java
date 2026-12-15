@@ -22,6 +22,7 @@ package org.xwiki.contrib.antispam.internal.simple;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -76,6 +77,22 @@ public class CodeSpaceMigration
     private static final List<String> MOVED_PAGES =
         List.of("Keywords", "Excludes", "KnownUsers", "KnownGroups", "IPAddresses", "DisabledUsers", "Logs");
 
+    /**
+     * The instructions, at the top of the lists, that the new version rewrote: they are replaced by the new ones when
+     * they weren't modified, so that the administrators learn what the lists now accept.
+     */
+    private static final Map<String, List<String>> OLD_INSTRUCTIONS = Map.of(
+        "Keywords", List.of("# Add keywords/sentences that should be considered as spam content (one per line).",
+            "# You can use regexes, for example:", "#   avast.*phone support"),
+        "Excludes", List.of("# List of full references of spaces to excludes during spam checking.", "# Example:",
+            "#   wiki:space"));
+
+    private static final String COMMENT_PREFIX = "#";
+
+    private static final String LINE_SEPARATOR = "\n";
+
+    private static final String LINE_SPLIT = "\\r?\\n";
+
     private static final String CONFIG_PAGE = "AntiSpamConfig";
 
     private static final String CONFIG_CLASS = "AntiSpamConfigClass";
@@ -113,8 +130,8 @@ public class CodeSpaceMigration
     private Logger logger;
 
     /**
-     * Says whether the migration has something to move. A list left because its new page was edited keeps this {@code true}: each upgrade then tries to move it again
-     * and logs why it can't.
+     * Says whether the migration has something to move. A list left because its new page was edited keeps this
+     * {@code true}: each upgrade then tries to move it again and logs why it can't.
      *
      * @return {@code true} when the {@code AntiSpam} space of the main wiki still holds pages to move or the old
      *     configuration
@@ -191,6 +208,7 @@ public class CodeSpaceMigration
         }
         // The page installed by the new version, replaced by the moved one, only gives its title.
         String installedTitle = installedDocument.getTitle();
+        String installedContent = installedDocument.isNew() ? null : installedDocument.getContent();
         if (!xwiki.renameDocument(oldReference, newReference, true, Collections.emptyList(),
             Collections.emptyList(), xcontext))
         {
@@ -202,6 +220,7 @@ public class CodeSpaceMigration
         if (movedDocument.getTitle().isEmpty()) {
             movedDocument.setTitle(installedTitle);
         }
+        updateInstructions(movedDocument, installedContent);
         for (BaseObject binding : movedDocument.getXObjects(SHEET_BINDING_CLASS)) {
             if (binding != null && OLD_SHEET.equals(binding.getStringValue(SHEET))) {
                 binding.setStringValue(SHEET, NEW_SHEET);
@@ -209,6 +228,36 @@ public class CodeSpaceMigration
         }
         saveAsCurrentUser(movedDocument, COMMENT, xcontext);
         this.logger.info("Moved [{}] to [{}]", oldReference, newReference);
+    }
+
+    /**
+     * Replace the instructions at the top of a moved list by the ones of the installed page, when they are the ones of
+     * the previous version (trailing spaces aside). The lines of the administrators are kept as they are.
+     */
+    private void updateInstructions(XWikiDocument movedDocument, String installedContent)
+    {
+        List<String> oldInstructions = OLD_INSTRUCTIONS.get(movedDocument.getDocumentReference().getName());
+        if (oldInstructions == null || installedContent == null) {
+            return;
+        }
+        List<String> lines = List.of(movedDocument.getContent().split(LINE_SPLIT, -1));
+        if (lines.size() < oldInstructions.size()) {
+            return;
+        }
+        for (int i = 0; i < oldInstructions.size(); i++) {
+            if (!oldInstructions.get(i).equals(lines.get(i).stripTrailing())) {
+                return;
+            }
+        }
+        List<String> newLines = new ArrayList<>();
+        for (String installedLine : installedContent.split(LINE_SPLIT)) {
+            if (!installedLine.startsWith(COMMENT_PREFIX)) {
+                break;
+            }
+            newLines.add(installedLine);
+        }
+        newLines.addAll(lines.subList(oldInstructions.size(), lines.size()));
+        movedDocument.setContent(String.join(LINE_SEPARATOR, newLines));
     }
 
     private void migrateConfiguration(SpaceReference oldSpace, XWikiContext xcontext) throws XWikiException
