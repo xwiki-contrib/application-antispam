@@ -54,7 +54,7 @@ import com.xpn.xwiki.objects.BaseProperty;
  * profiles saved by untrusted users.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Singleton

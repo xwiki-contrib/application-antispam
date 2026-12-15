@@ -31,7 +31,7 @@ import org.xwiki.stability.Unstable;
  * removed.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Unstable
 public class AuthorChanges

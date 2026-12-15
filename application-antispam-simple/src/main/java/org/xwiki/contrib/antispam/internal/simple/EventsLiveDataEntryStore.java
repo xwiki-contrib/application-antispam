@@ -66,7 +66,7 @@ import com.xpn.xwiki.objects.BaseObject;
  * The recent changes of the wikis (the events of the pages), displayed on the AntiSpam home page for reviewing them.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Named(EventsLiveDataSource.ID)

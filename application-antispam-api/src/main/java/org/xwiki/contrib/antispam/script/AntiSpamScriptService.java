@@ -193,7 +193,7 @@ public class AntiSpamScriptService implements ScriptService
      * @param limit the maximum number of pages in each of the two sets returned
      * @return the pages changed by the author, other than their profile, split by how their changes can be removed
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the pages cannot be found
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -209,7 +209,7 @@ public class AntiSpamScriptService implements ScriptService
      * @param authorReference the reference to the spammer
      * @return {@code false} if nothing has been done because the user is protected, {@code true} otherwise
      * @throws AntiSpamException when the current author doesn't have Programming Rights or an error occurs
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -226,7 +226,7 @@ public class AntiSpamScriptService implements ScriptService
      * @return {@code true} if the user has changed pages other than their own profile, {@code false} otherwise or if
      *         the current author doesn't have Programming Rights
      * @throws AntiSpamException if an error occurs
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -373,7 +373,7 @@ public class AntiSpamScriptService implements ScriptService
      * @param query the query to use to search for events
      * @return the number of matching events
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the search fails
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -445,7 +445,7 @@ public class AntiSpamScriptService implements ScriptService
      *         {@link UserTrustManager}), {@code false} otherwise
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the changes of the user
      *         cannot be counted
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -462,7 +462,7 @@ public class AntiSpamScriptService implements ScriptService
      *        {@link SpamLogEntry.Status#TO_REVIEW})
      * @return the entries of the spam log, most recent first
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the log cannot be read
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -477,7 +477,7 @@ public class AntiSpamScriptService implements ScriptService
      * @return the users disabled as spammers for more than the passed number of days, except the protected users,
      *         i.e. the users that the cleanup deletes when configured with this delay
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the users cannot be found
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -493,7 +493,7 @@ public class AntiSpamScriptService implements ScriptService
      * @param status the status of the entries to count, {@code null} for any status
      * @return the number of matching entries of the spam log
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the log cannot be read
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -512,7 +512,7 @@ public class AntiSpamScriptService implements ScriptService
      * @param profilesOnly {@code true} to only scan the user profiles
      * @return the scan job
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the job cannot be started
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -549,7 +549,7 @@ public class AntiSpamScriptService implements ScriptService
      * @param profilesOnly {@code true} to only search the user profiles
      * @return the search job, or {@code null} when another search is running (only one runs at a time)
      * @throws AntiSpamException if the current author doesn't have Programming Rights or the job cannot be started
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -570,7 +570,7 @@ public class AntiSpamScriptService implements ScriptService
     /**
      * @return the pages found by the current or last search for spam (see {@link #findSpam(String, Date, boolean)}),
      *         an empty list if there's none or if the current author doesn't have Programming Rights
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -584,7 +584,7 @@ public class AntiSpamScriptService implements ScriptService
     /**
      * @return the status of the current or last spam scan job, or {@code null} if none or if the current author
      *         doesn't have Programming Rights
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -596,7 +596,7 @@ public class AntiSpamScriptService implements ScriptService
     /**
      * @return the status of the current or last search for spam (see {@link #findSpam(String, Date, boolean)}), or
      *         {@code null} if none or if the current author doesn't have Programming Rights
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -612,7 +612,7 @@ public class AntiSpamScriptService implements ScriptService
      *
      * @return the cleanup job
      * @throws AntiSpamException when the current author doesn't have Programming Rights or the job cannot be started
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -626,7 +626,7 @@ public class AntiSpamScriptService implements ScriptService
     /**
      * @return the status of the running cleanup job, or of the last one, {@code null} if there's none or if the
      *     current author doesn't have Programming Rights
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -644,7 +644,7 @@ public class AntiSpamScriptService implements ScriptService
      * @param authorReferences the references to the spammers to purge
      * @return the purge job, or {@code null} when another purge job is running (only one runs at a time)
      * @throws AntiSpamException when the current author doesn't have Programming Rights or the job cannot be started
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -663,7 +663,7 @@ public class AntiSpamScriptService implements ScriptService
      *            their changes; {@code null} to record nothing
      * @return the purge job, or {@code null} when another purge job is running (only one runs at a time)
      * @throws AntiSpamException when the current author doesn't have Programming Rights or the job cannot be started
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming
@@ -684,7 +684,7 @@ public class AntiSpamScriptService implements ScriptService
     /**
      * @return the status of the running purge job, or of the last one, {@code null} if there's none or if the current
      *     author doesn't have Programming Rights
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     @Programming

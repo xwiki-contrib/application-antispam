@@ -60,7 +60,7 @@ import com.xpn.xwiki.objects.BaseProperty;
  * application: once edited, it holds data more recent than the old page, which is then left where it is.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component(roles = CodeSpaceMigration.class)
 @Singleton

@@ -45,7 +45,7 @@ import static org.xwiki.contrib.antispam.internal.simple.EventsLiveDataEntryStor
  * The properties of the recent changes displayed on the AntiSpam home page.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Named(EventsLiveDataSource.ID)

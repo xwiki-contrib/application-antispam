@@ -34,7 +34,7 @@ import com.xpn.xwiki.doc.XWikiDocument;
  * keywords cannot catch them.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Role
 public interface ProfileLinkChecker

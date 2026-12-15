@@ -30,7 +30,7 @@ import org.xwiki.stability.Unstable;
  * The log of the spam found, when pages are saved or scanned.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Role
 @Unstable

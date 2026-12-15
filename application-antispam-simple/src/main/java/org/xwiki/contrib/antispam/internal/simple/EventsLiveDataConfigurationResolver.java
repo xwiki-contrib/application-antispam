@@ -38,7 +38,7 @@ import org.xwiki.livedata.LiveDataSelectionConfiguration;
  * Live Data, since the page displaying the changes has its own checkboxes.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Named(EventsLiveDataSource.ID)

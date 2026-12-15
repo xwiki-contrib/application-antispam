@@ -102,7 +102,7 @@ public interface SpamCleaner
      * @param limit the maximum number of pages in each of the two sets returned
      * @return the pages changed by the author, split by how their changes can be removed
      * @throws AntiSpamException if the pages cannot be found
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     AuthorChanges getChanges(DocumentReference authorReference, int limit) throws AntiSpamException;
@@ -112,7 +112,7 @@ public interface SpamCleaner
      * @return the users disabled because they contributed spam (and not enabled again since) for more than the passed
      *         number of days, except the protected users: the users deleted by the cleanup
      * @throws AntiSpamException if an error occurs
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     List<DocumentReference> getDisabledSpammers(int elapsedDays) throws AntiSpamException;
@@ -129,7 +129,7 @@ public interface SpamCleaner
      * @param authorReference the reference to the spammer
      * @return {@code false} if nothing has been done because the user is protected, {@code true} otherwise
      * @throws AntiSpamException if an error occurs
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     boolean purgeAuthor(DocumentReference authorReference) throws AntiSpamException;
@@ -139,7 +139,7 @@ public interface SpamCleaner
      * @return {@code true} if the user has changed pages other than their own profile, according to the event stream
      *         or to the pages holding their changes, i.e. when purging them could delete content that isn't spam
      * @throws AntiSpamException if an error occurs
-     * @since 1.14
+     * @since 1.14.0
      */
     @Unstable
     boolean hasContributedOutsideProfile(DocumentReference authorReference) throws AntiSpamException;

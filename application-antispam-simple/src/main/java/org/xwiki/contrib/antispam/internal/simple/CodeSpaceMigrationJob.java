@@ -37,7 +37,7 @@ import org.xwiki.job.JobGroupPath;
  * the other, never at the same time.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Named(CodeSpaceMigrationJob.JOB_TYPE)

@@ -73,7 +73,7 @@ import com.xpn.xwiki.objects.BaseObject;
  * logging anything, so that the keywords matching legitimate content can be fixed before being used.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Named(SpamScanRequest.JOB_TYPE)

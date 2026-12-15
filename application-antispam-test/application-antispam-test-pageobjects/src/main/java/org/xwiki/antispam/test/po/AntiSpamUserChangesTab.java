@@ -30,7 +30,7 @@ import org.xwiki.test.ui.po.ViewPage;
  * Represents the tab of the AntiSpam home page listing the changes of a user.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 public class AntiSpamUserChangesTab extends ViewPage
 {

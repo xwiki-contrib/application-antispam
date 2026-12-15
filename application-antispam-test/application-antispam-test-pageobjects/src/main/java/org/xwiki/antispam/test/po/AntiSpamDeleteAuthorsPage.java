@@ -30,7 +30,7 @@ import org.xwiki.test.ui.po.ViewPage;
  * Represents the page deleting the authors of spam: it lists what will be deleted, then displays the deletion.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 public class AntiSpamDeleteAuthorsPage extends ViewPage
 {

@@ -30,7 +30,7 @@ import org.xwiki.model.reference.DocumentReference;
  * Request of the job purging spammers (see {@link PurgeAuthorsJob}).
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 public class PurgeAuthorsRequest extends AbstractRequest
 {

@@ -43,7 +43,7 @@ import com.xpn.xwiki.XWikiContext;
  * spam keyword matching a legitimate change would otherwise delete real content.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Named(SpamCleanupRequest.JOB_TYPE)

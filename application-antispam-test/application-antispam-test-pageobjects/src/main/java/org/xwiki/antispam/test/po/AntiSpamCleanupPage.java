@@ -30,7 +30,7 @@ import org.xwiki.test.ui.po.ViewPage;
  * Represents the page of the AntiSpam application deleting the users disabled as spammers and the inactive users.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 public class AntiSpamCleanupPage extends ViewPage
 {

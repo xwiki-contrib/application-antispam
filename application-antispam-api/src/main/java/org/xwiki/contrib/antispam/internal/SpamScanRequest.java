@@ -28,7 +28,7 @@ import org.xwiki.job.AbstractRequest;
  * The request of the job scanning pages for spam.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 public class SpamScanRequest extends AbstractRequest
 {

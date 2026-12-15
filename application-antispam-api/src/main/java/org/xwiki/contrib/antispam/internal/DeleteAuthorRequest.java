@@ -71,7 +71,7 @@ public class DeleteAuthorRequest extends AbstractRequest
 
     /**
      * @param toRecycleBin {@code true} to move the deleted users to the recycle bin, so that they can be restored
-     * @since 1.14
+     * @since 1.14.0
      */
     public void setToRecycleBin(boolean toRecycleBin)
     {
@@ -81,7 +81,7 @@ public class DeleteAuthorRequest extends AbstractRequest
     /**
      * @return {@code true} to move the deleted users to the recycle bin, {@code false} (the default) to delete them
      *     permanently
-     * @since 1.14
+     * @since 1.14.0
      */
     public boolean isToRecycleBin()
     {

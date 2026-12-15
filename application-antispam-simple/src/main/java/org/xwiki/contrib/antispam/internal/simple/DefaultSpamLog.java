@@ -59,7 +59,7 @@ import com.xpn.xwiki.objects.BaseObject;
  * {@code AntiSpam.Code.SpamLog} space are never checked for spam, so logging spam cannot be considered as spam itself.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Singleton

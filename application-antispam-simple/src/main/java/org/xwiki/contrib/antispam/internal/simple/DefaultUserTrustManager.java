@@ -38,7 +38,7 @@ import org.xwiki.model.reference.EntityReferenceSerializer;
  * event store.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Singleton

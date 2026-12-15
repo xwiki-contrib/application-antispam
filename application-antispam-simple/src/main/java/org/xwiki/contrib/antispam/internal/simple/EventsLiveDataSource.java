@@ -35,7 +35,7 @@ import org.xwiki.livedata.LiveDataSource;
  * {@code filterAntispamPages} and {@code filterPlaygrounds} ({@code true}) to hide some of them.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Named(EventsLiveDataSource.ID)

@@ -33,7 +33,7 @@ import org.xwiki.observation.ObservationManager;
  * Status of the spam scan job, holding the pages found when searching for spam with keywords.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 public class SpamScanJobStatus extends DefaultJobStatus<SpamScanRequest>
 {

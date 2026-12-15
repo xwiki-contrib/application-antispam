@@ -39,7 +39,7 @@ import org.xwiki.model.reference.DocumentReference;
  * since purging a spammer who changed many pages can take longer than an HTTP request is allowed to.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Named(PurgeAuthorsRequest.JOB_TYPE)

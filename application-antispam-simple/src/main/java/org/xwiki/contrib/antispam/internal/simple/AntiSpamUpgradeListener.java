@@ -43,7 +43,7 @@ import com.xpn.xwiki.XWikiContext;
 import com.xpn.xwiki.job.JobRequestContext;
 
 /**
- * Moves the pages that versions older than 1.14 kept directly in the {@code AntiSpam} space to the
+ * Moves the pages that versions older than 1.14.0 kept directly in the {@code AntiSpam} space to the
  * {@code AntiSpam.Code} space, at the end of the install job that installed or upgraded the application, also when
  * it came as the dependency of another extension, when the {@code AntiSpam} space still holds pages to move. Install
  * jobs that don't touch the application start nothing, and once the pages are moved the following upgrades start
@@ -55,7 +55,7 @@ import com.xpn.xwiki.job.JobRequestContext;
  * such a version.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Named(AntiSpamUpgradeListener.NAME)

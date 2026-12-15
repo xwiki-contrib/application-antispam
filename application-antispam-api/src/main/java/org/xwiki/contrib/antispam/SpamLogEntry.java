@@ -31,7 +31,7 @@ import org.xwiki.stability.Unstable;
  * An entry of the spam log: spam found when a page was saved or when pages were scanned.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Unstable
 public class SpamLogEntry

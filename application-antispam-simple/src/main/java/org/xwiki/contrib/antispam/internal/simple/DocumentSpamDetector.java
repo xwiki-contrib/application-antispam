@@ -34,7 +34,7 @@ import com.xpn.xwiki.doc.XWikiDocument;
  * profiles by untrusted users. Used both when pages are saved and when they're scanned.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Role
 public interface DocumentSpamDetector

@@ -29,7 +29,7 @@ import org.xwiki.contrib.antispam.SpamLogEntry;
  * to review.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Role
 public interface SpamScanNotifier

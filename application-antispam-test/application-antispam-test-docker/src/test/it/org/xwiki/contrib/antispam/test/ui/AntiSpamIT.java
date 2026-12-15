@@ -554,7 +554,7 @@ class AntiSpamIT
         logPage = AntiSpamLogPage.gotoPage();
         assertEquals("Not spam", logPage.getEntries(adminSpamReference.toString()).get(0).getStatus());
 
-        // The log of the versions older than 1.14 is only linked when it exists.
+        // The log of the versions older than 1.14.0 is only linked when it exists.
         assertFalse(logPage.hasOldLogLink());
         setup.createPage(OLD_LOGS, "old entries", "Old Logs");
         assertTrue(AntiSpamLogPage.gotoPage().hasOldLogLink());

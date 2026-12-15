@@ -161,7 +161,7 @@
 {{/html}}
 
 ## ------------------------------------------------------------------------------------------------------------
-## The pages that the upgrade to 1.14 left in the AntiSpam space, which the application no longer uses: the pages of
+## The pages that the upgrade to 1.14.0 left in the AntiSpam space, which the application no longer uses: the pages of
 ## the application that the administrators customized, and the lists whose new page in AntiSpam.Code was edited
 ## before the migration could move them, also when it failed. Displayed until they are all deleted.
 ## ------------------------------------------------------------------------------------------------------------

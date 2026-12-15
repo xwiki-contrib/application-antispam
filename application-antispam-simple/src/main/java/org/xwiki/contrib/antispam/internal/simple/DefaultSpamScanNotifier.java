@@ -49,7 +49,7 @@ import com.xpn.xwiki.XWikiContext;
  * Default implementation of {@link SpamScanNotifier}, sending a plain text email.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Singleton

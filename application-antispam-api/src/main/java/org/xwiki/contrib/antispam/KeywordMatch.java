@@ -30,7 +30,7 @@ import org.xwiki.stability.Unstable;
  * A page matching spam keywords, found when searching for spam.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Unstable
 public class KeywordMatch

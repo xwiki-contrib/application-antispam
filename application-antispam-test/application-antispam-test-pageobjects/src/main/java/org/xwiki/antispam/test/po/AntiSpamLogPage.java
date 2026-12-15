@@ -177,7 +177,7 @@ public class AntiSpamLogPage extends ViewPage
     }
 
     /**
-     * @return {@code true} if the page links to the spam log of versions older than 1.14
+     * @return {@code true} if the page links to the spam log of versions older than 1.14.0
      */
     public boolean hasOldLogLink()
     {

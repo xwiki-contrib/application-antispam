@@ -26,7 +26,7 @@ import java.util.Collections;
  * good) and the users who haven't contributed (to the recycle bin), for longer than configured.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 public class SpamCleanupRequest extends DeleteAuthorRequest
 {

@@ -40,7 +40,7 @@
 The spam found when pages are saved, which is blocked, and by the scans of the existing pages. The entries
 //To review// are spam left in pages of protected users: open the entry to record how it was handled.
 #if ($xwiki.exists('AntiSpam.Code.Logs'))
-The spam found before version 1.14 of the AntiSpam application is in the [[old spam log&gt;&gt;AntiSpam.Code.Logs]].
+The spam found before version 1.14.0 of the AntiSpam application is in the [[old spam log&gt;&gt;AntiSpam.Code.Logs]].
 #end
 
 ## The entries to review, or those of a source (save, scan) since a date (in milliseconds), as the statistics of the

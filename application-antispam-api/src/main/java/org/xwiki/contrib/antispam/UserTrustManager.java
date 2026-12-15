@@ -29,7 +29,7 @@ import org.xwiki.stability.Unstable;
  * usually register only to put links in their profile, without contributing anything else.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Role
 @Unstable

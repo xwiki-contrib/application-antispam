@@ -59,7 +59,7 @@ import com.xpn.xwiki.objects.classes.StaticListClass;
  * Default implementation of {@link DocumentSpamDetector}.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Singleton

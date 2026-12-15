@@ -31,7 +31,7 @@ import org.xwiki.test.ui.po.ViewPage;
  * Represents the page scanning pages for spam.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 public class AntiSpamScanPage extends ViewPage
 {

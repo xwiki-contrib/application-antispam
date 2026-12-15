@@ -49,10 +49,10 @@ AntiSpam.Code.AntiSpamConfigClass_scanNotificationEmails.hint=Separated with com
 AntiSpam.Code.AntiSpamConfigClass_disabledUserDeletionDelay.hint=Deletes those who only changed their profile, for good with its history and events, unless enabled again; others wait until their spam is confirmed. 0: never. Default: 30.
 AntiSpam.Code.AntiSpamConfigClass_inactiveUserDeletionDelay.hint=Deletes the users listed by Find Inactive Users except those with an avatar; below 30 counts as 30, as that page lists who hasn't contributed for 30 days. 0 (default): never.
 
-# Home page: the pages left by the upgrade to 1.14
-antispam.home.codeSpaceMigration.title=Pages left by the upgrade to AntiSpam 1.14
+# Home page: the pages left by the upgrade to 1.14.0
+antispam.home.codeSpaceMigration.title=Pages left by the upgrade to AntiSpam 1.14.0
 antispam.home.codeSpaceMigration.failed=Moving the pages of the application to the AntiSpam.Code space failed: see the migration log for the cause.
-antispam.home.codeSpaceMigration.leftPages=Since version 1.14 the pages of the application are in the AntiSpam.Code space. The upgrade moved your lists and your configuration there, but left the pages below, which the application no longer uses: either you had customized them, or their new page was edited before they could be moved.
+antispam.home.codeSpaceMigration.leftPages=Since version 1.14.0 the pages of the application are in the AntiSpam.Code space. The upgrade moved your lists and your configuration there, but left the pages below, which the application no longer uses: either you had customized them, or their new page was edited before they could be moved.
 antispam.home.codeSpaceMigration.action=Compare each of them with its new page, copy the changes you want to keep to the new page, then delete the old page. This message disappears once they are all deleted.
 antispam.home.codeSpaceMigration.showLog=View the migration log
 antispam.home.codeSpaceMigration.hideLog=Hide the migration log

@@ -65,7 +65,7 @@ public class AntiSpamHomePage extends ViewPage
 
     /**
      * @return the page scanning the pages for spam
-     * @since 1.14
+     * @since 1.14.0
      */
     public AntiSpamScanPage clickScanNow()
     {
@@ -87,7 +87,7 @@ public class AntiSpamHomePage extends ViewPage
     /**
      * @return the pages of the recent changes listed for review, most recent first, each followed by its version
      *     (e.g. {@code xwiki:Space.Page (v1.1)})
-     * @since 1.14
+     * @since 1.14.0
      */
     public List<String> getRecentChangePages()
     {
@@ -100,7 +100,7 @@ public class AntiSpamHomePage extends ViewPage
      *
      * @param page the page whose change is expected, as listed (e.g. {@code xwiki:Space.Page})
      * @return the home page, once the change is listed
-     * @since 1.14
+     * @since 1.14.0
      */
     public AntiSpamHomePage waitUntilChangeListed(String page)
     {
@@ -119,7 +119,7 @@ public class AntiSpamHomePage extends ViewPage
      *
      * @param rowNumbers the numbers of the rows of the changes to delete, starting at 1
      * @return the home page, once reloaded
-     * @since 1.14
+     * @since 1.14.0
      */
     public AntiSpamHomePage deleteRecentChanges(int... rowNumbers)
     {
@@ -135,7 +135,7 @@ public class AntiSpamHomePage extends ViewPage
      *
      * @param rowNumber the number of the row of the change, starting at 1
      * @return the home page, once reloaded
-     * @since 1.14
+     * @since 1.14.0
      */
     public AntiSpamHomePage markReviewedUpTo(int rowNumber)
     {
@@ -197,7 +197,7 @@ public class AntiSpamHomePage extends ViewPage
 
     /**
      * @return the page deleting the users disabled as spammers
-     * @since 1.14
+     * @since 1.14.0
      */
     public AntiSpamCleanupPage clickCleanUpUsers()
     {

@@ -47,7 +47,7 @@ import com.xpn.xwiki.doc.XWikiDocument;
  * a {@code meta} tag to the HTML head of a page without modifying the skin.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 @Component
 @Named(UntrustedProfileIndexingListener.NAME)

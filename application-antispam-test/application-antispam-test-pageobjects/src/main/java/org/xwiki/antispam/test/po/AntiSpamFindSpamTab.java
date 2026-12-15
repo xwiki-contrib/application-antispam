@@ -29,7 +29,7 @@ import org.xwiki.test.ui.po.ViewPage;
  * Represents the tab of the AntiSpam home page searching for spam by keywords.
  *
  * @version $Id$
- * @since 1.14
+ * @since 1.14.0
  */
 public class AntiSpamFindSpamTab extends ViewPage
 {
