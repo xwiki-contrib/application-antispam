@@ -194,13 +194,30 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
     {
         Map<String, String> text = new LinkedHashMap<>();
         for (Map.Entry<String, String> match : matchedContent.entrySet()) {
-            // Remove the complete tags and the parts of tags cut at the edges of the excerpt. The text of the document
-            // never contains a raw '<', which is escaped.
-            String excerpt = XML_TAG.matcher(match.getValue()).replaceAll(" ");
+            String excerpt = getMatchedElementText(match.getKey(), match.getValue());
             excerpt = XMLUtils.unescape(excerpt);
             text.put(match.getKey(), WHITESPACES.matcher(excerpt).replaceAll(" ").trim());
         }
         return text;
+    }
+
+    /**
+     * @param matchedText the text matching a keyword, as found in the XML serialization
+     * @param excerpt the XML serialization around the matched text, cut anywhere
+     * @return the text of the XML element containing the matched text, without the values of the elements around it
+     *         (e.g. the {@code false} of the {@code <hidden>} element preceding the {@code <content>} element), or the
+     *         whole excerpt without its tags when the matched text spans several elements
+     */
+    private String getMatchedElementText(String matchedText, String excerpt)
+    {
+        // Split on the complete tags and the parts of tags cut at the edges of the excerpt. The text of the document
+        // never contains a raw '<', which is escaped.
+        for (String elementText : XML_TAG.split(excerpt)) {
+            if (elementText.contains(matchedText)) {
+                return elementText;
+            }
+        }
+        return XML_TAG.matcher(excerpt).replaceAll(" ");
     }
 
     private String toXML(XWikiDocument document) throws AntiSpamException
