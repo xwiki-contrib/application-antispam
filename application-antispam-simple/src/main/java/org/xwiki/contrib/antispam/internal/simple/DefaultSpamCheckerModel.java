@@ -160,7 +160,8 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
             // Make sure the log is stored as plain text
             addressDocument.setSyntax(Syntax.PLAIN_1_0);
             // Only log the IP if it's not already in the list
-            List<String> loggedIPs = parseContentByLine(addressDocument.getContent());
+            List<String> loggedIPs = parseContentByLine(addressDocument.getContent()).stream().map(String::trim)
+                .toList();
             if (!loggedIPs.contains(ip)) {
                 addressDocument.setContent(addressDocument.getContent() + "\n" + ip);
                 saveDocument(addressDocument, "Adding new spammer ip", xcontext);
@@ -196,7 +197,8 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
             // Make sure the log is stored as plain text
             disabledUsersDocument.setSyntax(Syntax.PLAIN_1_0);
             // Only log the user if he's not already in the list
-            List<String> disabledUsers = parseContentByLine(disabledUsersDocument.getContent());
+            List<String> disabledUsers = parseContentByLine(disabledUsersDocument.getContent()).stream()
+                .map(String::trim).toList();
             String authorReferenceAsString = this.entityReferenceSerializer.serialize(authorReference);
             if (!disabledUsers.contains(authorReferenceAsString)) {
                 disabledUsersDocument.setContent(disabledUsersDocument.getContent() + "\n" + authorReferenceAsString);
@@ -381,7 +383,11 @@ public class DefaultSpamCheckerModel implements SpamCheckerModel
         try {
             XWikiContext xcontext = getXWikiContext();
             XWikiDocument document = getDocument(reference, xcontext);
-            result = parseContentByLine(document.getContent());
+            // The lines are references, IP addresses or domains, whose surrounding whitespace is never meaningful,
+            // e.g. the indentation of the examples of the page once their # is removed. The keywords are regular
+            // expressions, parsed elsewhere without being trimmed.
+            result = parseContentByLine(document.getContent()).stream().map(String::trim)
+                .filter(line -> !line.startsWith("#")).toList();
         } catch (Exception e) {
             this.logger.warn("Failed to get document [{}]. Root reason: [{}]", reference,
                 ExceptionUtils.getRootCauseMessage(e));

@@ -191,10 +191,55 @@ class DefaultSpamCheckerModelTest
     }
 
     @Test
+    void logSpamAddressAndDisabledUserAlreadyListedWithSpaces() throws Exception
+    {
+        XWikiDocument addresses = mock(XWikiDocument.class);
+        when(addresses.clone()).thenReturn(addresses);
+        when(addresses.getAuthors()).thenReturn(new DefaultDocumentAuthors(addresses));
+        when(addresses.getContent()).thenReturn("  10.0.0.1 ");
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", List.of("AntiSpam", "Code"),
+            "IPAddresses"), this.xcontext)).thenReturn(addresses);
+        DocumentReference spammer = new DocumentReference("xwiki", "XWiki", "Spammer");
+        XWikiDocument disabledUsers = mock(XWikiDocument.class);
+        when(disabledUsers.clone()).thenReturn(disabledUsers);
+        when(disabledUsers.getAuthors()).thenReturn(new DefaultDocumentAuthors(disabledUsers));
+        when(disabledUsers.getContent()).thenReturn("\txwiki:XWiki.Spammer");
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", List.of("AntiSpam", "Code"),
+            "DisabledUsers"), this.xcontext)).thenReturn(disabledUsers);
+        when(this.entityReferenceSerializer.serialize(spammer)).thenReturn("xwiki:XWiki.Spammer");
+
+        this.model.logSpamAddress("10.0.0.1");
+        this.model.logDisabledUser(spammer);
+
+        verify(addresses, never()).setContent(anyString());
+        verify(disabledUsers, never()).setContent(anyString());
+    }
+
+    @Test
+    void getExcludesTrimsTheLines() throws Exception
+    {
+        XWikiDocument document = mock(XWikiDocument.class);
+        // The indented examples of the page, once their # is removed, and an indented comment.
+        when(document.getContent()).thenReturn("""
+            # Excluded pages
+            #   xwiki:Sandbox
+               xwiki:Sandbox
+            xwiki:Main.Test* \t
+               # comment
+            """);
+        when(this.xwiki.getDocument((EntityReference) new DocumentReference("xwiki", List.of("AntiSpam", "Code"),
+            "Excludes"), this.xcontext)).thenReturn(document);
+
+        assertEquals(List.of("xwiki:Sandbox", "xwiki:Main.Test*"), this.model.getExcludes());
+    }
+
+    @Test
     void parseKeywords()
     {
         assertEquals(Arrays.asList("casino", "hot(line)?"),
             this.model.parseKeywords("# Spam keywords\n\ncasino\n  \nhot(line)?\n"));
+        // The spaces of a regular expression are meaningful.
+        assertEquals(List.of(" cheap watches"), this.model.parseKeywords(" cheap watches"));
     }
 
     @Test

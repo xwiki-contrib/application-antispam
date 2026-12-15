@@ -56,6 +56,7 @@ import org.xwiki.search.solr.internal.api.FieldUtils;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
+import org.xwiki.user.group.GroupManager;
 import org.xwiki.wiki.descriptor.WikiDescriptor;
 import org.xwiki.wiki.descriptor.WikiDescriptorManager;
 
@@ -130,6 +131,9 @@ class DefaultSpamCleanerTest
     private EventStore eventStore;
 
     @MockComponent
+    private GroupManager groupManager;
+
+    @MockComponent
     @Named("current")
     private DocumentReferenceResolver<String> currentReferenceResolver;
 
@@ -184,6 +188,25 @@ class DefaultSpamCleanerTest
         when(this.wikiDescriptorManager.getAll()).thenReturn(List.of(descriptor));
         when(this.userTrustManager.hasContributed(CONTRIBUTOR_REFERENCE, 1)).thenReturn(true);
         when(this.protectionManager.isProtectedUser(PROTECTED_REFERENCE, null)).thenReturn(true);
+    }
+
+    @Test
+    void getKnownUserReferences() throws Exception
+    {
+        // The configuration lists can't be modified.
+        when(this.model.getKnownUsers()).thenReturn(List.of("XWiki.Contributor"));
+        when(this.model.getKnownGroups()).thenReturn(List.of("XWiki.KnownGroup"));
+        DocumentReference superadmin = new DocumentReference("xwiki", "XWiki", "superadmin");
+        when(this.userReferenceResolver.resolve("xwiki:XWiki.superadmin")).thenReturn(superadmin);
+        DocumentReference knownGroup = new DocumentReference("xwiki", "XWiki", "KnownGroup");
+        when(this.userReferenceResolver.resolve("XWiki.KnownGroup")).thenReturn(knownGroup);
+        DocumentReference adminGroup = new DocumentReference("xwiki", "XWiki", "XWikiAdminGroup");
+        when(this.userReferenceResolver.resolve("xwiki:XWiki.XWikiAdminGroup")).thenReturn(adminGroup);
+        when(this.groupManager.getMembers(knownGroup, true)).thenReturn(List.of(PROTECTED_REFERENCE));
+        when(this.groupManager.getMembers(adminGroup, true)).thenReturn(List.of(OWNER_REFERENCE));
+
+        assertEquals(Set.of(CONTRIBUTOR_REFERENCE, superadmin, PROTECTED_REFERENCE, OWNER_REFERENCE),
+            this.cleaner.getKnownUserReferences());
     }
 
     @Test
