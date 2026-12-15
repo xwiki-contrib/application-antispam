@@ -75,14 +75,17 @@ To list the pages matching keywords without disabling nor logging anything, for 
 #if ($scanJobRunning)
   &lt;p&gt;Scanning...&lt;/p&gt;
 #else
+  ## The styles of the scope of the scan, shared with the search of the home page.
+  #set ($discard = $xwiki.ssx.use('AntiSpam.WebHome'))
   &lt;form id="scan" class="xform" method="post" action="$escapetool.xml($doc.getURL())"&gt;
-    &lt;dl&gt;
-      &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="changes" checked="checked"/&gt;
+    &lt;fieldset class="antispam-scope"&gt;
+      &lt;legend&gt;Pages&lt;/legend&gt;
+      &lt;div&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="changes" checked="checked"/&gt;
         Pages modified during the last&lt;/label&gt;
-        &lt;input type="number" name="days" value="7" min="1" aria-label="Number of days"/&gt; days&lt;/dt&gt;
-      &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="profiles"/&gt; All user profiles&lt;/label&gt;&lt;/dt&gt;
-      &lt;dt&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="all"/&gt; All pages&lt;/label&gt;&lt;/dt&gt;
-    &lt;/dl&gt;
+        &lt;input type="number" name="days" value="7" min="1" aria-label="Number of days"/&gt; days&lt;/div&gt;
+      &lt;div&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="profiles"/&gt; All user profiles&lt;/label&gt;&lt;/div&gt;
+      &lt;div&gt;&lt;label&gt;&lt;input type="radio" name="scope" value="all"/&gt; All pages&lt;/label&gt;&lt;/div&gt;
+    &lt;/fieldset&gt;
     ## CSRF protection
     &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
     &lt;input type="submit" name="scan" value="Scan" class="btn btn-primary"/&gt;

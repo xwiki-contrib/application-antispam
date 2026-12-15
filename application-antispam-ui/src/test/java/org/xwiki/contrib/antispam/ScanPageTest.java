@@ -94,6 +94,11 @@ class ScanPageTest extends PageTest
 
         assertEquals("token", html.select("#scan input[name=form_token]").attr("value"));
         assertEquals("changes", html.select("#scan input[name=scope][checked]").attr("value"));
+        // The scopes are a group of radio buttons, without a definition list missing its definitions.
+        assertEquals("Pages", html.select("#scan fieldset.antispam-scope > legend").text());
+        assertEquals(List.of("changes", "profiles", "all"),
+            html.select("#scan fieldset.antispam-scope input[name=scope]").eachAttr("value"));
+        assertTrue(html.select("#scan dl").isEmpty(), html.html());
         // The buttons use the standard XWiki styles.
         assertEquals("btn btn-primary", html.select("#scan input[name=scan]").attr("class"));
         // The searches for spam by keywords are done from the home page.
