@@ -23,6 +23,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Document;
@@ -77,6 +78,19 @@ class SpamLogPageTest extends PageTest
             + "author is protected or since the last change of the page didn't add it"),
             html.html());
         assertTrue(introduction.select("br").isEmpty(), introduction.html());
+    }
+
+    @Test
+    void displayWhoReviewedEachEntry() throws Exception
+    {
+        Document html = renderHTMLPage(SPAM_LOG_REFERENCE);
+
+        // The reviewer is displayed, e.g. the administrator who deleted the author: only the IP address and the note
+        // of the review are hidden.
+        String content = html.select(".test-livedata[data-id=spamLog]").attr("data-content");
+        List<String> hiddenColumns = Pattern.compile("\\{\"id\": \"(\\w+)\", \"visible\": false}").matcher(content)
+            .results().map(match -> match.group(1)).toList();
+        assertEquals(List.of("ip", "reviewNote"), hiddenColumns, content);
     }
 
     @Test

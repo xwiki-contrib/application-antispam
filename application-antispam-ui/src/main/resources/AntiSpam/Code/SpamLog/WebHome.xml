@@ -69,7 +69,6 @@ The spam found before version 1.14.0 of the AntiSpam application is in the [[old
     "propertyDescriptors": [
       {"id": "date", "displayer": {"id": "link", "propertyHref": "doc.url"}},
       {"id": "ip", "visible": false},
-      {"id": "reviewer", "visible": false},
       {"id": "reviewNote", "visible": false}
     ]
   }
