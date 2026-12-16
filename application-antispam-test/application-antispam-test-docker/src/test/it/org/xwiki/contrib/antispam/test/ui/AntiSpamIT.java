@@ -391,11 +391,12 @@ class AntiSpamIT
         assertEquals(List.of("xwiki:XWiki.superadmin Protected"), findSpam.getAuthors());
 
         // Delete the event of a change that doesn't need a review: it's no longer listed. The changes are listed most
-        // recent first.
+        // recent first. The changes of the known users, such as the superadmin who makes them here, are hidden by
+        // default.
         DocumentReference noReviewReference = new DocumentReference("no-review", baseReference);
         setup.createPage(noReviewReference, "no spam", "no spam");
         String noReviewPage = noReviewReference.toString();
-        home = AntiSpamHomePage.gotoPage().waitUntilChangeListed(noReviewPage);
+        home = AntiSpamHomePage.gotoPage().setHideKnownUsers(false).waitUntilChangeListed(noReviewPage);
         assertTrue(home.getRecentChangePages().get(0).startsWith(noReviewPage + " "), home.getRecentChangePages()
             .toString());
         home = home.deleteRecentChanges(1);
@@ -405,9 +406,16 @@ class AntiSpamIT
         // Mark a change and the older ones as reviewed: only the more recent changes are listed.
         DocumentReference reviewedReference = new DocumentReference("reviewed", baseReference);
         setup.createPage(reviewedReference, "no spam", "no spam");
+        // A change is dated to the second, as its page: make the next change in a later second, so that it's listed
+        // before this one.
+        long reviewedSecond = setup.rest().<Page>get(reviewedReference).getModified().getTimeInMillis() / 1000;
+        while (System.currentTimeMillis() / 1000 <= reviewedSecond) {
+            Thread.sleep(100);
+        }
         DocumentReference notReviewedReference = new DocumentReference("not-reviewed", baseReference);
         setup.createPage(notReviewedReference, "no spam", "no spam");
-        home = AntiSpamHomePage.gotoPage().waitUntilChangeListed(notReviewedReference.toString());
+        home = AntiSpamHomePage.gotoPage().setHideKnownUsers(false)
+            .waitUntilChangeListed(notReviewedReference.toString());
         assertTrue(home.getRecentChangePages().get(1).startsWith(reviewedReference + " "),
             home.getRecentChangePages().toString());
         home = home.markReviewedUpTo(2);

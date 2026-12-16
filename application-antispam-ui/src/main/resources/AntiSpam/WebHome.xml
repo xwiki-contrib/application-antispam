@@ -78,7 +78,6 @@
 #set ($reviewedUpTo = $reviewStateObject.getValue('reviewedUpTo'))
 ## The filters are checked by default: the hidden field tells that the form has been submitted.
 #set ($filtersSubmitted = "$!request.filtersSubmitted" != '')
-#set ($onlyNotReviewed = !$filtersSubmitted || $request.onlyNotReviewed == 'on')
 ## ------------------------------------------------------------------------------------------------------------
 ## Where the fight against spam stands
 ## ------------------------------------------------------------------------------------------------------------
@@ -118,10 +117,19 @@
 #set ($discard = $sinceCalendar.add(5, -30))
 #set ($since = $sinceCalendar.time)
 #set ($toReviewCount = $services.antispam.countLogEntries($NULL, $NULL, 'TO_REVIEW'))
-## The changes not reviewed yet, as the review tab lists them by default.
+## The changes not reviewed yet, as the review tab lists them by default, with all its filters checked: without the
+## changes of the AntiSpam pages (the review state included), of the user pages, of the playground wikis and of the
+## known users.
 #set ($notReviewedQuery = $services.antispam.createEventQuery().eq('application', 'xwiki'))
-## Without the changes of the AntiSpam pages (the review state included), hidden by default.
 #set ($notReviewedQuery = $notReviewedQuery.not().eq('space', 'AntiSpam').not().startsWith('space', 'AntiSpam.'))
+#set ($notReviewedQuery = $notReviewedQuery.not().eq('space', 'XWiki'))
+#set ($notReviewedQuery = $notReviewedQuery.not().eq('wiki', 'playground').not().eq('wiki', 'xclams'))
+#set ($knownUserReferences = $services.antispam.knownUserReferences)
+#if (!$knownUserReferences.isEmpty())
+  #set ($notReviewedQuery = $notReviewedQuery.not().in('user', $knownUserReferences))
+#end
+## The superadmin user can be stored resolved on any wiki (see XWIKI-21651).
+#set ($notReviewedQuery = $notReviewedQuery.not().endsWith('user', 'XWiki.superadmin'))
 #if ($reviewedUpTo)
   #set ($notReviewedQuery = $notReviewedQuery.after($reviewedUpTo))
 #end
@@ -330,16 +338,9 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
 #set ($eventFilters = [['onlyNotReviewed', 'Only not reviewed yet'], ['filterKnownUsers', 'Hide known users'],
   ['filterUserPages', 'Hide user pages'], ['filterPlaygrounds', 'Hide playground wikis'],
   ['filterAntispamPages', 'Hide AntiSpam pages']])
-## Whether each filter is checked. "Only not reviewed yet" and "Hide AntiSpam pages" are checked by default: the
-## AntiSpam pages are never checked for spam, since they hold the configuration, and only administrators change them.
+## Whether each filter is checked. They are all checked by default, since the changes they hide rarely need a review.
 #foreach ($filter in $eventFilters)
-  #if ($filter.get(0) == 'onlyNotReviewed')
-    #set ($discard = $filter.add($onlyNotReviewed))
-  #elseif ($filter.get(0) == 'filterAntispamPages')
-    #set ($discard = $filter.add(!$filtersSubmitted || $request.getParameter($filter.get(0)) == 'on'))
-  #else
-    #set ($discard = $filter.add($request.getParameter($filter.get(0)) == 'on'))
-  #end
+  #set ($discard = $filter.add(!$filtersSubmitted || $request.getParameter($filter.get(0)) == 'on'))
 #end
 ## The parameters of the source of the table, which select the changes.
 #set ($eventSourceParameters = {})

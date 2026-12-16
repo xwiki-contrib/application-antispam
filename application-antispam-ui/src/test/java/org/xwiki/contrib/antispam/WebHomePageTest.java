@@ -44,6 +44,7 @@ import org.xwiki.eventstream.Event;
 import org.xwiki.eventstream.EventQuery;
 import org.xwiki.eventstream.query.CompareQueryCondition;
 import org.xwiki.eventstream.query.CompareQueryCondition.CompareType;
+import org.xwiki.eventstream.query.InQueryCondition;
 import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.job.event.status.JobStatus;
 import org.xwiki.job.script.JobScriptService;
@@ -124,6 +125,14 @@ class WebHomePageTest extends PageTest
 
     private static final DocumentReference REVIEW_STATE_CLASS_REFERENCE =
         new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "ReviewStateClass");
+
+    private static final DocumentReference KNOWN_USER_REFERENCE = new DocumentReference("xwiki", "XWiki", "Known");
+
+    /**
+     * All the filters of the recent changes, checked by default.
+     */
+    private static final String ALL_FILTERS =
+        "onlyNotReviewed=on&filterKnownUsers=on&filterUserPages=on&filterPlaygrounds=on&filterAntispamPages=on";
 
     private static final String SPECIAL_NAME = "a]]{{info}}x{{/info}}<b>y</b>[[z";
 
@@ -383,11 +392,13 @@ class WebHomePageTest extends PageTest
         // The counts include the previous 30 days, which are subtracted.
         assertEquals(Arrays.asList("0 during the previous 30 days", "0 during the previous 30 days"),
             html.select("#antispamStatistics .antispam-stat-trend").eachText());
-        // The changes not reviewed yet are displayed by default, without the changes of the AntiSpam pages.
-        assertTrue(html.select("#onlyNotReviewed").hasAttr("checked"), html.html());
-        assertTrue(html.select("#filterAntispamPages").hasAttr("checked"), html.html());
+        // All the filters are checked by default: the changes not reviewed yet, without the changes that rarely need
+        // a review.
+        assertEquals(List.of("onlyNotReviewed", "filterKnownUsers", "filterUserPages", "filterPlaygrounds",
+            "filterAntispamPages"), html.select("#antispamEventFilters input[checked]").eachAttr("name"));
         assertTrue(html.select("#reviewState").text().contains("never been marked as reviewed"), html.html());
-        assertEquals("filterAntispamPages=true&reviewURL=" + reviewURL("onlyNotReviewed=on&filterAntispamPages=on"),
+        assertEquals("filterKnownUsers=true&filterUserPages=true&filterPlaygrounds=true&filterAntispamPages=true"
+            + "&reviewURL=" + reviewURL(ALL_FILTERS),
             html.select(".test-livedata").attr("data-sourceparameters"));
         // Nothing to mark as reviewed.
         assertTrue(html.select("#antispamMarkAllAsReviewed").isEmpty(), html.html());
@@ -406,6 +417,8 @@ class WebHomePageTest extends PageTest
     @Test
     void openWhatTheStatisticsCount() throws Exception
     {
+        when(this.antiSpamScriptService.getKnownUserReferences()).thenReturn(List.of(KNOWN_USER_REFERENCE));
+
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
 
         // Each statistic opens the spam log entries it counts: their source during the last 30 days.
@@ -414,13 +427,18 @@ class WebHomePageTest extends PageTest
             statisticURLs.get(0));
         assertTrue(statisticURLs.get(1).matches("/xwiki/bin/view/AntiSpam/Code/SpamLog/\\?source=scan&since=\\d+"),
             statisticURLs.get(1));
-        // The changes counted as not reviewed are the ones the review tab lists by default, without the AntiSpam
-        // pages.
+        // The changes counted as not reviewed are the ones the review tab lists by default, with all its filters
+        // checked.
         ArgumentCaptor<EventQuery> countedQuery = ArgumentCaptor.forClass(EventQuery.class);
         verify(this.antiSpamScriptService).countEvents(countedQuery.capture());
         assertTrue(((SimpleEventQuery) countedQuery.getValue()).getConditions().containsAll(List.of(
             new CompareQueryCondition("space", "AntiSpam", CompareType.EQUALS, true),
-            new CompareQueryCondition("space", "AntiSpam.", CompareType.STARTS_WITH, true))),
+            new CompareQueryCondition("space", "AntiSpam.", CompareType.STARTS_WITH, true),
+            new CompareQueryCondition("space", "XWiki", CompareType.EQUALS, true),
+            new CompareQueryCondition("wiki", "playground", CompareType.EQUALS, true),
+            new CompareQueryCondition("wiki", "xclams", CompareType.EQUALS, true),
+            new InQueryCondition(true, "user", List.of(KNOWN_USER_REFERENCE)),
+            new CompareQueryCondition("user", "XWiki.superadmin", CompareType.ENDS_WITH, true))),
             countedQuery.getValue().toString());
     }
 
@@ -508,8 +526,8 @@ class WebHomePageTest extends PageTest
         // The name of the reviewer, not their reference.
         assertEquals("Ada Lovelace", html.select("#reviewState a").text());
         // Only the changes made after the review are listed.
-        assertEquals("reviewedUpTo=1000&filterAntispamPages=true&reviewURL="
-            + reviewURL("onlyNotReviewed=on&filterAntispamPages=on"),
+        assertEquals("reviewedUpTo=1000&filterKnownUsers=true&filterUserPages=true&filterPlaygrounds=true"
+            + "&filterAntispamPages=true&reviewURL=" + reviewURL(ALL_FILTERS),
             html.select(".test-livedata").attr("data-sourceparameters"));
         // Marking all the changes as reviewed records the date of the last one.
         assertEquals("0", html.select("#antispamMarkAllAsReviewed").attr("value"));
