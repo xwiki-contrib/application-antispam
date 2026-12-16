@@ -63,8 +63,9 @@ import com.xpn.xwiki.objects.BaseObject;
 /**
  * Scans pages for the spam that went through the checks done when saving them: content saved before a spam keyword
  * was added, or that no rule caught. Runs the same checks as on save and handles the spam found the same way: the
- * author is disabled unless protected, and the spam is logged. The spam of protected users, or of users that don't
- * exist anymore, is logged as to review.
+ * author is disabled unless protected, and the spam is logged. The spam of protected users, of users that don't exist
+ * anymore, or that was already in the page before its last change (whose author didn't add it), is logged as to
+ * review.
  * <p>
  * Scanning a page again doesn't log its spam again: the pages of disabled users are skipped, as well as the pages
  * whose spam has been logged since they were last modified. This allows scans to overlap.
@@ -341,13 +342,16 @@ public class SpamScanJob extends AbstractJob<SpamScanRequest, SpamScanJobStatus>
     {
         this.spamCount++;
         DocumentReference authorReference = entry.getAuthorReference();
-        boolean disable = userExists
+        boolean disable = userExists && !entry.isAddedEarlier()
             && !this.protectionManager.isProtectedUser(authorReference, entry.getDocumentReference());
         if (disable) {
             this.model.disableUser(authorReference);
             this.model.logDisabledUser(authorReference);
             this.logger.warn("Found spam in [{}]: user [{}] has been disabled.", entry.getDocumentReference(),
                 authorReference);
+        } else if (entry.isAddedEarlier()) {
+            this.logger.warn("Found spam in [{}], which needs a review since it was already there before the last "
+                + "change, made by [{}].", entry.getDocumentReference(), authorReference);
         } else {
             this.logger.warn("Found spam in [{}], which needs a review since user [{}] cannot be disabled.",
                 entry.getDocumentReference(), authorReference);

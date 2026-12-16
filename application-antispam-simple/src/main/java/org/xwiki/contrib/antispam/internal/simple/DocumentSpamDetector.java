@@ -52,7 +52,9 @@ public interface DocumentSpamDetector
      * @param ip the IP address of the author, {@code null} if unknown (in which case the spammer IP addresses are
      *        not checked)
      * @param source when the check is done
-     * @return the spam found (without deciding whether the author is disabled), or {@code null} if none
+     * @return the spam found (without deciding whether the author is disabled), or {@code null} if none; for a scan,
+     *         which checks the whole page, the entry says whether the last change of the page added the spam (see
+     *         {@link SpamLogEntry#isAddedEarlier()})
      * @throws AntiSpamException if the page cannot be checked
      */
     SpamLogEntry detect(XWikiDocument document, DocumentReference authorReference, String ip,

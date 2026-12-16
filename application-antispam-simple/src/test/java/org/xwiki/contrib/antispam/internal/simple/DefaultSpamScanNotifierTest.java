@@ -129,8 +129,9 @@ class DefaultSpamScanNotifierTest
 
         SpamLogEntry disabledEntry = new SpamLogEntry(AUTHOR_REFERENCE, new DocumentReference("xwiki", "XWiki",
             "Spammer"), SpamLogEntry.Reason.PROFILE_LINKS, SpamLogEntry.Source.SCAN).setUserDisabled(true);
+        // The guest only made the last change of the page, which didn't add its spam.
         SpamLogEntry guestEntry = new SpamLogEntry(null, new DocumentReference("xwiki", "Sandbox", "Page"),
-            SpamLogEntry.Reason.KEYWORDS, SpamLogEntry.Source.SCAN);
+            SpamLogEntry.Reason.KEYWORDS, SpamLogEntry.Source.SCAN).setAddedEarlier(true);
         this.entries = List.of(disabledEntry, guestEntry);
     }
 
@@ -152,7 +153,7 @@ class DefaultSpamScanNotifierTest
             * xwiki:XWiki.Spammer: https://wiki.example.org/xwiki/bin/view/XWiki/Spammer
               by Spam Bot (xwiki:XWiki.Spammer): the user has been disabled
             * xwiki:Sandbox.Page: https://wiki.example.org/xwiki/bin/view/Sandbox/Page
-              by Guest: to review
+              by Guest: to review, the spam being already in the page before their change
 
             See the spam log: https://wiki.example.org/xwiki/bin/view/AntiSpam/Code/SpamLog/
             """, message.getContent());

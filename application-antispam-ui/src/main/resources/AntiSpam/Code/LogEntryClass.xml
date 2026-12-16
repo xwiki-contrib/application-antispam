@@ -182,6 +182,20 @@
       <displayType/>
       <classType>com.xpn.xwiki.objects.classes.BooleanClass</classType>
     </userDisabled>
+    <addedEarlier>
+      <customDisplay/>
+      <disabled>0</disabled>
+      <name>addedEarlier</name>
+      <number>13</number>
+      <prettyName>Added Before the Author's Change</prettyName>
+      <unmodifiable>0</unmodifiable>
+      <validationMessage/>
+      <validationRegExp/>
+      <defaultValue>0</defaultValue>
+      <displayFormType>checkbox</displayFormType>
+      <displayType/>
+      <classType>com.xpn.xwiki.objects.classes.BooleanClass</classType>
+    </addedEarlier>
     <matches>
       <customDisplay/>
       <disabled>0</disabled>

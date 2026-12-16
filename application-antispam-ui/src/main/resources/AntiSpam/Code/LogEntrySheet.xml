@@ -160,6 +160,26 @@ $domain
       #end
     #end
   #end
+  ## A scan found spam that was already in the page before the change of the author of the entry, who may not have
+  ## added it: confirming the spam would delete them.
+  #if ("$!entry.getValue('addedEarlier')" == '1')
+    {{html}}
+    &lt;div id="spamLogEntryAddedEarlier" class="box warningmessage"&gt;
+      &lt;p&gt;This spam was already in the page before the change of
+        #if ($authorReference != '' &amp;&amp; $xwiki.exists($authorReference))&lt;a
+          href="$escapetool.xml($xwiki.getURL($authorReference))"&gt;$escapetool.xml($authorReference)&lt;/a&gt;##
+        #{else}$escapetool.xml($authorReference)#end, who may not have added it. Look at the history of the page to
+        find who did, delete them from the "Find a user's changes" tab of the AntiSpam home page, then remove by hand
+        the spam left in the page.
+        ## Protected authors and the authors who no longer exist aren't deleted when the spam is confirmed.
+        #if ($spamAuthorExists &amp;&amp; !$spamAuthorProtected)
+          Confirming the spam here deletes $escapetool.xml($authorReference).
+        #end
+      &lt;/p&gt;
+    &lt;/div&gt;
+    {{/html}}
+
+  #end
   ## Wrap the long words (e.g. of the review note or of the matches) instead of overflowing the content column.
   (% id="spamLogEntryProperties" class="xform" style="overflow-wrap: anywhere;" %)
   (((

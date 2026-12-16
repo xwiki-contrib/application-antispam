@@ -142,6 +142,7 @@ class DefaultSpamLogTest
         assertEquals("keywords", logObject.getStringValue("reason"));
         assertEquals("save", logObject.getStringValue("source"));
         assertEquals(1, logObject.getIntValue("userDisabled"));
+        assertEquals(0, logObject.getIntValue("addedEarlier"));
         assertEquals("handled", logObject.getStringValue("status"));
         assertEquals("casino = [...best<NL>casino...]\nbet = [...bet now...]",
             logObject.getLargeStringValue("matches"));
@@ -189,6 +190,8 @@ class DefaultSpamLogTest
         scanObject.setStringValue("reason", "profile_links");
         scanObject.setStringValue("source", "scan");
         scanObject.setIntValue("userDisabled", 0);
+        // The spam was already in the page before the change of its author.
+        scanObject.setIntValue("addedEarlier", 1);
         scanObject.setLargeStringValue("matches", "https://spam.example = [...link...]\ncasino = [...a<NL>b...]");
         mockLogDocument("Entry-2", scanObject);
         BaseObject guestObject = new BaseObject();
@@ -217,6 +220,7 @@ class DefaultSpamLogTest
         assertNull(scanEntry.getIP());
         assertEquals(SpamLogEntry.Reason.PROFILE_LINKS, scanEntry.getReason());
         assertEquals(SpamLogEntry.Status.TO_REVIEW, scanEntry.getStatus());
+        assertTrue(scanEntry.isAddedEarlier());
         Map<String, String> expectedMatches = new LinkedHashMap<>();
         expectedMatches.put("https://spam.example", "link");
         expectedMatches.put("casino", "a<NL>b");
@@ -225,6 +229,8 @@ class DefaultSpamLogTest
         assertNull(guestEntry.getAuthorReference());
         assertEquals("203.0.113.3", guestEntry.getIP());
         assertEquals(SpamLogEntry.Status.NOT_SPAM, guestEntry.getStatus());
+        // Logged before the property existed.
+        assertFalse(guestEntry.isAddedEarlier());
         assertEquals(Collections.emptyMap(), guestEntry.getMatchedContent());
     }
 

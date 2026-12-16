@@ -68,6 +68,7 @@ antispam.spamLog.matches=Matches
 antispam.spamLog.ip=IP Address
 antispam.spamLog.source=Source
 antispam.spamLog.userDisabled=User Disabled
+antispam.spamLog.addedEarlier=Added Before the Author's Change
 antispam.spamLog.reviewer=Reviewer
 antispam.spamLog.reviewNote=Review Note</content>
   <object>

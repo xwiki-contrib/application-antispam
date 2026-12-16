@@ -48,11 +48,13 @@ import com.xpn.xwiki.objects.classes.PropertyClass;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -64,6 +66,10 @@ import static org.mockito.Mockito.when;
 @ComponentList({ DefaultStringEntityReferenceSerializer.class, DefaultSymbolScheme.class, SimpleSpamChecker.class })
 class DefaultDocumentSpamDetectorTest
 {
+    private static final DocumentReference PAGE_REFERENCE = new DocumentReference("xwiki", "Main", "Page");
+
+    private static final DocumentReference AUTHOR_REFERENCE = new DocumentReference("xwiki", "XWiki", "Author");
+
     @InjectMockComponents
     private DefaultDocumentSpamDetector detector;
 
@@ -75,6 +81,9 @@ class DefaultDocumentSpamDetectorTest
 
     @MockComponent
     private Provider<XWikiContext> contextProvider;
+
+    @MockComponent
+    private DocumentChangeHistory history;
 
     @Test
     void isCheckedWithExcludedSpace()
@@ -234,6 +243,50 @@ class DefaultDocumentSpamDetectorTest
         assertEquals(Map.of("hotline", "Call the hotline."), entry.getMatchedContent());
         // A save only checks what it adds.
         assertNull(this.detector.detect(document, authorReference, null, SpamLogEntry.Source.SAVE));
+    }
+
+    @Test
+    void detectTellsWhetherTheLastChangeAddedTheSpamWhenScanning() throws Exception
+    {
+        when(this.model.getSpamKeywords()).thenReturn(List.of("hotline"));
+        XWikiDocument document = mockPage("Call the hotline. Opening hours: 9 to 5.");
+        XWikiDocument previousDocument = mockPage("Call the hotline.");
+        when(this.history.getVersionBeforeLastChange(document)).thenReturn(previousDocument);
+
+        // The last author only added the opening hours to a page already holding the spam.
+        SpamLogEntry entry = this.detector.detect(document, AUTHOR_REFERENCE, null, SpamLogEntry.Source.SCAN);
+        assertEquals(Map.of("hotline", "Call the hotline. Opening hours: 9 to 5."), entry.getMatchedContent());
+        assertTrue(entry.isAddedEarlier());
+
+        // The last author added the spam.
+        when(previousDocument.getContent()).thenReturn("Opening hours: 9 to 5.");
+        assertFalse(this.detector.detect(document, AUTHOR_REFERENCE, null, SpamLogEntry.Source.SCAN).isAddedEarlier());
+
+        // The last author saved all the versions of the page, or its history cannot be loaded.
+        when(this.history.getVersionBeforeLastChange(document)).thenReturn(null);
+        assertFalse(this.detector.detect(document, AUTHOR_REFERENCE, null, SpamLogEntry.Source.SCAN).isAddedEarlier());
+    }
+
+    @Test
+    void detectOnlyLooksAtTheHistoryOfThePagesHoldingSpamWhenScanning() throws Exception
+    {
+        when(this.model.getSpamKeywords()).thenReturn(List.of("hotline"));
+        XWikiDocument document = mockPage("Opening hours: 9 to 5.");
+
+        assertNull(this.detector.detect(document, AUTHOR_REFERENCE, null, SpamLogEntry.Source.SCAN));
+
+        // A save only checks what it adds, compared with the page being saved over.
+        when(document.getContent()).thenReturn("Call the hotline.");
+        assertNotNull(this.detector.detect(document, AUTHOR_REFERENCE, null, SpamLogEntry.Source.SAVE));
+        verifyNoInteractions(this.history);
+    }
+
+    private XWikiDocument mockPage(String content)
+    {
+        XWikiDocument document = mockDocument();
+        when(document.getDocumentReference()).thenReturn(PAGE_REFERENCE);
+        when(document.getContent()).thenReturn(content);
+        return document;
     }
 
     private XWikiDocument mockDocument()

@@ -137,6 +137,30 @@ class LogEntrySheetPageTest extends PageTest
         assertTrue(html.select("#spamLogEntryReview").isEmpty(), html.html());
         // The long words (e.g. of the review note) wrap instead of overflowing the content column.
         assertEquals("overflow-wrap: anywhere;", html.select("#spamLogEntryProperties").attr("style"));
+        // Its author added the spam.
+        assertTrue(html.select("#spamLogEntryAddedEarlier").isEmpty(), html.html());
+    }
+
+    @Test
+    void displayTheSpamAddedBeforeTheChangeOfItsAuthor() throws Exception
+    {
+        XWikiDocument sheet = this.xwiki.getDocument(SHEET_REFERENCE, this.context);
+        sheet.getXObject(LOG_ENTRY_CLASS_REFERENCE).setIntValue("addedEarlier", 1);
+        this.xwiki.saveDocument(sheet, this.context);
+
+        Document html = render();
+
+        // Confirming the spam would delete an author who may not have added it.
+        assertTrue(html.select("b").isEmpty(), html.html());
+        String warning = html.select("#spamLogEntryAddedEarlier").text();
+        assertTrue(warning.startsWith("This spam was already in the page before the change of xwiki:XWiki."
+            + SPECIAL_TEXT + ", who may not have added it."), html.html());
+        assertTrue(warning.endsWith("Confirming the spam here deletes xwiki:XWiki." + SPECIAL_TEXT + "."), warning);
+
+        // A protected author, e.g. an administrator, isn't deleted when the spam is confirmed.
+        when(this.antiSpamScriptService.isProtectedUser(any(), any())).thenReturn(true);
+        warning = render().select("#spamLogEntryAddedEarlier").text();
+        assertTrue(warning.endsWith("then remove by hand the spam left in the page."), warning);
     }
 
     @Test

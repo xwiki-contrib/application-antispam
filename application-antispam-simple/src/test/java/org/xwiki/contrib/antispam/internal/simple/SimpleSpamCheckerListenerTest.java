@@ -108,6 +108,12 @@ class SimpleSpamCheckerListenerTest
     @MockComponent
     private EntityReferenceSerializer<String> serializer;
 
+    /**
+     * Used by the detector when scanning, not when saving.
+     */
+    @MockComponent
+    private DocumentChangeHistory history;
+
     @Test
     void onEventWhenSpamAndAdminUser() throws Exception
     {

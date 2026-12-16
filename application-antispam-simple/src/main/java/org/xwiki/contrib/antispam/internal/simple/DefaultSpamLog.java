@@ -96,6 +96,8 @@ public class DefaultSpamLog implements SpamLog
 
     private static final String USER_DISABLED = "userDisabled";
 
+    private static final String ADDED_EARLIER = "addedEarlier";
+
     private static final String MATCHES = "matches";
 
     private static final String STATUS = "status";
@@ -144,6 +146,7 @@ public class DefaultSpamLog implements SpamLog
             logObject.setStringValue(REASON, entry.getReason().name().toLowerCase(Locale.ROOT));
             logObject.setStringValue(SOURCE, entry.getSource().name().toLowerCase(Locale.ROOT));
             logObject.setIntValue(USER_DISABLED, entry.isUserDisabled() ? 1 : 0);
+            logObject.setIntValue(ADDED_EARLIER, entry.isAddedEarlier() ? 1 : 0);
             logObject.setStringValue(STATUS, entry.getStatus().name().toLowerCase(Locale.ROOT));
             logObject.setLargeStringValue(MATCHES, serializeMatchedContent(entry.getMatchedContent()));
             if (entry.getReviewerReference() != null) {
@@ -247,6 +250,7 @@ public class DefaultSpamLog implements SpamLog
             SpamLogEntry.Source.valueOf(logObject.getStringValue(SOURCE).toUpperCase(Locale.ROOT)));
         entry.setIP(StringUtils.defaultIfEmpty(logObject.getStringValue(IP), null));
         entry.setUserDisabled(logObject.getIntValue(USER_DISABLED) != 0);
+        entry.setAddedEarlier(logObject.getIntValue(ADDED_EARLIER) != 0);
         entry.setMatchedContent(parseMatchedContent(logObject.getLargeStringValue(MATCHES)));
         String status = logObject.getStringValue(STATUS);
         if (StringUtils.isNotEmpty(status)) {

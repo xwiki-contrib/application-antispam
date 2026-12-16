@@ -107,6 +107,9 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
     @Inject
     private Provider<XWikiContext> contextProvider;
 
+    @Inject
+    private DocumentChangeHistory history;
+
     @Override
     public boolean isChecked(DocumentReference documentReference)
     {
@@ -148,6 +151,47 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
     public SpamLogEntry detect(XWikiDocument document, DocumentReference authorReference, String ip,
         SpamLogEntry.Source source) throws AntiSpamException
     {
+        // When saving, only the spam that the save adds is the author's doing: the spam that was already there (e.g.
+        // saved before a matching keyword was added) is not.
+        Check check = check(document, source == SpamLogEntry.Source.SAVE ? document.getOriginalDocument() : null,
+            authorReference, ip);
+        SpamLogEntry entry = null;
+        if (check.result().isSpam()) {
+            entry = new SpamLogEntry(authorReference, document.getDocumentReference(), check.reason(), source)
+                .setMatchedContent(check.result().getMatchedContent()).setIP(ip);
+            // A scan checks the whole page, whose spam may have been added by an earlier change than the last one, as
+            // when a legitimate user changes a page holding spam saved before a matching keyword was added: check
+            // the last change alone, as when saving, so that its author isn't taken for the author of the spam. The
+            // history is only loaded for the pages holding spam.
+            if (source == SpamLogEntry.Source.SCAN) {
+                XWikiDocument previousDocument = this.history.getVersionBeforeLastChange(document);
+                entry.setAddedEarlier(previousDocument != null
+                    && !check(document, previousDocument, authorReference, ip).result().isSpam());
+            }
+        }
+        return entry;
+    }
+
+    /**
+     * The spam found in a page, and why it's spam.
+     *
+     * @param result the result of the check
+     * @param reason why the content is spam, when it is
+     */
+    private record Check(SpamCheckerResult result, SpamLogEntry.Reason reason)
+    {
+    }
+
+    /**
+     * @param document the page to check
+     * @param previousDocument the page before the change to check, {@code null} to check the whole page
+     * @param authorReference the author of the change
+     * @param ip the IP address of the author, {@code null} if unknown
+     * @return the spam found, by the keywords and spammer IP addresses first, then by the profile links
+     */
+    private Check check(XWikiDocument document, XWikiDocument previousDocument, DocumentReference authorReference,
+        String ip) throws AntiSpamException
+    {
         Map<String, Object> parameters = new HashMap<>();
         // Add the IP to the parameters so that content created by known spammer IP can always be considered as spam
         if (ip != null) {
@@ -157,31 +201,18 @@ public class DefaultDocumentSpamDetector implements DocumentSpamDetector
         // the document is used in the messages logged.
         parameters.put("authorReference", authorReference);
         parameters.put(DOCUMENT_PARAMETER, document.getDocumentReference());
-        // When saving, only the spam keywords that the save adds are the author's doing: the spam that was already
-        // there (e.g. saved before a matching keyword was added) is not.
-        XWikiDocument previousDocument = document.getOriginalDocument();
-        if (source == SpamLogEntry.Source.SAVE && previousDocument != null && !previousDocument.isNew()) {
+        if (previousDocument != null && !previousDocument.isNew()) {
             parameters.put("previousContent", getUserText(previousDocument));
         }
 
         SpamCheckerResult result = this.checker.isSpam(new StringReader(getUserText(document)), parameters);
         result = new SpamCheckerResult(result.isSpam(), toText(result.getMatchedContent()));
-        SpamLogEntry.Reason reason;
         if (result.isSpam()) {
-            reason = result.getMatchedContent().isEmpty() ? SpamLogEntry.Reason.IP_ADDRESS
-                : SpamLogEntry.Reason.KEYWORDS;
-        } else {
-            // When saving, only the links that the save adds are the author's doing.
-            result = checkProfileLinks(document,
-                source == SpamLogEntry.Source.SAVE ? document.getOriginalDocument() : null, authorReference);
-            reason = SpamLogEntry.Reason.PROFILE_LINKS;
+            return new Check(result, result.getMatchedContent().isEmpty() ? SpamLogEntry.Reason.IP_ADDRESS
+                : SpamLogEntry.Reason.KEYWORDS);
         }
-        SpamLogEntry entry = null;
-        if (result.isSpam()) {
-            entry = new SpamLogEntry(authorReference, document.getDocumentReference(), reason, source)
-                .setMatchedContent(result.getMatchedContent()).setIP(ip);
-        }
-        return entry;
+        return new Check(checkProfileLinks(document, previousDocument, authorReference),
+            SpamLogEntry.Reason.PROFILE_LINKS);
     }
 
     @Override
