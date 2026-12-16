@@ -19,8 +19,12 @@
  */
 package org.xwiki.contrib.antispam;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
 import java.util.List;
 
+import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,11 +91,17 @@ class SpamLogPageTest extends PageTest
     {
         // As the statistics of the home page count them.
         this.stubRequest.put("source", "save");
-        this.stubRequest.put("since", "1000");
+        this.stubRequest.put("since", "1797000000000");
 
         String filters = getFilters();
 
-        assertTrue(filters.matches("source=save&date=1000-\\d+"), filters);
+        // A range of ISO 8601 dates, which the date filter of the Live Data displays.
+        assertTrue(filters.startsWith("source=save&date="), filters);
+        String[] range = URLDecoder.decode(StringUtils.substringAfter(filters, "date="), StandardCharsets.UTF_8)
+            .split("/");
+        assertEquals(1797000000000L, OffsetDateTime.parse(range[0]).toInstant().toEpochMilli());
+        // The range includes the entries saved during the current second.
+        assertTrue(OffsetDateTime.parse(range[1]).toInstant().toEpochMilli() > System.currentTimeMillis(), filters);
     }
 
     @Test

@@ -54,7 +54,13 @@ The spam found before version 1.14.0 of the AntiSpam application is in the [[old
 #end
 #set ($sinceMillis = $numbertool.toNumber($request.since).longValue())
 #if ($sinceMillis)
-  #set ($discard = $filterList.add("date=${sinceMillis}-$datetool.date.time"))
+  ## A range of ISO 8601 dates, which the date filter displays. The filters are parsed as a query string, where the
+  ## plus sign of the time zone has to be encoded. The dates are given to the second, the end of the range being the
+  ## next second so that it includes the entries of the current second.
+  #set ($dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXX")
+  #set ($since = $datetool.format($dateFormat, $datetool.toDate($sinceMillis)))
+  #set ($until = $datetool.format($dateFormat, $datetool.toDate($mathtool.add($datetool.systemTime, 1000))))
+  #set ($discard = $filterList.add("date=$escapetool.url($since)/$escapetool.url($until)"))
 #end
 #set ($filters = $stringtool.join($filterList, '&amp;'))
 {{liveData id="spamLog" properties="date,status,author,document,reason,matches,ip,source,userDisabled,reviewer,reviewNote" source="liveTable" sourceParameters="className=AntiSpam.Code.LogEntryClass&amp;queryFilters=currentlanguage&amp;translationPrefix=antispam.spamLog." sort="date:desc" filters="$filters" limit="25"}}
