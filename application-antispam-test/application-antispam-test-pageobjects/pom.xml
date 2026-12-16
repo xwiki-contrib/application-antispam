@@ -25,7 +25,7 @@
   <parent>
     <groupId>org.xwiki.contrib</groupId>
     <artifactId>application-antispam-test</artifactId>
-    <version>1.15.0-SNAPSHOT</version>
+    <version>1.15.0</version>
   </parent>
   <artifactId>application-antispam-test-pageobjects</artifactId>
   <name>AntiSpam Functional Tests - Page Objects</name>
@@ -48,4 +48,8 @@
       <version>${platform.version}</version>
     </dependency>
   </dependencies>
+
+  <scm>
+    <tag>application-antispam-1.15.0</tag>
+  </scm>
 </project>
