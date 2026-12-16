@@ -40,7 +40,14 @@ public class AuthorChanges
 
     private final Set<DocumentReference> documentsChangedAfterwards = new TreeSet<>();
 
+    private final Set<DocumentReference> deletableDocuments = new TreeSet<>();
+
+    private final boolean limitReached;
+
     /**
+     * Without telling which cleanable pages are deleted: every cleanable page is reported as revertable, and the limit
+     * as not reached. Use {@link #AuthorChanges(Set, Set, Set, boolean)} to tell them.
+     *
      * @param cleanableDocuments the pages that nobody else changed after the author, whose changes can be removed
      *        by deleting their revisions (and the page itself when it only holds their changes)
      * @param documentsChangedAfterwards the pages that someone else changed after the author: removing the revisions
@@ -48,8 +55,28 @@ public class AuthorChanges
      */
     public AuthorChanges(Set<DocumentReference> cleanableDocuments, Set<DocumentReference> documentsChangedAfterwards)
     {
+        this(cleanableDocuments, Collections.emptySet(), documentsChangedAfterwards, false);
+    }
+
+    /**
+     * @param cleanableDocuments the pages that nobody else changed after the author, whose changes can be removed
+     *        by deleting their revisions (and the page itself when it only holds their changes)
+     * @param deletableDocuments among the cleanable pages, the ones holding only changes of the author, which removing
+     *        their changes deletes; the others are reverted to the version before the author's changes
+     * @param documentsChangedAfterwards the pages that someone else changed after the author: removing the revisions
+     *        of the author wouldn't remove their changes from the later revisions, so they have to be cleaned by hand
+     * @param limitReached {@code true} if the author changed more pages than were looked for, so that some of their
+     *        changes aren't listed
+     * @since 1.16.0
+     */
+    public AuthorChanges(Set<DocumentReference> cleanableDocuments, Set<DocumentReference> deletableDocuments,
+        Set<DocumentReference> documentsChangedAfterwards, boolean limitReached)
+    {
         this.cleanableDocuments.addAll(cleanableDocuments);
         this.documentsChangedAfterwards.addAll(documentsChangedAfterwards);
+        // Only the cleanable pages can be deleted.
+        deletableDocuments.stream().filter(this.cleanableDocuments::contains).forEach(this.deletableDocuments::add);
+        this.limitReached = limitReached;
     }
 
     /**
@@ -58,6 +85,38 @@ public class AuthorChanges
     public Set<DocumentReference> getCleanableDocuments()
     {
         return Collections.unmodifiableSet(this.cleanableDocuments);
+    }
+
+    /**
+     * @return among the cleanable pages, the ones holding only changes of the author, which removing their changes
+     *         deletes
+     * @since 1.16.0
+     */
+    public Set<DocumentReference> getDeletableDocuments()
+    {
+        return Collections.unmodifiableSet(this.deletableDocuments);
+    }
+
+    /**
+     * @return among the cleanable pages, the ones holding changes of other users too, which removing the changes of
+     *         the author reverts to the version before them
+     * @since 1.16.0
+     */
+    public Set<DocumentReference> getRevertableDocuments()
+    {
+        Set<DocumentReference> revertableDocuments = new TreeSet<>(this.cleanableDocuments);
+        revertableDocuments.removeAll(this.deletableDocuments);
+        return Collections.unmodifiableSet(revertableDocuments);
+    }
+
+    /**
+     * @return {@code true} if the author changed more pages than were looked for, so that some of their changes aren't
+     *         listed
+     * @since 1.16.0
+     */
+    public boolean isLimitReached()
+    {
+        return this.limitReached;
     }
 
     /**

@@ -175,9 +175,8 @@ class EventsLiveDataEntryStoreTest
 
         this.store.get(query);
 
+        // All the events of the user, of every application, as deleting the user deletes them.
         SimpleEventQuery expected = new SimpleEventQuery();
-        expected.eq("application", "xwiki");
-        expected.not().eq("document", "xwiki:AntiSpam.Code.ReviewState");
         expected.eq("user", "xwiki:XWiki.Spammer");
         expected.open().open().greaterOrEq("date", EventsLiveDataEntryStore.parseDate("2026-12-01T00:00:00+01:00"))
             .lessOrEq("date", EventsLiveDataEntryStore.parseDate("2026-12-14T23:59:59+01:00")).close().close();
@@ -203,9 +202,8 @@ class EventsLiveDataEntryStoreTest
 
         // Each range is a group, and the invalid date is ignored instead of turning the next filter into an
         // alternative.
+        // All the events of the user, of every application, as deleting the user deletes them.
         SimpleEventQuery expected = new SimpleEventQuery();
-        expected.eq("application", "xwiki");
-        expected.not().eq("document", "xwiki:AntiSpam.Code.ReviewState");
         expected.eq("user", "xwiki:XWiki.Spammer");
         expected.open()
             .open().greaterOrEq("date", EventsLiveDataEntryStore.parseDate("2026-12-01T00:00:00Z"))

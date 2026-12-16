@@ -41,7 +41,7 @@ public class AntiSpamDeleteAuthorsPage extends ViewPage
      */
     public List<String> getAuthorsToDelete()
     {
-        return getTexts("#antispamAuthorsToDelete h2");
+        return getTexts(".antispam-author-to-delete h2");
     }
 
     /**
@@ -58,6 +58,24 @@ public class AntiSpamDeleteAuthorsPage extends ViewPage
     public List<String> getCleanablePages()
     {
         return getTexts(".antispam-cleanable-pages a");
+    }
+
+    /**
+     * @return the pages that will be deleted, since they only hold changes of the authors to delete
+     * @since 1.16.0
+     */
+    public List<String> getDeletedPages()
+    {
+        return getTexts(".antispam-deleted-pages a");
+    }
+
+    /**
+     * @return the pages that will be reverted to their version before the changes of the authors to delete
+     * @since 1.16.0
+     */
+    public List<String> getRevertedPages()
+    {
+        return getTexts(".antispam-reverted-pages a");
     }
 
     /**

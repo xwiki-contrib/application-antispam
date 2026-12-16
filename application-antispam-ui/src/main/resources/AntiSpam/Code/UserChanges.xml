@@ -60,6 +60,12 @@
   #set ($isProtected = $services.antispam.isProtectedUser($userReference, $doc.documentReference))
   #set ($userChanges = $services.antispam.getChanges($userReference, 500))
   #set ($userObject = $xwiki.getDocument($userReference).getObject('XWiki.XWikiUsers'))
+  ## Their events, in all the wikis, as the deletion finds them.
+  #set ($eventQuery = $services.antispam.createEventQuery().eq('user', $serializedUser))
+  #set ($eventCount = $services.antispam.countEvents($eventQuery))
+  ## A user whose profile is gone can still be deleted with their changes, when deleting them deletes something: the
+  ## pages changed by someone else afterwards are kept.
+  #set ($userHasChanges = "$!userObject" != '' || !$userChanges.cleanableDocuments.isEmpty() || $eventCount &gt; 0)
   &lt;div id="antispamUserChangesResult"&gt;
     &lt;h3&gt;#if ($xwiki.exists($userReference))&lt;a href="$escapetool.xml($xwiki.getURL($userReference))"&gt;##
 $escapetool.xml($serializedUser)&lt;/a&gt;#{else}$escapetool.xml($serializedUser)#end
@@ -68,11 +74,17 @@ $escapetool.xml($serializedUser)&lt;/a&gt;#{else}$escapetool.xml($serializedUser
       #end
       #if ($isProtected)&lt;span class="antispam-badge antispam-badge-protected"&gt;Protected&lt;/span&gt;#end
     &lt;/h3&gt;
+    #if ("$!userObject" == '')
+      &lt;p id="antispamUserNotFound"&gt;This user doesn't exist.#if ($userHasChanges) Their changes can still be
+        deleted.#end&lt;/p&gt;
+    #end
     #if ($userChanges.cleanableDocuments.isEmpty() &amp;&amp; $userChanges.documentsChangedAfterwards.isEmpty())
       &lt;p class="noitems"&gt;No page changed by this user.&lt;/p&gt;
     #end
     #if (!$userChanges.cleanableDocuments.isEmpty())
-      &lt;p&gt;The last changes of these pages are the user's:&lt;/p&gt;
+      &lt;h4&gt;Reverted or deleted with the user ($userChanges.cleanableDocuments.size())&lt;/h4&gt;
+      &lt;p class="xHint"&gt;Nobody changed them after the user: the user's changes are removed from their history, and the
+        pages holding only these changes are deleted.&lt;/p&gt;
       &lt;ul id="antispamUserCleanablePages"&gt;
       #foreach ($documentReference in $userChanges.cleanableDocuments)
         &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentReference))"&gt;##
@@ -81,7 +93,9 @@ $escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&
       &lt;/ul&gt;
     #end
     #if (!$userChanges.documentsChangedAfterwards.isEmpty())
-      &lt;p&gt;These pages have been changed by someone else afterwards:&lt;/p&gt;
+      &lt;h4&gt;Kept, to clean by hand ($userChanges.documentsChangedAfterwards.size())&lt;/h4&gt;
+      &lt;p class="xHint"&gt;Someone else changed them after the user, so they are kept as they are: remove the user's
+        changes from their history by hand.&lt;/p&gt;
       &lt;ul id="antispamUserPagesChangedAfterwards"&gt;
       #foreach ($documentReference in $userChanges.documentsChangedAfterwards)
         &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentReference, 'view', 'viewer=history'))"&gt;##
@@ -89,31 +103,11 @@ $escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&
       #end
       &lt;/ul&gt;
     #end
-    ## A user whose profile is gone can still be deleted with their changes, when they have some.
-    #set ($userHasChanges = "$!userObject" != '' || !$userChanges.cleanableDocuments.isEmpty()
-      || !$userChanges.documentsChangedAfterwards.isEmpty())
-    #if (!$userHasChanges)
-      #set ($userEventQuery = $services.antispam.createEventQuery().eq('application', 'xwiki'))
-      #set ($discard = $userEventQuery.eq('user', $serializedUser))
-      #set ($discard = $userEventQuery.setLimit(1))
-      #set ($userHasChanges = $services.antispam.countEvents($userEventQuery) &gt; 0)
+    #if ($userChanges.limitReached)
+      &lt;div class="box warningmessage"&gt;This user changed more pages than can be listed: only the first ones are
+        listed, and cleaned when deleting the user.&lt;/div&gt;
     #end
-    #if ("$!userObject" == '')
-      &lt;p id="antispamUserNotFound"&gt;This user doesn't exist.#if ($userHasChanges) Their changes can still be
-        deleted.#end&lt;/p&gt;
-    #end
-    #if ($isProtected)
-      &lt;p&gt;The user is protected, so it cannot be deleted.&lt;/p&gt;
-    #elseif ($userHasChanges)
-      &lt;form id="antispamDeleteUser" method="post" action="$escapetool.xml($xwiki.getURL('AntiSpam.Code.DeleteAuthors'))"&gt;
-        &lt;input type="hidden" name="author" value="$escapetool.xml($serializedUser)"/&gt;
-        &lt;input type="hidden" name="source" value="user"/&gt;
-        ## CSRF protection
-        &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
-        &lt;input type="submit" value="Delete This User" class="btn btn-danger"/&gt;
-      &lt;/form&gt;
-    #end
-    &lt;h4&gt;Events&lt;/h4&gt;
+    &lt;h4 id="antispamUserEventsTitle"&gt;Events ($eventCount)&lt;/h4&gt;
   &lt;/div&gt;
 #end
 {{/html}}
@@ -121,7 +115,7 @@ $escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&
 #if ($changesUser != '')
 {{liveData id="antispamUserEvents" source="antispamEvents" sourceParameters="user=$escapetool.url($serializedUser)" properties="date,page,type,wiki" limit="15"/}}
 
-{{html}}&lt;h4&gt;Spam log entries&lt;/h4&gt;{{/html}}
+{{html}}&lt;h4&gt;Spam log entries&lt;/h4&gt;&lt;p class="xHint"&gt;Kept when the user is deleted: they record the spam found.&lt;/p&gt;{{/html}}
 
 ## The entries of this user only: an exact match on the author, which the filters parameter can't express. The braces
 ## are escaped in the JSON so that the user reference cannot end the macro content.
@@ -142,6 +136,47 @@ $escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&
   }
 }
 {{/liveData}}
+
+{{html}}
+&lt;div id="antispamDeleteUserSection"&gt;
+  #if ($isProtected)
+    &lt;p&gt;The user is protected, so it cannot be deleted.&lt;/p&gt;
+  #elseif ($userHasChanges)
+    ## What deleting the user deletes, as the confirmation details it.
+    #set ($deletedParts = [])
+    #if ("$!userObject" != '')
+      #set ($discard = $deletedParts.add('their profile with its history'))
+    #end
+    #set ($cleanableCount = $userChanges.cleanableDocuments.size())
+    #if ($cleanableCount == 1)
+      #set ($discard = $deletedParts.add('their changes to 1 page'))
+    #elseif ($cleanableCount &gt; 1)
+      #set ($discard = $deletedParts.add("their changes to $cleanableCount pages"))
+    #end
+    #if ($eventCount == 1)
+      #set ($discard = $deletedParts.add('their 1 event'))
+    #elseif ($eventCount &gt; 1)
+      #set ($discard = $deletedParts.add("their $eventCount events"))
+    #end
+    #set ($keptCount = $userChanges.documentsChangedAfterwards.size())
+    &lt;p id="antispamDeleteUserSummary"&gt;Deleting this user deletes for good ##
+#foreach ($part in $deletedParts)#if ($foreach.count &gt; 1)#if ($foreach.hasNext), #{else} and #end#end$part#end.##
+#if ($keptCount == 1) The page changed by someone else afterwards is kept.#elseif ($keptCount &gt; 1) The $keptCount pages
+      changed by someone else afterwards are kept.#end The spam log entries are kept. You can check the details before
+      confirming.&lt;/p&gt;
+    &lt;form id="antispamDeleteUser" method="post" action="$escapetool.xml($xwiki.getURL('AntiSpam.Code.DeleteAuthors'))"&gt;
+      &lt;input type="hidden" name="author" value="$escapetool.xml($serializedUser)"/&gt;
+      &lt;input type="hidden" name="source" value="user"/&gt;
+      ## CSRF protection
+      &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
+      &lt;input type="submit" value="Delete This User" class="btn btn-danger"/&gt;
+    &lt;/form&gt;
+  #elseif (!$userChanges.documentsChangedAfterwards.isEmpty())
+    &lt;p id="antispamNothingToDelete"&gt;Nothing is left to delete: the pages listed above, changed by someone else
+      afterwards, are to clean by hand.&lt;/p&gt;
+  #end
+&lt;/div&gt;
+{{/html}}
 #end
 {{/velocity}}</content>
 </xwikidoc>

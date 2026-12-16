@@ -306,6 +306,10 @@ class AntiSpamIT
         setup.deletePage(spamInTitleReference);
         setup.deletePage(spamHotlineReference);
         setup.deletePage(spamXObjectReference);
+        // A page created by someone else, which the spammer changes below: deleting the spammer reverts it.
+        DocumentReference revertedReference = new DocumentReference("reverted", baseReference);
+        setup.deletePage(revertedReference);
+        setup.createPage(revertedReference, "content by the admin", "reverted");
 
         // Log in as the spam user
         // Re-create the user to continue with the test
@@ -327,6 +331,7 @@ class AntiSpamIT
         // below.
         DocumentReference relatedReference = new DocumentReference("relatedpage", baseReference);
         setup.createPage(relatedReference, "no spam in it", "relatedpage");
+        setup.createPage(revertedReference, "content by the spammer", "reverted");
 
         // Log in as superadmin
         setup.loginAsSuperAdmin();
@@ -364,8 +369,13 @@ class AntiSpamIT
             AntiSpamFindSpamTab.gotoPage().findSpam("hotline", 1).deleteAuthors("xwiki:XWiki.spamuser");
         assertEquals(List.of("xwiki:XWiki.spamuser"), deleteAuthors.getAuthorsToDelete());
         assertEquals(Set.of(relatedReference.toString(), spamHotlineReference.toString(),
-            spamInTitleReference.toString(), spamXObjectReference.toString()),
+            spamInTitleReference.toString(), spamXObjectReference.toString(), revertedReference.toString()),
             Set.copyOf(deleteAuthors.getCleanablePages()));
+        // The pages the spammer created and nobody else changed are deleted, the page the admin created is reverted.
+        assertEquals(Set.of(relatedReference.toString(), spamHotlineReference.toString(),
+            spamInTitleReference.toString(), spamXObjectReference.toString()),
+            Set.copyOf(deleteAuthors.getDeletedPages()));
+        assertEquals(List.of(revertedReference.toString()), deleteAuthors.getRevertedPages());
         assertEquals(List.of(spamInContentReference.toString()), deleteAuthors.getPagesToCleanByHand());
         assertEquals(List.of("User [xwiki:XWiki.spamuser] has been deleted, with their changes and their events."),
             deleteAuthors.confirm().getResultMessages());
@@ -376,6 +386,9 @@ class AntiSpamIT
         assertFalse(setup.rest().exists(spamHotlineReference));
         assertFalse(setup.rest().exists(spamXObjectReference));
         assertFalse(setup.rest().exists(relatedReference));
+        // The page changed by the spammer after the admin is back to the admin's version.
+        Page revertedPage = setup.rest().get(revertedReference);
+        assertEquals("content by the admin", revertedPage.getContent());
 
         // Verify that "spam-in-content" page still exists since a new revision has been created above by the superadmin
         // user, with the spam of revision 1.1, which is kept to be cleaned by hand.

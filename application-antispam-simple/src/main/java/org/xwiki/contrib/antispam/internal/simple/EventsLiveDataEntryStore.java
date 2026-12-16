@@ -194,18 +194,19 @@ public class EventsLiveDataEntryStore implements LiveDataEntryStore
         XWikiContext xcontext) throws LiveDataException
     {
         SimpleEventQuery eventQuery = new SimpleEventQuery();
-        // The changes of the pages only, without the recording of the review, which doesn't need any review.
-        eventQuery.eq("application", "xwiki");
-        eventQuery.not().eq(DOCUMENT, xcontext.getMainXWiki() + ":AntiSpam.Code.ReviewState");
+        String user = (String) parameters.get(USER);
+        if (StringUtils.isNotBlank(user)) {
+            // All the events of a user, of every application, which deleting the user deletes.
+            eventQuery.eq(USER, user);
+        } else {
+            // The changes of the pages only, without the recording of the review, which doesn't need any review.
+            eventQuery.eq("application", "xwiki");
+            eventQuery.not().eq(DOCUMENT, xcontext.getMainXWiki() + ":AntiSpam.Code.ReviewState");
+        }
         // Only the changes not reviewed yet.
         Date reviewedUpTo = parseDate(StringUtils.defaultString((String) parameters.get("reviewedUpTo")));
         if (reviewedUpTo != null) {
             eventQuery.after(reviewedUpTo);
-        }
-        // The changes of a user.
-        String user = (String) parameters.get(USER);
-        if (StringUtils.isNotBlank(user)) {
-            eventQuery.eq(USER, user);
         }
         if (TRUE.equals(parameters.get("filterUserPages"))) {
             eventQuery.not().eq(SPACE, XWIKI_SPACE);

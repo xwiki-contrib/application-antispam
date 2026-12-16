@@ -104,6 +104,7 @@ class UserChangesPageTest extends PageTest
         DocumentReference sharedPage = createDocument("Sandbox", "Shared");
         when(this.antiSpamScriptService.getChanges(user, 500))
             .thenReturn(new AuthorChanges(Set.of(spamPage), Set.of(sharedPage)));
+        when(this.antiSpamScriptService.countEvents(any())).thenReturn(3L);
         this.stubRequest.put("user", "XWiki.Spammer" + SPECIAL);
 
         Document html = renderHTMLPage(USER_CHANGES_REFERENCE);
@@ -111,10 +112,21 @@ class UserChangesPageTest extends PageTest
         assertTrue(html.select("b").isEmpty(), html.html());
         assertEquals("XWiki.Spammer" + SPECIAL, html.select("#antispamUser").attr("value"));
         assertEquals(user.toString(), html.select("#antispamUserChangesResult h3 a").text());
+        // Each list of pages says what deleting the user does to them.
+        assertEquals(List.of("Reverted or deleted with the user (1)", "Kept, to clean by hand (1)", "Events (3)"),
+            html.select("#antispamUserChangesResult h4").eachText());
         assertEquals(spamPage.toString(), html.select("#antispamUserCleanablePages a").text());
         assertEquals(sharedPage.toString(), html.select("#antispamUserPagesChangedAfterwards a").text());
+        // The user is deleted from the end of the tab, after a summary of what is deleted.
+        assertEquals("Deleting this user deletes for good their profile with its history, their changes to 1 page and "
+            + "their 3 events. The page changed by someone else afterwards is kept. The spam log entries are kept. You "
+            + "can check the details before confirming.", html.select("#antispamDeleteUserSummary").text());
         assertEquals(user.toString(), html.select("#antispamDeleteUser input[name=author]").attr("value"));
         assertEquals("/xwiki/bin/view/AntiSpam/Code/DeleteAuthors", html.select("#antispamDeleteUser").attr("action"));
+        List<String> order = html.select(".test-livedata, #antispamDeleteUser").eachAttr("id");
+        assertEquals("antispamDeleteUser", order.get(order.size() - 1), html.html());
+        assertEquals(List.of("antispamUserEvents", "antispamUserSpamLog"),
+            html.select(".test-livedata").eachAttr("data-id"));
         // The events of the user.
         assertEquals("user=xwiki%3AXWiki.Spammer%22%2F%3E%3Cb%3Ey%3C%2Fb%3E%7B%7B%2Fhtml%7D%7D",
             html.select(".test-livedata[data-id=antispamUserEvents]").attr("data-sourceparameters"));
@@ -163,6 +175,26 @@ class UserChangesPageTest extends PageTest
     }
 
     @Test
+    void displayThePagesToCleanByHandOfAUserAlreadyDeleted() throws Exception
+    {
+        DocumentReference user = new DocumentReference("xwiki", "XWiki", "Deleted");
+        DocumentReference sharedPage = createDocument("Sandbox", "Shared");
+        DocumentReference otherSharedPage = createDocument("Sandbox", "OtherShared");
+        when(this.antiSpamScriptService.getChanges(user, 500))
+            .thenReturn(new AuthorChanges(Set.of(), Set.of(sharedPage, otherSharedPage)));
+        this.stubRequest.put("user", "Deleted");
+
+        Document html = renderHTMLPage(USER_CHANGES_REFERENCE);
+
+        // Only the pages changed by someone else afterwards are left: deleting the user would delete nothing.
+        assertEquals("This user doesn't exist.", html.select("#antispamUserNotFound").text());
+        assertEquals(2, html.select("#antispamUserPagesChangedAfterwards a").size(), html.html());
+        assertTrue(html.select("#antispamDeleteUser, #antispamDeleteUserSummary").isEmpty(), html.html());
+        assertEquals("Nothing is left to delete: the pages listed above, changed by someone else afterwards, are to "
+            + "clean by hand.", html.select("#antispamNothingToDelete").text());
+    }
+
+    @Test
     void displayTheEventsOfAUserWhoseProfileIsGone() throws Exception
     {
         DocumentReference user = new DocumentReference("xwiki", "XWiki", "Gone");
@@ -172,6 +204,9 @@ class UserChangesPageTest extends PageTest
 
         Document html = renderHTMLPage(USER_CHANGES_REFERENCE);
 
+        assertEquals("Events (1)", html.select("#antispamUserEventsTitle").text());
+        assertEquals("Deleting this user deletes for good their 1 event. The spam log entries are kept. You can check "
+            + "the details before confirming.", html.select("#antispamDeleteUserSummary").text());
         assertEquals(user.toString(), html.select("#antispamDeleteUser input[name=author]").attr("value"));
     }
 
