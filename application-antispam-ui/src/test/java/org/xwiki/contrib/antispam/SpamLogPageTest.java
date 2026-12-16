@@ -22,6 +22,7 @@ package org.xwiki.contrib.antispam;
 import java.util.List;
 
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.model.reference.DocumentReference;
@@ -58,6 +59,19 @@ class SpamLogPageTest extends PageTest
     void displayAllTheEntries() throws Exception
     {
         assertEquals("", getFilters());
+    }
+
+    @Test
+    void displayTheIntroduction() throws Exception
+    {
+        Document html = renderHTMLPage(SPAM_LOG_REFERENCE);
+
+        // A single paragraph, without any line break in the middle of a sentence.
+        Element introduction = html.selectFirst("p");
+        assertTrue(introduction.text().startsWith("The spam found when pages are saved, which is blocked, and by the "
+            + "scans of the existing pages. The entries To review are spam left in pages of protected users"),
+            html.html());
+        assertTrue(introduction.select("br").isEmpty(), introduction.html());
     }
 
     @Test
