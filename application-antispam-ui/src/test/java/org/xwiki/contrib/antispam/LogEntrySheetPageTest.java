@@ -229,6 +229,13 @@ class LogEntrySheetPageTest extends PageTest
         assertEquals("spam", html.select("#spamLogEntryPurge input[name=status]").val());
         assertTrue(html.select("#spamLogEntryReview").isEmpty(), html.html());
         assertTrue(html.select("b").isEmpty(), html.html());
+
+        // One event, then none: nothing is said about the events of an author who has none.
+        when(this.antiSpamScriptService.countEvents(any())).thenReturn(1L);
+        assertEquals("their 1 event in the activity stream",
+            confirmSpam(false).select("#spamLogEntryPurge li").last().text());
+        when(this.antiSpamScriptService.countEvents(any())).thenReturn(0L);
+        assertEquals("xwiki:Main.Shared", confirmSpam(false).select("#spamLogEntryPurge li").last().text());
     }
 
     @Test

@@ -241,12 +241,12 @@ $escapetool.xml($documentToCleanString)&lt;/a&gt;&lt;/li&gt;
               &lt;/ul&gt;
             &lt;/li&gt;
           #end
+          ## Nothing is said about the events of an author who has none.
           #if ($eventCount == 1)
-            #set ($eventCountText = '1 event')
-          #else
-            #set ($eventCountText = "$eventCount events")
+            &lt;li&gt;their 1 event in the activity stream&lt;/li&gt;
+          #elseif ($eventCount &gt; 1)
+            &lt;li&gt;their $eventCount events in the activity stream&lt;/li&gt;
           #end
-          &lt;li&gt;their $eventCountText in the activity stream&lt;/li&gt;
         &lt;/ul&gt;
         &lt;p&gt;This cannot be undone.&lt;/p&gt;
         &lt;form method="post" action="$escapetool.xml($doc.getURL())"&gt;
