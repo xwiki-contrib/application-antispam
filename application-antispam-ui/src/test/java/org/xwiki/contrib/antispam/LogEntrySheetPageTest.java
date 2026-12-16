@@ -32,7 +32,6 @@ import org.junit.jupiter.api.Test;
 import org.xwiki.container.servlet.HttpServletResponseStub;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
-import org.xwiki.eventstream.Event;
 import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.job.event.status.JobStatus;
 import org.xwiki.logging.LogLevel;
@@ -382,8 +381,7 @@ class LogEntrySheetPageTest extends PageTest
         when(this.antiSpamScriptService.getChanges(spammerReference, 500))
             .thenReturn(new AuthorChanges(Set.of(spamReference), Set.of(sharedReference)));
         when(this.antiSpamScriptService.createEventQuery()).thenReturn(new SimpleEventQuery());
-        when(this.antiSpamScriptService.searchEvents(any())).thenReturn(Arrays.asList(mock(Event.class),
-            mock(Event.class)));
+        when(this.antiSpamScriptService.countEvents(any())).thenReturn(2L);
         when(this.oldcore.getMockRightService().hasAdminRights(any())).thenReturn(true);
         when(this.oldcore.getMockRightService().hasWikiAdminRights(any())).thenReturn(true);
         return spammerReference;

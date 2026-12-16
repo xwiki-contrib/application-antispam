@@ -368,7 +368,9 @@ public class AntiSpamScriptService implements ScriptService
     }
 
     /**
-     * Count the events matching a query in the Event store, whatever the limit of the query.
+     * Count the events matching a query in the Event store, whatever the limit of the query. The events themselves
+     * are not loaded when the query is a {@link SimpleEventQuery}, such as the ones of {@link #createEventQuery()}:
+     * it's then searched with a limit of 0, and given back unchanged.
      *
      * @param query the query to use to search for events
      * @return the number of matching events
@@ -380,6 +382,23 @@ public class AntiSpamScriptService implements ScriptService
     public long countEvents(EventQuery query) throws AntiSpamException
     {
         checkForProgrammingRights();
+        if (query instanceof SimpleEventQuery simpleQuery) {
+            // A query without limit, such as the ones of createEventQuery(), would make the event store load all the
+            // matching events, i.e. possibly all the events of the wiki, only to count them.
+            long limit = simpleQuery.getLimit();
+            long offset = simpleQuery.getOffset();
+            simpleQuery.setLimit(0).setOffset(0);
+            try {
+                return getTotalHits(query);
+            } finally {
+                simpleQuery.setLimit(limit).setOffset(offset);
+            }
+        }
+        return getTotalHits(query);
+    }
+
+    private long getTotalHits(EventQuery query) throws AntiSpamException
+    {
         try (EventSearchResult result = this.eventStore.search(query)) {
             return result.getTotalHits();
         } catch (Exception e) {
@@ -485,6 +504,23 @@ public class AntiSpamScriptService implements ScriptService
     {
         checkForProgrammingRights();
         return this.cleaner.getDisabledSpammers(elapsedDays);
+    }
+
+    /**
+     * See {@link SpamCleaner#countDisabledSpammers(int)}.
+     *
+     * @param elapsedDays the minimum number of days since the users have been disabled
+     * @return the number of users disabled as spammers for more than the passed number of days, protected users
+     *         included
+     * @throws AntiSpamException if the current author doesn't have Programming Rights or an error occurs
+     * @since 1.14.1
+     */
+    @Unstable
+    @Programming
+    public long countDisabledSpammers(int elapsedDays) throws AntiSpamException
+    {
+        checkForProgrammingRights();
+        return this.cleaner.countDisabledSpammers(elapsedDays);
     }
 
     /**

@@ -160,6 +160,30 @@ class AntiSpamScriptServiceTest
     }
 
     @Test
+    void countEventsDoesNotLoadThem() throws Exception
+    {
+        when(this.authorizationManager.hasAccess(Right.PROGRAM)).thenReturn(true);
+        // The queries of createEventQuery() have no limit: searching with it would load all the matching events.
+        SimpleEventQuery query = (SimpleEventQuery) this.scriptService.createEventQuery();
+        query.setOffset(10);
+        long[] searchedPage = new long[2];
+        EventSearchResult result = mock(EventSearchResult.class);
+        when(result.getTotalHits()).thenReturn(324000L);
+        when(this.eventStore.search(query)).thenAnswer(invocation -> {
+            searchedPage[0] = query.getLimit();
+            searchedPage[1] = query.getOffset();
+            return result;
+        });
+
+        assertEquals(324000L, this.scriptService.countEvents(query));
+        assertEquals(0L, searchedPage[0]);
+        assertEquals(0L, searchedPage[1]);
+        // The query is given back as it was, to be used for a search afterwards.
+        assertEquals(-1L, query.getLimit());
+        assertEquals(10L, query.getOffset());
+    }
+
+    @Test
     void countEventsWhenNoProgrammingRights()
     {
         AntiSpamException exception = assertThrows(AntiSpamException.class,
@@ -274,6 +298,14 @@ class AntiSpamScriptServiceTest
     void getDisabledSpammersWhenNoProgrammingRights()
     {
         assertThrows(AntiSpamException.class, () -> this.scriptService.getDisabledSpammers(30));
+
+        verifyNoInteractions(this.cleaner);
+    }
+
+    @Test
+    void countDisabledSpammersWhenNoProgrammingRights()
+    {
+        assertThrows(AntiSpamException.class, () -> this.scriptService.countDisabledSpammers(30));
 
         verifyNoInteractions(this.cleaner);
     }

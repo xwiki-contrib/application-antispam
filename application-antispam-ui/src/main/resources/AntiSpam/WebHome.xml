@@ -126,14 +126,15 @@
   #set ($notReviewedQuery = $notReviewedQuery.after($reviewedUpTo))
 #end
 #set ($notReviewedCount = $services.antispam.countEvents($notReviewedQuery))
-## The spammers deleted by the next cleanup, whether scheduled or started by hand (the delay defaults to 30 days).
-#set ($spammersToDelete = [])
+## The spammers deleted by the next cleanup, whether scheduled or started by hand (the delay defaults to 30 days),
+## only counted: listing them checks the rights of each of them, which takes too long on a wiki that disabled many.
+#set ($spammersToDeleteCount = 0)
 #set ($deletionDelay = $numbertool.toNumber("$!config.getValue('disabledUserDeletionDelay')"))
 #if ("$!deletionDelay" == '')
   #set ($deletionDelay = 30)
 #end
 #if ($deletionDelay &gt; 0)
-  #set ($spammersToDelete = $services.antispam.getDisabledSpammers($deletionDelay.intValue()))
+  #set ($spammersToDeleteCount = $services.antispam.countDisabledSpammers($deletionDelay.intValue()))
 #end
 #set ($blockedCount = $services.antispam.countLogEntries($since, 'SAVE', $NULL))
 #set ($scannedCount = $services.antispam.countLogEntries($since, 'SCAN', $NULL))
@@ -227,7 +228,7 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
 (((
 (% class="col-xs-12 col-md-9 antispam-main" %)
 (((
-#if (!$checkingActive || $toReviewCount &gt; 0 || !$spammersToDelete.isEmpty() || $notReviewedCount &gt; 0)
+#if (!$checkingActive || $toReviewCount &gt; 0 || $spammersToDeleteCount &gt; 0 || $notReviewedCount &gt; 0)
 == Needs your attention ==
 
 {{html}}
@@ -257,12 +258,13 @@ $escapetool.xml($services.localization.render('antispam.home.codeSpaceMigration.
         'findTab=review', 'antispamReviewTabPane'))"&gt;Review them&lt;/a&gt;
     &lt;/div&gt;
   #end
-  #if (!$spammersToDelete.isEmpty())
+  #if ($spammersToDeleteCount &gt; 0)
     &lt;div id="antispamSpammersToDelete" class="antispam-card"&gt;
-      &lt;div class="antispam-card-value"&gt;$spammersToDelete.size()&lt;/div&gt;
-      &lt;div&gt;#if ($spammersToDelete.size() == 1)user#{else}users#end disabled as spammers for more than
+      &lt;div class="antispam-card-value"&gt;$spammersToDeleteCount&lt;/div&gt;
+      &lt;div&gt;#if ($spammersToDeleteCount == 1)user#{else}users#end disabled as spammers for more than
         $deletionDelay #if ($deletionDelay == 1)day#{else}days#end: the next cleanup deletes for good the ones who
-        only changed their profile. Enable again the ones disabled by mistake before.&lt;/div&gt;
+        only changed their profile, unless they're protected. Enable again the ones disabled by mistake
+        before.&lt;/div&gt;
       &lt;a class="btn btn-default btn-sm"
         href="$escapetool.xml($xwiki.getURL('AntiSpam.Code.Cleanup', 'view', '', 'antispamUsersToDelete'))"&gt;See the
         list&lt;/a&gt;

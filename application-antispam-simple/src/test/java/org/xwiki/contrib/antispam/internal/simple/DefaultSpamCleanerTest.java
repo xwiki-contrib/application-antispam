@@ -77,6 +77,7 @@ import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -144,6 +145,10 @@ class DefaultSpamCleanerTest
     @Named("compactwiki")
     private EntityReferenceSerializer<String> compactWikiSerializer;
 
+    @MockComponent
+    @Named("local")
+    private EntityReferenceSerializer<String> localSerializer;
+
     private Query query;
 
     /**
@@ -188,6 +193,10 @@ class DefaultSpamCleanerTest
         when(this.wikiDescriptorManager.getAll()).thenReturn(List.of(descriptor));
         when(this.userTrustManager.hasContributed(CONTRIBUTOR_REFERENCE, 1)).thenReturn(true);
         when(this.protectionManager.isProtectedUser(PROTECTED_REFERENCE, null)).thenReturn(true);
+        when(this.localSerializer.serialize(any())).then(invocation -> {
+            DocumentReference reference = invocation.getArgument(0);
+            return reference.getLastSpaceReference().getName() + '.' + reference.getName();
+        });
     }
 
     @Test
@@ -239,23 +248,73 @@ class DefaultSpamCleanerTest
     @Test
     void getDisabledSpammers() throws Exception
     {
-        XWikiContext xcontext = mock(XWikiContext.class);
-        when(this.contextProvider.get()).thenReturn(xcontext);
-        when(xcontext.getMainXWiki()).thenReturn("xwiki");
-        when(this.model.getDisabledUsers()).thenReturn(List.of("XWiki.Inactive", "XWiki.Protected"));
-        // A user disabled by an admin, i.e. not listed as spammer, and a protected user are not returned.
-        when(this.query.execute()).thenReturn(List.of("XWiki.Inactive", "XWiki.Contributor", "XWiki.Protected"));
+        mockMainWiki();
+        DocumentReference subwikiSpammer = new DocumentReference("subwiki", "XWiki", "Spammer");
+        when(this.userReferenceResolver.resolve("subwiki:XWiki.Spammer")).thenReturn(subwikiSpammer);
+        when(this.model.getDisabledUsers())
+            .thenReturn(List.of("XWiki.Protected", "XWiki.Inactive", "subwiki:XWiki.Spammer"));
+        // A user of the main wiki with the same name as the spammer of the subwiki, and a user whose name differs from
+        // a listed spammer by its case only, which a database ignoring the case returns: neither is a listed spammer.
+        when(this.userReferenceResolver.resolve("XWiki.Spammer"))
+            .thenReturn(new DocumentReference("xwiki", "XWiki", "Spammer"));
+        when(this.userReferenceResolver.resolve("XWiki.inactive"))
+            .thenReturn(new DocumentReference("xwiki", "XWiki", "inactive"));
+        when(this.query.execute())
+            .thenReturn(List.of("XWiki.Inactive", "XWiki.Protected", "XWiki.Spammer", "XWiki.inactive"));
         long before = System.currentTimeMillis();
 
         assertEquals(List.of(INACTIVE_REFERENCE), this.cleaner.getDisabledSpammers(30));
 
-        // The users still disabled whose profile hasn't been modified for 30 days.
+        // The users still disabled whose profile hasn't been modified for 30 days, among the users listed as spammers:
+        // not among all the disabled users, who can be many more. A protected user isn't returned.
         ArgumentCaptor<Date> dateCaptor = ArgumentCaptor.forClass(Date.class);
         verify(this.query).bindValue(eq("date"), dateCaptor.capture());
         long date = dateCaptor.getValue().getTime();
         assertTrue(date >= before - 30 * DAY && date <= System.currentTimeMillis() - 30 * DAY,
             dateCaptor.getValue().toString());
+        verify(this.query).bindValue("names", List.of("XWiki.Inactive", "XWiki.Protected", "XWiki.Spammer"));
         verify(this.query).setWiki("xwiki");
+        verify(this.queryManager).createQuery(contains("doc.fullName in (:names)"), eq(Query.XWQL));
+    }
+
+    @Test
+    void countDisabledSpammers() throws Exception
+    {
+        mockMainWiki();
+        when(this.model.getDisabledUsers()).thenReturn(List.of("XWiki.Inactive", "XWiki.Protected"));
+        when(this.query.execute()).thenReturn(List.of("XWiki.Inactive", "XWiki.Protected"));
+
+        // The protected users are counted: checking the rights and groups of each user is what made the home page
+        // too slow on a wiki that disabled many spammers.
+        assertEquals(2, this.cleaner.countDisabledSpammers(30));
+
+        verifyNoInteractions(this.protectionManager);
+    }
+
+    @Test
+    void getDisabledSpammersByBatches() throws Exception
+    {
+        mockMainWiki();
+        List<String> spammers = new ArrayList<>();
+        for (int i = 0; i < 1200; i++) {
+            String spammer = String.format("XWiki.Spammer%04d", i);
+            spammers.add(spammer);
+            when(this.userReferenceResolver.resolve(spammer))
+                .thenReturn(new DocumentReference("xwiki", "XWiki", spammer.substring(6)));
+        }
+        when(this.model.getDisabledUsers()).thenReturn(spammers);
+        List<List<String>> boundNames = new ArrayList<>();
+        when(this.query.bindValue(eq("names"), any())).then(invocation -> {
+            boundNames.add(new ArrayList<>(invocation.<List<String>>getArgument(1)));
+            return this.query;
+        });
+        when(this.query.execute()).then(invocation -> boundNames.get(boundNames.size() - 1));
+
+        assertEquals(1200, this.cleaner.countDisabledSpammers(30));
+
+        // A database limits the number of parameters of a query.
+        assertEquals(List.of(500, 500, 200), boundNames.stream().map(List::size).toList());
+        assertEquals(spammers, boundNames.stream().flatMap(List::stream).toList());
     }
 
     @Test
@@ -410,6 +469,13 @@ class DefaultSpamCleanerTest
     private void addRevision(String wiki, String fullName, String locale)
     {
         this.revisions.computeIfAbsent(wiki, key -> new ArrayList<>()).add(new Object[] { fullName, locale });
+    }
+
+    private void mockMainWiki()
+    {
+        XWikiContext xcontext = mock(XWikiContext.class);
+        when(this.contextProvider.get()).thenReturn(xcontext);
+        when(xcontext.getMainXWiki()).thenReturn("xwiki");
     }
 
     /**
