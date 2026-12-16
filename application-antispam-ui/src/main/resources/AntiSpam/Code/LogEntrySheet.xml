@@ -189,8 +189,7 @@ $domain
       #set ($documentsToCleanByHand = $spamAuthorChanges.documentsChangedAfterwards)
       #set ($eventQuery = $services.antispam.createEventQuery())
       #set ($eventQuery = $eventQuery.eq('user', $spamAuthorString))
-      #set ($eventQuery = $eventQuery.setLimit(500))
-      #set ($eventCount = $services.antispam.searchEvents($eventQuery).size())
+      #set ($eventCount = $services.antispam.countEvents($eventQuery))
       &lt;div id="spamLogEntryPurge" class="box warningmessage"&gt;
         &lt;p&gt;Confirming this spam deletes for good, in all the wikis, everything its author has done:&lt;/p&gt;
         &lt;ul&gt;
@@ -222,9 +221,7 @@ $escapetool.xml($documentToCleanString)&lt;/a&gt;&lt;/li&gt;
               &lt;/ul&gt;
             &lt;/li&gt;
           #end
-          #if ($eventCount &gt;= 500)
-            #set ($eventCountText = '500 events or more')
-          #elseif ($eventCount == 1)
+          #if ($eventCount == 1)
             #set ($eventCountText = '1 event')
           #else
             #set ($eventCountText = "$eventCount events")

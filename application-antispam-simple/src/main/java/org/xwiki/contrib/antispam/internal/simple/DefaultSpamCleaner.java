@@ -102,11 +102,18 @@ public class DefaultSpamCleaner implements SpamCleaner
     private static final String AUTHORS_PARAMETER = "authors";
 
     /**
-     * The users still disabled whose profile hasn't been modified since the given date, i.e. since they've been
-     * disabled (re-enabling a user modifies its profile, and a disabled user cannot modify it).
+     * The users among the passed names still disabled whose profile hasn't been modified since the given date, i.e.
+     * since they've been disabled (re-enabling a user modifies its profile, and a disabled user cannot modify it).
      */
     private static final String DISABLED_USERS_QUERY = "select doc.fullName from Document doc, "
-        + "doc.object(XWiki.XWikiUsers) as user where user.active = 0 and doc.date < :date";
+        + "doc.object(XWiki.XWikiUsers) as user where user.active = 0 and doc.date < :date "
+        + "and doc.fullName in (:names)";
+
+    /**
+     * The number of users disabled as spammers looked for by each query, which lists them: the list of disabled users
+     * grows with the spam received, and databases limit the number of parameters of a query.
+     */
+    private static final int DISABLED_USERS_BATCH_SIZE = 500;
 
     /**
      * The pages holding a revision of the author, with their locale: each translation is its own document, sharing the
@@ -148,6 +155,10 @@ public class DefaultSpamCleaner implements SpamCleaner
     @Inject
     @Named("compactwiki")
     private EntityReferenceSerializer<String> compactWikiSerializer;
+
+    @Inject
+    @Named("local")
+    private EntityReferenceSerializer<String> localSerializer;
 
     @Inject
     private Provider<XWikiContext> contextProvider;
@@ -285,29 +296,61 @@ public class DefaultSpamCleaner implements SpamCleaner
     public List<DocumentReference> getDisabledSpammers(int elapsedDays) throws AntiSpamException
     {
         List<DocumentReference> spammerReferences = new ArrayList<>();
-        try {
-            // Only the users disabled by the spam checker, not the ones disabled by admins.
-            Set<DocumentReference> disabledSpammerReferences = new HashSet<>();
-            for (String spammer : this.model.getDisabledUsers()) {
-                disabledSpammerReferences.add(this.userDocumentReferenceResolver.resolve(spammer));
+        for (DocumentReference userReference : getDisabledSpammerCandidates(elapsedDays)) {
+            if (!this.protectionManager.isProtectedUser(userReference, null)) {
+                spammerReferences.add(userReference);
             }
-            if (!disabledSpammerReferences.isEmpty()) {
+        }
+        return spammerReferences;
+    }
+
+    @Override
+    public long countDisabledSpammers(int elapsedDays) throws AntiSpamException
+    {
+        return getDisabledSpammerCandidates(elapsedDays).size();
+    }
+
+    /**
+     * @return the users disabled by the spam checker (not the ones disabled by admins) who are still disabled and
+     *     whose profile hasn't been modified for the passed number of days, protected or not: only the users listed
+     *     as spammers are looked for, since the users disabled for other reasons, such as the ones who haven't
+     *     validated their email address, can be many more
+     */
+    private List<DocumentReference> getDisabledSpammerCandidates(int elapsedDays) throws AntiSpamException
+    {
+        List<DocumentReference> userReferences = new ArrayList<>();
+        // Only the users disabled by the spam checker, not the ones disabled by admins.
+        Set<DocumentReference> spammerReferences = new HashSet<>();
+        for (String spammer : this.model.getDisabledUsers()) {
+            spammerReferences.add(this.userDocumentReferenceResolver.resolve(spammer));
+        }
+        if (spammerReferences.isEmpty()) {
+            return userReferences;
+        }
+        try {
+            List<String> names = new ArrayList<>(spammerReferences.stream()
+                .map(this.localSerializer::serialize).collect(Collectors.toCollection(TreeSet::new)));
+            Date date = new Date(System.currentTimeMillis() - elapsedDays * DAY);
+            for (int start = 0; start < names.size(); start += DISABLED_USERS_BATCH_SIZE) {
+                // The query is run on the main wiki, where the application keeps its lists.
                 Query query = this.queryManager.createQuery(DISABLED_USERS_QUERY, Query.XWQL);
                 query.setWiki(this.contextProvider.get().getMainXWiki());
-                query.bindValue("date", new Date(System.currentTimeMillis() - elapsedDays * DAY));
+                query.bindValue("date", date);
+                query.bindValue("names", names.subList(start, Math.min(start + DISABLED_USERS_BATCH_SIZE,
+                    names.size())));
                 for (String user : query.<String>execute()) {
+                    // The database may compare the names ignoring their case, and the users of other wikis listed as
+                    // spammers have the same names as the users of the main wiki: only the listed users are kept.
                     DocumentReference userReference = this.userDocumentReferenceResolver.resolve(user);
-                    if (disabledSpammerReferences.contains(userReference)
-                        && !this.protectionManager.isProtectedUser(userReference, null))
-                    {
-                        spammerReferences.add(userReference);
+                    if (spammerReferences.contains(userReference)) {
+                        userReferences.add(userReference);
                     }
                 }
             }
         } catch (Exception e) {
             throw new AntiSpamException("Failed to find the users disabled as spammers", e);
         }
-        return spammerReferences;
+        return userReferences;
     }
 
     @Override

@@ -84,6 +84,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -337,13 +338,15 @@ class WebHomePageTest extends PageTest
         when(this.antiSpamScriptService.countLogEntries(any(), eq(SpamLogEntry.Source.SCAN), isNull()))
             .thenReturn(2L);
         // The spammers are deleted after 30 days when the configuration doesn't say otherwise.
-        when(this.antiSpamScriptService.getDisabledSpammers(30))
-            .thenReturn(Arrays.asList(new DocumentReference("xwiki", "XWiki", "Spammer")));
+        when(this.antiSpamScriptService.countDisabledSpammers(30)).thenReturn(1L);
         when(this.antiSpamScriptService.countEvents(any())).thenReturn(2L);
 
         Document html = renderHTMLPage(WEB_HOME_REFERENCE);
         // A view without any form sent doesn't check the CSRF token, which would log a warning.
         verify(this.csrfScriptService, never()).isTokenValid(any());
+        // The spammers to delete are only counted: listing them checks the rights of each of them, which is too slow
+        // for a page displayed on each visit when many spammers have been disabled.
+        verify(this.antiSpamScriptService, never()).getDisabledSpammers(anyInt());
 
         // The search forms are included in their tabs.
         assertEquals(1, html.select("#antispamKeywordsTabPane form#antispamFindSpam").size(), html.html());

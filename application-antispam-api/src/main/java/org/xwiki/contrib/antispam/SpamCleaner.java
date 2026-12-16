@@ -118,6 +118,23 @@ public interface SpamCleaner
     List<DocumentReference> getDisabledSpammers(int elapsedDays) throws AntiSpamException;
 
     /**
+     * Count the users disabled because they contributed spam (and not enabled again since) for more than the passed
+     * number of days, protected users included: unlike {@link #getDisabledSpammers(int)}, nothing is checked for
+     * each user, so the count stays fast however many spammers have been disabled. The implementations that can't
+     * count them without checking each user count the ones that {@link #getDisabledSpammers(int)} returns.
+     *
+     * @param elapsedDays the minimum number of days since the users have been disabled
+     * @return the number of users disabled as spammers for more than the passed number of days
+     * @throws AntiSpamException if an error occurs
+     * @since 1.14.1
+     */
+    @Unstable
+    default long countDisabledSpammers(int elapsedDays) throws AntiSpamException
+    {
+        return getDisabledSpammers(elapsedDays).size();
+    }
+
+    /**
      * Removes all the traces of a spammer from the wiki and its subwikis, as done when cleaning the results of a
      * search for the user on the AntiSpam home page: their changes to the pages that nobody else changed after them
      * (deleting the pages that only hold their changes), their profile with its history, and their events. The pages
