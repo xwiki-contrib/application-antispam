@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.xwiki.container.servlet.HttpServletResponseStub;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
+import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.job.Job;
 import org.xwiki.job.event.status.JobStatus;
 import org.xwiki.logging.LogLevel;
@@ -109,19 +110,32 @@ class DeleteAuthorsPageTest extends PageTest
         DocumentReference sharedPage = createDocument("Sandbox", SPECIAL_NAME + " shared");
         when(this.antiSpamScriptService.getChanges(SPAMMER, 500))
             .thenReturn(new AuthorChanges(Set.of(spamPage), Set.of(sharedPage)));
-        submit("xwiki:XWiki.Spammer", "XWiki.Admin");
+        // The events of each author, deleted with them.
+        SimpleEventQuery query = mock(SimpleEventQuery.class);
+        when(this.antiSpamScriptService.createEventQuery()).thenReturn(query);
+        mockEventCount(query, "xwiki:XWiki.Spammer", 3);
+        mockEventCount(query, "xwiki:XWiki.Other", 1);
+        submit("xwiki:XWiki.Spammer", "XWiki.Admin", "XWiki.Other", "XWiki.Clean");
 
         Document html = renderHTMLPage(DELETE_AUTHORS_REFERENCE);
 
         assertTrue(html.select("b").isEmpty(), html.html());
         // The protected users are never deleted.
         assertEquals("xwiki:XWiki.Admin", html.select("#antispamProtectedAuthors li").text());
-        assertEquals(List.of("xwiki:XWiki.Spammer"), html.select("#antispamAuthorsToDelete h2").eachText());
+        assertEquals(List.of("xwiki:XWiki.Spammer", "xwiki:XWiki.Other", "xwiki:XWiki.Clean"),
+            html.select("#antispamAuthorsToDelete h2").eachText());
+        assertEquals(List.of(
+            "The user is deleted for good, with the history of their profile and their 3 events in the activity "
+                + "stream.",
+            "The user is deleted for good, with the history of their profile and their 1 event in the activity "
+                + "stream.",
+            "The user is deleted for good, with the history of their profile."),
+            html.select(".antispam-deleted-user").eachText());
         assertEquals(spamPage.toString(), html.select(".antispam-cleanable-pages a").text());
         // The pages changed by someone else afterwards are cleaned by hand, from their history.
         assertEquals(sharedPage.toString(), html.select(".antispam-pages-to-clean-by-hand a").text());
         assertTrue(html.select(".antispam-pages-to-clean-by-hand a").attr("href").endsWith("?viewer=history"));
-        assertEquals(List.of("xwiki:XWiki.Spammer"),
+        assertEquals(List.of("xwiki:XWiki.Spammer", "xwiki:XWiki.Other", "xwiki:XWiki.Clean"),
             html.select("#antispamDeleteAuthors input[name=author]").eachAttr("value"));
         assertEquals("keywords", html.select("#antispamDeleteAuthors input[name=source]").attr("value"));
         verify(this.antiSpamScriptService, never()).purgeAuthors(any(), anyMap());
@@ -226,6 +240,13 @@ class DeleteAuthorsPageTest extends PageTest
         assertEquals("Some authors couldn't be deleted: see below.", html.select(".box.errormessage").text());
         assertEquals(List.of("User [" + SPECIAL_NAME + "] has been deleted, with their changes and their events.",
             "Failed to delete user [xwiki:XWiki.Other]."), html.select("#antispamDeleteResult li").eachText());
+    }
+
+    private void mockEventCount(SimpleEventQuery query, String user, long count) throws Exception
+    {
+        SimpleEventQuery userQuery = mock(SimpleEventQuery.class);
+        when(query.eq("user", user)).thenReturn(userQuery);
+        when(this.antiSpamScriptService.countEvents(userQuery)).thenReturn(count);
     }
 
     private void submit(String... authors)

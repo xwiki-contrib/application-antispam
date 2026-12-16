@@ -134,10 +134,22 @@ $escapetool.xml($logEvent.formattedMessage)&lt;/li&gt;
     &lt;div id="antispamAuthorsToDelete"&gt;
     #foreach ($authorReference in $authorReferences)
       #set ($authorChanges = $services.antispam.getChanges($authorReference, 500))
+      ## Their events, in all the wikis, as the deletion finds them.
+      #set ($eventQuery = $services.antispam.createEventQuery())
+      #set ($eventQuery = $eventQuery.eq('user', $services.model.serialize($authorReference, 'default')))
+      #set ($eventCount = $services.antispam.countEvents($eventQuery))
+      #if ($eventCount == 1)
+        #set ($eventText = ' and their 1 event in the activity stream')
+      #elseif ($eventCount &gt; 1)
+        #set ($eventText = " and their $eventCount events in the activity stream")
+      #else
+        #set ($eventText = '')
+      #end
       &lt;div class="antispam-author-to-delete"&gt;
         &lt;h2&gt;#if ($xwiki.exists($authorReference))&lt;a href="$escapetool.xml($xwiki.getURL($authorReference))"&gt;##
 $escapetool.xml("$authorReference")&lt;/a&gt;#{else}$escapetool.xml("$authorReference")#end&lt;/h2&gt;
-        &lt;p&gt;The user is deleted for good, with the history of their profile and their events.&lt;/p&gt;
+        &lt;p class="antispam-deleted-user"&gt;The user is deleted for good, with the history of their profile##
+$eventText.&lt;/p&gt;
         #if (!$authorChanges.cleanableDocuments.isEmpty())
           &lt;p&gt;Their changes to these pages are reverted, and the pages they created are deleted:&lt;/p&gt;
           &lt;ul class="antispam-cleanable-pages"&gt;
