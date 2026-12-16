@@ -92,6 +92,10 @@ class ScanPageTest extends PageTest
     {
         Document html = renderHTMLPage(SCAN_REFERENCE);
 
+        // The introduction says which spam isn't handled automatically.
+        assertTrue(html.selectFirst("p").text().contains("The authors of the spam found are disabled, unless they're "
+            + "protected or the spam was already in the page before their change (in which cases the spam is logged as "
+            + "to review)"), html.html());
         assertEquals("token", html.select("#scan input[name=form_token]").attr("value"));
         assertEquals("changes", html.select("#scan input[name=scope][checked]").attr("value"));
         // The scopes are a group of radio buttons, without a definition list missing its definitions.

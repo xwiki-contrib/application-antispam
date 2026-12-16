@@ -69,7 +69,8 @@ class SpamLogPageTest extends PageTest
         // A single paragraph, without any line break in the middle of a sentence.
         Element introduction = html.selectFirst("p");
         assertTrue(introduction.text().startsWith("The spam found when pages are saved, which is blocked, and by the "
-            + "scans of the existing pages. The entries To review are spam left in pages of protected users"),
+            + "scans of the existing pages. The entries To review are spam that a scan left in the page, since its "
+            + "author is protected or since the last change of the page didn't add it"),
             html.html());
         assertTrue(introduction.select("br").isEmpty(), introduction.html());
     }
