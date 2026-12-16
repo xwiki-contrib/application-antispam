@@ -47,8 +47,10 @@
 &lt;form id="antispamUserChanges" class="antispam-search" action="$escapetool.xml($doc.getURL())"&gt;
   &lt;div class="antispam-search-fields"&gt;
     &lt;label class="sr-only" for="antispamUser"&gt;User&lt;/label&gt;
+    ## The disabled users are suggested too: the spammers disabled by the checks are the ones whose changes to delete.
     &lt;input type="text" id="antispamUser" class="form-control suggest-users" name="user"
-      placeholder="A user, e.g. XWiki.jdoe" value="$escapetool.xml($changesUser)"/&gt;
+      placeholder="A user, e.g. XWiki.jdoe" value="$escapetool.xml($changesUser)"
+      data-include-inactive-users="true"/&gt;
     &lt;input type="hidden" name="findTab" value="user"/&gt;
     &lt;input type="submit" value="Find Changes" class="btn btn-primary"/&gt;
   &lt;/div&gt;
