@@ -46,6 +46,12 @@ class SpamLogEntryTest
         assertEquals(SpamLogEntry.Status.HANDLED, scanEntry.setUserDisabled(true).getStatus());
         assertFalse(scanEntry.isToReview());
         assertEquals(SpamLogEntry.Status.HANDLED, newEntry(SpamLogEntry.Source.SAVE).getStatus());
+
+        // Spam added by an earlier change than the one of the author, who isn't disabled, has to be reviewed too.
+        SpamLogEntry addedEarlierEntry = newEntry(SpamLogEntry.Source.SCAN).setAddedEarlier(true);
+        assertTrue(addedEarlierEntry.isAddedEarlier());
+        assertTrue(addedEarlierEntry.isToReview());
+        assertFalse(newEntry(SpamLogEntry.Source.SCAN).isAddedEarlier());
     }
 
     @Test

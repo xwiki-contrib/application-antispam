@@ -112,7 +112,12 @@ public class DefaultSpamScanNotifier implements SpamScanNotifier
             String page = entry.getDocumentReference().toString();
             text.append("* ").append(page).append(": ").append(getExternalURL(page)).append('\n');
             text.append("  by ").append(getAuthor(entry.getAuthorReference()))
-                .append(entry.isUserDisabled() ? ": the user has been disabled" : ": to review").append('\n');
+                .append(entry.isUserDisabled() ? ": the user has been disabled" : ": to review");
+            // The author of the entry made the last change of the page, which didn't add the spam.
+            if (entry.isAddedEarlier()) {
+                text.append(", the spam being already in the page before their change");
+            }
+            text.append('\n');
         }
         text.append("\nSee the spam log: ").append(getExternalURL(SPAM_LOG)).append('\n');
         return text.toString();

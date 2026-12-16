@@ -197,6 +197,22 @@ class SpamScanJobTest
     }
 
     @Test
+    void scanLogsTheSpamAddedBeforeTheLastChangeToReview() throws Exception
+    {
+        mockSearchResults(PAGE_REFERENCE);
+        // A legitimate user changed a page whose spam an earlier change added.
+        SpamLogEntry entry = mockSpam(this.page).setAddedEarlier(true);
+
+        runScan(null, false);
+
+        verify(this.model, never()).disableUser(any());
+        verify(this.spamLog).log(entry);
+        assertTrue(entry.isToReview());
+        assertLogs("Found spam in [xwiki:Space.Page], which needs a review since it was already there before the last "
+            + "change, made by [xwiki:XWiki.Author].", "Scanned [1] pages, found spam in [1] of them.");
+    }
+
+    @Test
     void scanLogsTheSpamOfDeletedUsersToReview() throws Exception
     {
         mockSearchResults(PAGE_REFERENCE);

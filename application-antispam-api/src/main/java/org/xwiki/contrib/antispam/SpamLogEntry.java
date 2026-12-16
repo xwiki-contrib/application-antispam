@@ -126,6 +126,8 @@ public class SpamLogEntry
 
     private boolean userDisabled;
 
+    private boolean addedEarlier;
+
     private Status status;
 
     private DocumentReference reviewerReference;
@@ -267,7 +269,8 @@ public class SpamLogEntry
     }
 
     /**
-     * @return {@code true} if the author has been disabled, {@code false} if they are protected (or the guest user)
+     * @return {@code true} if the author has been disabled, {@code false} if they are protected (or the guest user),
+     *         or if the spam was added by an earlier change than theirs (see {@link #isAddedEarlier()})
      */
     public boolean isUserDisabled()
     {
@@ -281,6 +284,33 @@ public class SpamLogEntry
     public SpamLogEntry setUserDisabled(boolean userDisabled)
     {
         this.userDisabled = userDisabled;
+        return this;
+    }
+
+    /**
+     * A scan checks the whole page, whose spam may have been added by an earlier change than the last one: the author
+     * of the entry, who made the last change, may then not be the author of the spam.
+     *
+     * @return {@code true} if the spam found by a scan was already in the page before the change of the author of the
+     *         entry, {@code false} if their change added it
+     * @since 1.15.0
+     */
+    @Unstable
+    public boolean isAddedEarlier()
+    {
+        return this.addedEarlier;
+    }
+
+    /**
+     * @param addedEarlier {@code true} if the spam was already in the page before the change of the author of the
+     *            entry
+     * @return this entry
+     * @since 1.15.0
+     */
+    @Unstable
+    public SpamLogEntry setAddedEarlier(boolean addedEarlier)
+    {
+        this.addedEarlier = addedEarlier;
         return this;
     }
 
