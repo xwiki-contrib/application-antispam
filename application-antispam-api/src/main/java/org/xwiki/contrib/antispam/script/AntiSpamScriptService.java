@@ -513,7 +513,7 @@ public class AntiSpamScriptService implements ScriptService
      * @return the number of users disabled as spammers for more than the passed number of days, protected users
      *         included
      * @throws AntiSpamException if the current author doesn't have Programming Rights or an error occurs
-     * @since 1.14.1
+     * @since 1.15.0
      */
     @Unstable
     @Programming
