@@ -173,12 +173,27 @@ public class AntiSpamHomePage extends ViewPage
      */
     public AntiSpamHomePage setOnlyNotReviewed(boolean onlyNotReviewed)
     {
-        WebElement checkbox = getDriver().findElementWithoutWaiting(By.id("onlyNotReviewed"));
-        if (checkbox.isSelected() == onlyNotReviewed) {
+        return setFilter("onlyNotReviewed", onlyNotReviewed);
+    }
+
+    /**
+     * @param hideKnownUsers {@code true} to hide the recent changes of the known users (e.g. the administrators)
+     * @return the home page, once reloaded with the filter applied
+     * @since 1.16.0
+     */
+    public AntiSpamHomePage setHideKnownUsers(boolean hideKnownUsers)
+    {
+        return setFilter("filterKnownUsers", hideKnownUsers);
+    }
+
+    private AntiSpamHomePage setFilter(String id, boolean checked)
+    {
+        WebElement checkbox = getDriver().findElementWithoutWaiting(By.id(id));
+        if (checkbox.isSelected() == checked) {
             return this;
         }
         // The filters are applied as soon as they are changed.
-        return submitEventsForm(By.id("onlyNotReviewed"));
+        return submitEventsForm(checkbox);
     }
 
     private AntiSpamHomePage submitEventsForm(By button)
