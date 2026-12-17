@@ -43,21 +43,78 @@
   {'forceSkinAction': true, 'language': $xcontext.locale}))
 #set ($discard = $xwiki.ssfx.use('uicomponents/suggest/xwiki.selectize.css', true))
 #set ($changesUser = "$!request.user")
+## The user whose changes to list: a user reference, or the URL of their profile page.
+#set ($userReference = $NULL)
+#set ($invalidProfileURL = false)
+#set ($fieldValue = $changesUser)
+#if ($changesUser.trim().toLowerCase().matches('^https?://.*'))
+  ## The URL of a page of the wiki (e.g. https://www.example.org/xwiki/bin/view/XWiki/jdoe) gives the user it
+  ## displays: its spaces and its name follow the action in the path. Its wiki is the one the path names for a subwiki
+  ## whose URLs are path based (e.g. .../wiki/dev/view/XWiki/jdoe), otherwise the one of the domain of the URL. A
+  ## trailing slash is ignored, since a profile is a terminal page.
+  #set ($profileURLPattern = $stringtool.join(['(?i)^https?://([^/?#:]+)(?::\d+)?(?:/[^?#]*?)?',
+    '/(?:bin|wiki/([^/?#]+))/(?:view|edit|viewrev|inline|get)/([^?#]+?)/*(?:[?#].*)?$'], ''))
+  #set ($profileURL = $regextool.find($changesUser.trim(), $profileURLPattern))
+  #if (!$profileURL.isEmpty())
+    #set ($profileHost = $profileURL.get(1).group)
+    #set ($profileWiki = "$!profileURL.get(2).group")
+    #if ($profileWiki == '')
+      #foreach ($wikiDescriptor in $services.wiki.getAll())
+        #foreach ($alias in $wikiDescriptor.aliases)
+          #if ($profileWiki == '' &amp;&amp; $profileHost.equalsIgnoreCase($alias))
+            #set ($profileWiki = $wikiDescriptor.id)
+          #end
+        #end
+      #end
+    #end
+    #if ($profileWiki == '' &amp;&amp; $profileHost.equalsIgnoreCase($request.serverName))
+      #set ($profileWiki = $xcontext.wikiId)
+    #end
+    ## The names in the path, decoded, without the empty ones (e.g. of a double slash).
+    #set ($profileSpaces = [])
+    #foreach ($segment in $profileURL.get(3).group.split('/'))
+      #if ($segment.matches('.*%(?![0-9A-Fa-f]{2}).*'))
+        #set ($profileWiki = '')
+      #elseif ($segment != '')
+        #set ($discard = $profileSpaces.add($escapetool.unurl($segment)))
+      #end
+    #end
+    #if ($profileWiki != '' &amp;&amp; !$profileSpaces.isEmpty())
+      ## A single name is a space, displayed by its home page.
+      #set ($profileName = 'WebHome')
+      #if ($profileSpaces.size() &gt; 1)
+        #set ($profileName = $profileSpaces.remove($mathtool.sub($profileSpaces.size(), 1)))
+      #end
+      #set ($userReference = $services.model.createDocumentReference($profileWiki, $profileSpaces, $profileName))
+    #end
+  #end
+  #set ($invalidProfileURL = !$userReference)
+  ## The user field suggests users from their references and displays a URL as a user named after its last dot: show
+  ## the user found instead, or nothing (the message quotes the URL).
+  #set ($fieldValue = '')
+  #if ($userReference)
+    #set ($fieldValue = $services.model.serialize($userReference, 'default'))
+  #end
+#elseif ($changesUser != '')
+  #set ($userReference = $services.model.resolveDocument($changesUser, 'user'))
+#end
 {{html}}
 &lt;form id="antispamUserChanges" class="antispam-search" action="$escapetool.xml($doc.getURL())"&gt;
   &lt;div class="antispam-search-fields"&gt;
     &lt;label class="sr-only" for="antispamUser"&gt;User&lt;/label&gt;
     ## The disabled users are suggested too: the spammers disabled by the checks are the ones whose changes to delete.
     &lt;input type="text" id="antispamUser" class="form-control suggest-users" name="user"
-      placeholder="A user, e.g. XWiki.jdoe" value="$escapetool.xml($changesUser)"
+      placeholder="A user, e.g. XWiki.jdoe, or the URL of their profile" value="$escapetool.xml($fieldValue)"
       data-include-inactive-users="true"/&gt;
     &lt;input type="hidden" name="findTab" value="user"/&gt;
     &lt;input type="submit" value="Find Changes" class="btn btn-primary"/&gt;
   &lt;/div&gt;
   &lt;p class="xHint"&gt;Lists the changes of the user, so that you can delete the user with their changes.&lt;/p&gt;
 &lt;/form&gt;
-#if ($changesUser != '')
-  #set ($userReference = $services.model.resolveDocument($changesUser, 'user'))
+#if ($invalidProfileURL)
+  &lt;p id="antispamInvalidProfileURL" class="box errormessage"&gt;$escapetool.xml($changesUser.trim()) isn't the URL of a page
+    of this wiki: copy it from the address bar of the profile of the user, or type the reference of the user (e.g. XWiki.jdoe).&lt;/p&gt;
+#elseif ($userReference)
   #set ($serializedUser = $services.model.serialize($userReference, 'default'))
   #set ($isProtected = $services.antispam.isProtectedUser($userReference, $doc.documentReference))
   #set ($userChanges = $services.antispam.getChanges($userReference, 500))
@@ -114,7 +171,7 @@ $escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&
 #end
 {{/html}}
 
-#if ($changesUser != '')
+#if ($userReference)
 {{liveData id="antispamUserEvents" source="antispamEvents" sourceParameters="user=$escapetool.url($serializedUser)" properties="date,page,type,wiki" limit="15"/}}
 
 {{html}}&lt;h4&gt;Spam log entries&lt;/h4&gt;&lt;p class="xHint"&gt;Kept when the user is deleted: they record the spam found.&lt;/p&gt;{{/html}}

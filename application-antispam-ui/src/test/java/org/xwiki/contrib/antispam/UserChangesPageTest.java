@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.antispam;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -26,10 +27,14 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.xwiki.contrib.antispam.script.AntiSpamScriptService;
 import org.xwiki.csrf.script.CSRFTokenScriptService;
 import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.wiki.descriptor.WikiDescriptor;
 import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.script.ModelScriptService;
 import org.xwiki.script.service.ScriptService;
@@ -79,9 +84,14 @@ class UserChangesPageTest extends PageTest
         this.antiSpamScriptService = mock(AntiSpamScriptService.class);
         this.componentManager.registerComponent(ScriptService.class, "antispam", this.antiSpamScriptService);
         when(this.antiSpamScriptService.createEventQuery()).thenAnswer(invocation -> new SimpleEventQuery());
+        // No change by default, as the service answers for a user who changed nothing.
+        when(this.antiSpamScriptService.getChanges(any(), any(Integer.class)))
+            .thenReturn(new AuthorChanges(Set.of(), Set.of()));
         CSRFTokenScriptService csrfScriptService = mock(CSRFTokenScriptService.class);
         this.componentManager.registerComponent(ScriptService.class, "csrf", csrfScriptService);
         when(csrfScriptService.getToken()).thenReturn("token");
+        // The domain of the wiki, which the URLs of its pages use.
+        this.stubRequest.setServerName("localhost");
 
         loadPage(USER_CHANGES_REFERENCE);
     }
@@ -145,6 +155,92 @@ class UserChangesPageTest extends PageTest
         assertEquals(user.toString(), spamLogFilter.at("/constraints/0/value").asText());
         assertFalse(spamLog.contains("{{"), spamLog);
         assertTrue(html.select("#antispamUserNotFound").isEmpty(), html.html());
+    }
+
+    @Test
+    void displayTheChangesOfAUserFromTheURLOfTheirProfile() throws Exception
+    {
+        DocumentReference user = createUser("Spammer 1.0");
+        DocumentReference spamPage = createDocument("Sandbox", "Spam");
+        when(this.antiSpamScriptService.getChanges(user, 500))
+            .thenReturn(new AuthorChanges(Set.of(spamPage), Set.of()));
+        // The URL of the profile on the domain of the wiki, with its query string and anchor.
+        this.stubRequest.put("user", " HTTP://localhost:8080/xwiki/bin/view/XWiki/Spammer%201.0?viewer=history#top ");
+
+        Document html = renderHTMLPage(USER_CHANGES_REFERENCE);
+
+        assertEquals(user.toString(), html.select("#antispamUserChangesResult h3 a").text());
+        assertEquals(spamPage.toString(), html.select("#antispamUserCleanablePages a").text());
+        assertEquals(user.toString(), html.select("#antispamDeleteUser input[name=author]").attr("value"));
+        // The field shows the user found, not the URL.
+        assertEquals(user.toString(), html.select("#antispamUser").attr("value"));
+    }
+
+    @Test
+    void displayTheChangesOfAUserFromTheURLOfTheirProfileInASubwiki() throws Exception
+    {
+        // The wiki named by the path, whose users don't exist here.
+        this.stubRequest.put("user", "http://localhost:8080/xwiki/wiki/dev/view/XWiki/jdoe/");
+
+        Document html = renderHTMLPage(USER_CHANGES_REFERENCE);
+
+        verify(this.antiSpamScriptService).getChanges(new DocumentReference("dev", "XWiki", "jdoe"), 500);
+        assertEquals("dev:XWiki.jdoe", html.select("#antispamUserChangesResult h3").text());
+        assertEquals("dev:XWiki.jdoe", html.select("#antispamUser").attr("value"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        // Another action, a double slash and a trailing slash.
+        "http://localhost/xwiki/bin/edit/XWiki//jdoe/, xwiki:XWiki.jdoe",
+        // A nested space, and an encoded slash, which stays in the name.
+        "https://localhost/bin/view/Users/Team/a%2Fb, xwiki:Users.Team.a/b",
+        // A single name is a space, displayed by its home page.
+        "http://localhost/xwiki/bin/view/Sandbox, xwiki:Sandbox.WebHome"
+    })
+    void displayTheChangesOfThePageOfAURL(String url, String expectedReference) throws Exception
+    {
+        this.stubRequest.put("user", url);
+
+        Document html = renderHTMLPage(USER_CHANGES_REFERENCE);
+
+        assertEquals(expectedReference, html.select("#antispamUserChangesResult h3").text());
+        assertTrue(html.select("#antispamInvalidProfileURL").isEmpty(), html.html());
+    }
+
+    @Test
+    void displayTheChangesOfAUserFromTheURLOfTheirProfileInASubwikiWithItsOwnDomain() throws Exception
+    {
+        this.componentManager.registerComponent(ScriptService.class, "wiki", new WikiScriptServiceStub());
+        this.stubRequest.put("user", "https://Dev.Example.org/xwiki/bin/view/XWiki/jdoe");
+
+        Document html = renderHTMLPage(USER_CHANGES_REFERENCE);
+
+        assertEquals("dev:XWiki.jdoe", html.select("#antispamUserChangesResult h3").text());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // The domain of another wiki or site.
+        "https://www.example.org/xwiki/bin/view/XWiki/jdoe",
+        // A malformed encoding.
+        "http://localhost/xwiki/bin/view/XWiki/100%",
+        // Not the URL of a page.
+        "http://localhost/xwiki/rest/wikis/xwiki",
+        // Markup, displayed as text.
+        "http://localhost/\"/><b>x</b>{{/html}}"
+    })
+    void refuseTheURLsThatAreNotOfAPageOfTheWiki(String url) throws Exception
+    {
+        this.stubRequest.put("user", url);
+
+        Document html = renderHTMLPage(USER_CHANGES_REFERENCE);
+
+        assertEquals(url + " isn't the URL of a page of this wiki: copy it from the address bar of the profile of the "
+            + "user, or type the reference of the user (e.g. XWiki.jdoe).", html.select("#antispamInvalidProfileURL").text());
+        assertEquals("", html.select("#antispamUser").attr("value"));
+        assertTrue(html.select("#antispamUserChangesResult, .test-livedata").isEmpty(), html.html());
+        verify(this.antiSpamScriptService, never()).getChanges(any(), any(Integer.class));
     }
 
     @Test
@@ -241,5 +337,19 @@ class UserChangesPageTest extends PageTest
         DocumentReference reference = new DocumentReference("xwiki", space, name);
         this.xwiki.saveDocument(new XWikiDocument(reference), this.context);
         return reference;
+    }
+
+    /**
+     * The wiki script service, listing a subwiki with its own domain.
+     */
+    public static class WikiScriptServiceStub implements ScriptService
+    {
+        /**
+         * @return the descriptors of the wikis
+         */
+        public Collection<WikiDescriptor> getAll()
+        {
+            return List.of(new WikiDescriptor("xwiki", "localhost"), new WikiDescriptor("dev", "dev.example.org"));
+        }
     }
 }
