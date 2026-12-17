@@ -92,6 +92,8 @@ class UserChangesPageTest extends PageTest
         Document html = renderHTMLPage(USER_CHANGES_REFERENCE);
 
         assertEquals(1, html.select("form#antispamUserChanges input.suggest-users[name=user]").size(), html.html());
+        // The disabled users are suggested too, since the spammers are disabled.
+        assertEquals("true", html.select("#antispamUser").attr("data-include-inactive-users"), html.html());
         assertTrue(html.select("#antispamUserChangesResult, .test-livedata").isEmpty(), html.html());
         verify(this.antiSpamScriptService, never()).getChanges(any(), any(Integer.class));
     }
