@@ -107,6 +107,7 @@ class SpamLogPageTest extends PageTest
         // As the statistics of the home page count them.
         this.stubRequest.put("source", "save");
         this.stubRequest.put("since", "1797000000000");
+        long renderingTime = System.currentTimeMillis();
 
         String filters = getFilters();
 
@@ -116,7 +117,7 @@ class SpamLogPageTest extends PageTest
             .split("/");
         assertEquals(1797000000000L, OffsetDateTime.parse(range[0]).toInstant().toEpochMilli());
         // The range includes the entries saved during the current second.
-        assertTrue(OffsetDateTime.parse(range[1]).toInstant().toEpochMilli() > System.currentTimeMillis(), filters);
+        assertTrue(OffsetDateTime.parse(range[1]).toInstant().toEpochMilli() > renderingTime, filters);
     }
 
     @Test
