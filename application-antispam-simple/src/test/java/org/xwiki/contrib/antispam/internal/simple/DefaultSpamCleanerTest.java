@@ -161,6 +161,11 @@ class DefaultSpamCleanerTest
      */
     private final Map<String, Set<String>> changedAfterwards = new HashMap<>();
 
+    /**
+     * The pages holding revisions of other users than the author, by wiki.
+     */
+    private final Map<String, Set<String>> otherAuthors = new HashMap<>();
+
     private final List<List<String>> boundAuthors = new ArrayList<>();
 
     @BeforeEach
@@ -169,9 +174,11 @@ class DefaultSpamCleanerTest
         this.query = mock(Query.class);
         when(this.queryManager.createQuery(any(), eq(Query.XWQL))).thenReturn(this.query);
         when(this.queryManager.createQuery(startsWith("select distinct doc.fullName, doc.language from XWikiDocument"),
-            eq(Query.HQL))).then(invocation -> mockRevisionQuery(false));
+            eq(Query.HQL))).then(invocation -> mockRevisionQuery(null));
         when(this.queryManager.createQuery(contains("other.date >= rcs.date"), eq(Query.HQL)))
-            .then(invocation -> mockRevisionQuery(true));
+            .then(invocation -> mockRevisionQuery(this.changedAfterwards));
+        when(this.queryManager.createQuery(contains("XWikiRCSNodeInfo other where other.id.docId"), eq(Query.HQL)))
+            .then(invocation -> mockRevisionQuery(this.otherAuthors));
         when(this.wikiDescriptorManager.getAllIds()).thenReturn(List.of("xwiki", "subwiki"));
         // The pages are in the Main space, unless their full name says otherwise.
         when(this.currentReferenceResolver.resolve(any(), any())).then(invocation -> {
@@ -390,6 +397,9 @@ class DefaultSpamCleanerTest
         this.changedAfterwards.put("xwiki", Set.of("Shared"));
         // They changed a translation, whose revisions are cleaned by hand.
         addRevision("xwiki", "Translated", "fr");
+        // Someone else changed a page before them: it's reverted, not deleted.
+        addRevision("xwiki", "Reverted", "");
+        this.otherAuthors.put("xwiki", Set.of("Shared", "Reverted"));
         // Pages found without their revisions (e.g. deleted): only cleanable when they changed them last.
         DocumentReference lastChangedReference = new DocumentReference("xwiki", "Main", "LastChanged");
         DocumentReference otherReference = new DocumentReference("xwiki", "Main", "ChangedByOther");
@@ -397,6 +407,11 @@ class DefaultSpamCleanerTest
         mockDocument(xwiki, xcontext, lastChangedReference, INACTIVE_REFERENCE);
         mockDocument(xwiki, xcontext, otherReference, CONTRIBUTOR_REFERENCE);
         mockDocument(xwiki, xcontext, eventReference, INACTIVE_REFERENCE);
+        // The last change of the page found by its event isn't their only revision: it's reverted.
+        XWikiCriteriaService criteriaService = mock(XWikiCriteriaService.class, RETURNS_DEEP_STUBS);
+        when(xwiki.getCriteriaService(xcontext)).thenReturn(criteriaService);
+        when(xwiki.getDocument(eventReference, xcontext).getRevisions(any(), eq(xcontext)))
+            .thenReturn(List.of("1.1", "2.1"));
         mockDocumentsForAuthor(INACTIVE_REFERENCE, lastChangedReference, otherReference);
         Event event = mock(Event.class);
         when(event.getDocument()).thenReturn(eventReference);
@@ -406,8 +421,14 @@ class DefaultSpamCleanerTest
 
         AuthorChanges changes = this.cleaner.getChanges(INACTIVE_REFERENCE, 500);
 
+        DocumentReference revertedReference = new DocumentReference("xwiki", "Main", "Reverted");
         assertEquals(Set.of(new DocumentReference("xwiki", "Main", "Clean"), new DocumentReference("subwiki", "Main",
-            "Sub"), lastChangedReference, eventReference), changes.getCleanableDocuments());
+            "Sub"), revertedReference, lastChangedReference, eventReference), changes.getCleanableDocuments());
+        // The pages holding only their changes are deleted, the others are reverted.
+        assertEquals(Set.of(new DocumentReference("xwiki", "Main", "Clean"), new DocumentReference("subwiki", "Main",
+            "Sub"), lastChangedReference), changes.getDeletableDocuments());
+        assertEquals(Set.of(revertedReference, eventReference), changes.getRevertableDocuments());
+        assertFalse(changes.isLimitReached());
         assertEquals(Set.of(new DocumentReference("xwiki", "Main", "Shared"),
             new DocumentReference("xwiki", "Main", "Translated"), otherReference),
             changes.getDocumentsChangedAfterwards());
@@ -430,6 +451,43 @@ class DefaultSpamCleanerTest
         // Both pages have been changed by someone else, even if only one of them is returned.
         assertTrue(changes.getCleanableDocuments().isEmpty());
         assertEquals(1, changes.getDocumentsChangedAfterwards().size());
+        // The other page isn't listed.
+        assertTrue(changes.isLimitReached());
+    }
+
+    @Test
+    void getChangesReportsTheLimitWhenTheProfileTakesAResult() throws Exception
+    {
+        mockXWiki(INACTIVE_REFERENCE);
+        mockDocumentsForAuthor();
+        // Their profile and a page fill the revisions looked for, one more than asked, so a third page is left out.
+        addRevision("xwiki", "XWiki.Inactive", "");
+        addRevision("xwiki", "Listed", "");
+        addRevision("xwiki", "LeftOut", "");
+
+        AuthorChanges changes = this.cleaner.getChanges(INACTIVE_REFERENCE, 1);
+
+        assertEquals(Set.of(new DocumentReference("xwiki", "Main", "Listed")), changes.getCleanableDocuments());
+        assertTrue(changes.isLimitReached());
+    }
+
+    @Test
+    void getChangesReportsTheLimitWhenTranslationsTakeResults() throws Exception
+    {
+        mockXWiki(INACTIVE_REFERENCE);
+        mockDocumentsForAuthor();
+        // A page and its translation fill the revisions looked for: the next page is left out.
+        addRevision("xwiki", "Translated", "fr");
+        addRevision("xwiki", "Translated", "");
+        addRevision("xwiki", "Listed", "");
+        addRevision("xwiki", "LeftOut", "");
+
+        AuthorChanges changes = this.cleaner.getChanges(INACTIVE_REFERENCE, 2);
+
+        assertEquals(Set.of(new DocumentReference("xwiki", "Main", "Listed")), changes.getCleanableDocuments());
+        assertEquals(Set.of(new DocumentReference("xwiki", "Main", "Translated")),
+            changes.getDocumentsChangedAfterwards());
+        assertTrue(changes.isLimitReached());
     }
 
     @Test
@@ -479,10 +537,10 @@ class DefaultSpamCleanerTest
     }
 
     /**
-     * A query on the revisions, answering from {@link #revisions} and {@link #changedAfterwards}, honoring the wiki,
-     * the limit and the pages it's given.
+     * A query on the revisions, answering from {@link #revisions}, or from the given pages by wiki (e.g.
+     * {@link #changedAfterwards}), honoring the wiki, the limit and the pages it's given.
      */
-    private Query mockRevisionQuery(boolean afterwards) throws QueryException
+    private Query mockRevisionQuery(Map<String, Set<String>> pagesByWiki) throws QueryException
     {
         Query revisionQuery = mock(Query.class);
         String[] wiki = new String[1];
@@ -506,8 +564,8 @@ class DefaultSpamCleanerTest
         });
         when(revisionQuery.execute()).then(invocation -> {
             Stream<Object> results;
-            if (afterwards) {
-                results = pages.stream().filter(this.changedAfterwards.getOrDefault(wiki[0], Set.of())::contains);
+            if (pagesByWiki != null) {
+                results = pages.stream().filter(pagesByWiki.getOrDefault(wiki[0], Set.of())::contains);
             } else {
                 results = this.revisions.getOrDefault(wiki[0], List.of()).stream().map(Object.class::cast);
             }

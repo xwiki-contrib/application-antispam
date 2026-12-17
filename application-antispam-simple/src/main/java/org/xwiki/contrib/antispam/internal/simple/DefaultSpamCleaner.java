@@ -131,6 +131,17 @@ public class DefaultSpamCleaner implements SpamCleaner
         + "and doc.fullName in (:pages) and rcs.author in (:authors) and other.author not in (:authors) "
         + "and other.date >= rcs.date";
 
+    /**
+     * Among the given pages, the ones holding a revision of someone else than the author: removing the revisions of
+     * the author reverts them instead of deleting them. The revisions of the translations of a page count too, since
+     * they share its full name.
+     */
+    private static final String OTHER_AUTHORS_QUERY = "select distinct doc.fullName from XWikiDocument doc, "
+        + "XWikiRCSNodeInfo other where other.id.docId = doc.id and doc.fullName in (:pages) "
+        + "and other.author not in (:authors)";
+
+    private static final String PAGES_PARAMETER = "pages";
+
     @Inject
     private QueryManager queryManager;
 
@@ -363,8 +374,12 @@ public class DefaultSpamCleaner implements SpamCleaner
         int queryLimit = limit + 1;
         Set<DocumentReference> changedDocuments = new TreeSet<>();
         Set<DocumentReference> documentsChangedAfterwards = new TreeSet<>();
+        Set<DocumentReference> deletableDocuments = new TreeSet<>();
+        // Whether a source returned as many results as asked, so that it may have left some pages out.
+        boolean sourceFull = false;
         try {
             Set<DocumentReference> documentsWithRevisions = new TreeSet<>();
+            Set<DocumentReference> documentsWithOtherAuthors = new TreeSet<>();
             for (String wiki : this.wikiDescriptorManager.getAllIds()) {
                 // The revision authors are serialized relatively to the wiki of the page.
                 List<String> authors = new ArrayList<>();
@@ -372,22 +387,33 @@ public class DefaultSpamCleaner implements SpamCleaner
                 if (wiki.equals(authorReference.getWikiReference().getName())) {
                     authors.add(this.compactWikiSerializer.serialize(authorReference, authorReference));
                 }
-                getRevisionChanges(wiki, authors, queryLimit, documentsWithRevisions, documentsChangedAfterwards);
+                sourceFull |= getRevisionChanges(wiki, authors, queryLimit, documentsWithRevisions,
+                    documentsChangedAfterwards, documentsWithOtherAuthors);
             }
             changedDocuments.addAll(documentsWithRevisions);
+            // Removing all the revisions of a page deletes it.
+            documentsWithRevisions.stream().filter(reference -> !documentsWithOtherAuthors.contains(reference))
+                .forEach(deletableDocuments::add);
             // The pages they created or changed last, and the pages of their events, in case the revisions are gone.
             Set<DocumentReference> documentsWithoutRevisions = new TreeSet<>();
-            documentsWithoutRevisions.addAll(getDocumentsForAuthor(authorReference, queryLimit, 0));
-            documentsWithoutRevisions.addAll(getEventDocuments(authorReference, queryLimit));
+            Set<DocumentReference> authoredDocuments = getDocumentsForAuthor(authorReference, queryLimit, 0);
+            documentsWithoutRevisions.addAll(authoredDocuments);
+            sourceFull |= authoredDocuments.size() >= queryLimit;
+            sourceFull |= getEventDocuments(authorReference, queryLimit, documentsWithoutRevisions) >= queryLimit;
             documentsWithoutRevisions.removeAll(documentsWithRevisions);
             XWikiContext xcontext = this.contextProvider.get();
             for (DocumentReference documentReference : documentsWithoutRevisions) {
                 XWikiDocument document = xcontext.getWiki().getDocument(documentReference, xcontext);
                 if (!document.isNew()) {
                     changedDocuments.add(documentReference);
-                    // Without their revisions, only the pages they changed last can be cleaned.
+                    // Without their revisions, only the pages they changed last can be cleaned, which deletes the
+                    // pages without any other revision, as cleanDocument does. A page whose revisions were left out
+                    // by the limit of the revisions query is counted as reverted even if all its revisions are theirs,
+                    // in which case cleaning it deletes it: the limit is reported then.
                     if (!authorReference.equals(document.getAuthorReference())) {
                         documentsChangedAfterwards.add(documentReference);
+                    } else if (!hasSeveralRevisions(document, xcontext.getWiki(), xcontext)) {
+                        deletableDocuments.add(documentReference);
                     }
                 }
             }
@@ -398,16 +424,23 @@ public class DefaultSpamCleaner implements SpamCleaner
         changedDocuments.remove(authorReference);
         documentsChangedAfterwards.remove(authorReference);
         changedDocuments.removeAll(documentsChangedAfterwards);
-        return new AuthorChanges(limit(changedDocuments, limit), limit(documentsChangedAfterwards, limit));
+        // Some pages may be left out when a source returned as many results as asked (each source looks for one more
+        // than asked, since the profile is found too, but the translations of a page take results too), or when more
+        // pages than asked are found.
+        boolean limitReached =
+            sourceFull || changedDocuments.size() > limit || documentsChangedAfterwards.size() > limit;
+        return new AuthorChanges(limit(changedDocuments, limit), deletableDocuments,
+            limit(documentsChangedAfterwards, limit), limitReached);
     }
 
     /**
-     * Find the pages of a wiki holding revisions of the author, and among them the ones that someone else changed
-     * afterwards. The translations are counted as changed afterwards, their revisions being cleaned by hand.
+     * Find the pages of a wiki holding revisions of the author, among them the ones that someone else changed
+     * afterwards, and the ones holding revisions of someone else. The translations are counted as changed afterwards,
+     * their revisions being cleaned by hand.
      */
-    private void getRevisionChanges(String wiki, List<String> authors, int limit,
-        Set<DocumentReference> documentsWithRevisions, Set<DocumentReference> documentsChangedAfterwards)
-        throws QueryException
+    private boolean getRevisionChanges(String wiki, List<String> authors, int limit,
+        Set<DocumentReference> documentsWithRevisions, Set<DocumentReference> documentsChangedAfterwards,
+        Set<DocumentReference> documentsWithOtherAuthors) throws QueryException
     {
         Query query = this.queryManager.createQuery(REVISIONS_QUERY, Query.HQL);
         query.setWiki(wiki);
@@ -415,7 +448,8 @@ public class DefaultSpamCleaner implements SpamCleaner
         query.setLimit(limit);
         WikiReference wikiReference = new WikiReference(wiki);
         Set<String> pages = new HashSet<>();
-        for (Object[] row : query.<Object[]>execute()) {
+        List<Object[]> rows = query.execute();
+        for (Object[] row : rows) {
             String fullName = (String) row[0];
             pages.add(fullName);
             DocumentReference documentReference = this.currentDocumentReferenceResolver.resolve(fullName,
@@ -429,11 +463,19 @@ public class DefaultSpamCleaner implements SpamCleaner
             Query afterwardsQuery = this.queryManager.createQuery(CHANGED_AFTERWARDS_QUERY, Query.HQL);
             afterwardsQuery.setWiki(wiki);
             afterwardsQuery.bindValue(AUTHORS_PARAMETER, authors);
-            afterwardsQuery.bindValue("pages", new ArrayList<>(pages));
+            afterwardsQuery.bindValue(PAGES_PARAMETER, new ArrayList<>(pages));
             for (String fullName : afterwardsQuery.<String>execute()) {
                 documentsChangedAfterwards.add(this.currentDocumentReferenceResolver.resolve(fullName, wikiReference));
             }
+            Query otherAuthorsQuery = this.queryManager.createQuery(OTHER_AUTHORS_QUERY, Query.HQL);
+            otherAuthorsQuery.setWiki(wiki);
+            otherAuthorsQuery.bindValue(AUTHORS_PARAMETER, authors);
+            otherAuthorsQuery.bindValue(PAGES_PARAMETER, new ArrayList<>(pages));
+            for (String fullName : otherAuthorsQuery.<String>execute()) {
+                documentsWithOtherAuthors.add(this.currentDocumentReferenceResolver.resolve(fullName, wikiReference));
+            }
         }
+        return rows.size() >= limit;
     }
 
     private Set<DocumentReference> limit(Set<DocumentReference> references, int limit)
@@ -441,18 +483,23 @@ public class DefaultSpamCleaner implements SpamCleaner
         return references.stream().limit(limit).collect(Collectors.toCollection(TreeSet::new));
     }
 
-    private Set<DocumentReference> getEventDocuments(DocumentReference authorReference, int limit)
+    /**
+     * Add the pages of the events of the author to the given set.
+     *
+     * @return the number of events found
+     */
+    private int getEventDocuments(DocumentReference authorReference, int limit, Set<DocumentReference> references)
         throws AntiSpamException
     {
-        Set<DocumentReference> references = new TreeSet<>();
         SimpleEventQuery query = new SimpleEventQuery(0, limit);
         query.eq(Event.FIELD_USER, this.entityReferenceSerializer.serialize(authorReference));
         try (EventSearchResult result = this.eventStore.search(query)) {
-            result.stream().map(Event::getDocument).filter(Objects::nonNull).forEach(references::add);
+            List<Event> events = result.stream().toList();
+            events.stream().map(Event::getDocument).filter(Objects::nonNull).forEach(references::add);
+            return events.size();
         } catch (Exception e) {
             throw new AntiSpamException(String.format("Failed to find the events of [%s]", authorReference), e);
         }
-        return references;
     }
 
     @Override

@@ -130,38 +130,62 @@ $escapetool.xml($logEvent.formattedMessage)&lt;/li&gt;
       &lt;/ul&gt;
     &lt;/div&gt;
   #end
+  #if ($authorReferences.size() &gt; 1)
+    ## What is listed for each author ignores the other authors, while they are deleted one after the other.
+    &lt;p id="antispamSeveralAuthors" class="box infomessage"&gt;The changes of each author are listed as if they were deleted
+      alone. A page changed by several of these authors can end up deleted or reverted depending on the order in which
+      they are deleted: check these pages once the deletion is done.&lt;/p&gt;
+  #end
   #if (!$authorReferences.isEmpty())
-    &lt;div id="antispamAuthorsToDelete"&gt;
     #foreach ($authorReference in $authorReferences)
+      #set ($serializedAuthor = $services.model.serialize($authorReference, 'default'))
       #set ($authorChanges = $services.antispam.getChanges($authorReference, 500))
       ## Their events, in all the wikis, as the deletion finds them.
       #set ($eventQuery = $services.antispam.createEventQuery())
-      #set ($eventQuery = $eventQuery.eq('user', $services.model.serialize($authorReference, 'default')))
+      #set ($eventQuery = $eventQuery.eq('user', $serializedAuthor))
       #set ($eventCount = $services.antispam.countEvents($eventQuery))
-      #if ($eventCount == 1)
-        #set ($eventText = ' and their 1 event in the activity stream')
-      #elseif ($eventCount &gt; 1)
-        #set ($eventText = " and their $eventCount events in the activity stream")
-      #else
-        #set ($eventText = '')
-      #end
+      #set ($authorDocument = $xwiki.getDocument($authorReference))
       &lt;div class="antispam-author-to-delete"&gt;
-        &lt;h2&gt;#if ($xwiki.exists($authorReference))&lt;a href="$escapetool.xml($xwiki.getURL($authorReference))"&gt;##
-$escapetool.xml("$authorReference")&lt;/a&gt;#{else}$escapetool.xml("$authorReference")#end&lt;/h2&gt;
-        &lt;p class="antispam-deleted-user"&gt;The user is deleted for good, with the history of their profile##
-$eventText.&lt;/p&gt;
-        #if (!$authorChanges.cleanableDocuments.isEmpty())
-          &lt;p&gt;Their changes to these pages are reverted, and the pages they created are deleted:&lt;/p&gt;
-          &lt;ul class="antispam-cleanable-pages"&gt;
-          #foreach ($documentReference in $authorChanges.cleanableDocuments)
+        &lt;h2&gt;#if (!$authorDocument.isNew())&lt;a href="$escapetool.xml($xwiki.getURL($authorReference))"&gt;##
+$escapetool.xml($serializedAuthor)&lt;/a&gt;#{else}$escapetool.xml($serializedAuthor)#end&lt;/h2&gt;
+        #if ($authorChanges.limitReached)
+          &lt;div class="box warningmessage antispam-limit-reached"&gt;This author changed more pages than can be listed:
+            only the ones listed below are cleaned. Once the deletion is done, find the changes of this user again to
+            delete the others.&lt;/div&gt;
+        #end
+        &lt;h3&gt;User profile&lt;/h3&gt;
+        #if ($authorDocument.isNew())
+          &lt;p class="antispam-deleted-user"&gt;The profile doesn't exist anymore.&lt;/p&gt;
+        #else
+          #set ($revisionCount = $authorDocument.getRevisions().size())
+          &lt;p class="antispam-deleted-user"&gt;Deleted for good, with its history##
+#if ($revisionCount == 1) (1 revision)#elseif ($revisionCount &gt; 1) ($revisionCount revisions)#end.&lt;/p&gt;
+        #end
+        #if (!$authorChanges.deletableDocuments.isEmpty())
+          &lt;h3&gt;Pages deleted ($authorChanges.deletableDocuments.size())&lt;/h3&gt;
+          &lt;p&gt;They only hold changes of this author.&lt;/p&gt;
+          &lt;ul class="antispam-cleanable-pages antispam-deleted-pages"&gt;
+          #foreach ($documentReference in $authorChanges.deletableDocuments)
+            &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentReference))"&gt;##
+$escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&gt;&lt;/li&gt;
+          #end
+          &lt;/ul&gt;
+        #end
+        #if (!$authorChanges.revertableDocuments.isEmpty())
+          &lt;h3&gt;Pages reverted ($authorChanges.revertableDocuments.size())&lt;/h3&gt;
+          &lt;p&gt;The changes of this author are removed from their history: the pages go back to their version before
+            these changes.&lt;/p&gt;
+          &lt;ul class="antispam-cleanable-pages antispam-reverted-pages"&gt;
+          #foreach ($documentReference in $authorChanges.revertableDocuments)
             &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentReference))"&gt;##
 $escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&gt;&lt;/li&gt;
           #end
           &lt;/ul&gt;
         #end
         #if (!$authorChanges.documentsChangedAfterwards.isEmpty())
-          &lt;p&gt;These pages, changed afterwards by someone else, are kept as they are: clean them by hand from their
-            history.&lt;/p&gt;
+          &lt;h3&gt;Pages kept, to clean by hand ($authorChanges.documentsChangedAfterwards.size())&lt;/h3&gt;
+          &lt;p&gt;Someone else changed them after this author, so they are kept as they are: remove the changes of this
+            author from their history by hand.&lt;/p&gt;
           &lt;ul class="antispam-pages-to-clean-by-hand"&gt;
           #foreach ($documentReference in $authorChanges.documentsChangedAfterwards)
             &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentReference, 'view', 'viewer=history'))"&gt;##
@@ -169,9 +193,20 @@ $escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&
           #end
           &lt;/ul&gt;
         #end
+        &lt;h3 class="antispam-deleted-events"&gt;Events ($eventCount)&lt;/h3&gt;
+        #if ($eventCount == 0)
+          &lt;p class="noitems"&gt;No event in the activity stream.&lt;/p&gt;
+        #end
       &lt;/div&gt;
+      #if ($eventCount &gt; 0)
+        ## The events, displayed by a Live Data, which cannot be inside the HTML macro.
+{{/html}}
+
+{{liveData id="antispamAuthorEvents$foreach.count" source="antispamEvents" sourceParameters="user=$escapetool.url($serializedAuthor)" properties="date,page,type,wiki" limit="10"/}}
+
+{{html}}
+      #end
     #end
-    &lt;/div&gt;
     &lt;form id="antispamDeleteAuthors" class="antispam-actions" method="post"
       action="$escapetool.xml($doc.getURL())"&gt;
       #foreach ($authorReference in $authorReferences)

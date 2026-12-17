@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.jsoup.nodes.Document;
+import org.jsoup.select.Elements;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.container.servlet.HttpServletResponseStub;
@@ -38,6 +39,7 @@ import org.xwiki.logging.LogQueue;
 import org.xwiki.logging.event.LogEvent;
 import org.xwiki.logging.marker.TranslationMarker;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.script.ModelScriptService;
 import org.xwiki.script.service.ScriptService;
 import org.xwiki.test.annotation.ComponentList;
@@ -65,7 +67,8 @@ import static org.mockito.Mockito.when;
  */
 @ComponentList({
     CurrentUserReferenceResolver.class,
-    ModelScriptService.class
+    ModelScriptService.class,
+    TestLiveDataMacro.class
 })
 @HTML50ComponentList
 @XWikiSyntax21ComponentList
@@ -107,9 +110,14 @@ class DeleteAuthorsPageTest extends PageTest
     void listWhatWillBeDeleted() throws Exception
     {
         DocumentReference spamPage = createDocument("Sandbox", SPECIAL_NAME + " spam");
+        DocumentReference revertedPage = createDocument("Sandbox", SPECIAL_NAME + " reverted");
         DocumentReference sharedPage = createDocument("Sandbox", SPECIAL_NAME + " shared");
-        when(this.antiSpamScriptService.getChanges(SPAMMER, 500))
-            .thenReturn(new AuthorChanges(Set.of(spamPage), Set.of(sharedPage)));
+        // They changed more pages than listed.
+        when(this.antiSpamScriptService.getChanges(SPAMMER, 500)).thenReturn(
+            new AuthorChanges(Set.of(spamPage, revertedPage), Set.of(spamPage), Set.of(sharedPage), true));
+        XWikiDocument profile = new XWikiDocument(SPAMMER);
+        profile.newXObject(new LocalDocumentReference("XWiki", "XWikiUsers"), this.context);
+        this.xwiki.saveDocument(profile, this.context);
         // The events of each author, deleted with them.
         SimpleEventQuery query = mock(SimpleEventQuery.class);
         when(this.antiSpamScriptService.createEventQuery()).thenReturn(query);
@@ -122,19 +130,33 @@ class DeleteAuthorsPageTest extends PageTest
         assertTrue(html.select("b").isEmpty(), html.html());
         // The protected users are never deleted.
         assertEquals("xwiki:XWiki.Admin", html.select("#antispamProtectedAuthors li").text());
+        Elements authors = html.select(".antispam-author-to-delete");
         assertEquals(List.of("xwiki:XWiki.Spammer", "xwiki:XWiki.Other", "xwiki:XWiki.Clean"),
-            html.select("#antispamAuthorsToDelete h2").eachText());
-        assertEquals(List.of(
-            "The user is deleted for good, with the history of their profile and their 3 events in the activity "
-                + "stream.",
-            "The user is deleted for good, with the history of their profile and their 1 event in the activity "
-                + "stream.",
-            "The user is deleted for good, with the history of their profile."),
-            html.select(".antispam-deleted-user").eachText());
-        assertEquals(spamPage.toString(), html.select(".antispam-cleanable-pages a").text());
+            authors.select("h2").eachText());
+        // For each author, the categories of what is deleted that aren't empty.
+        assertEquals(List.of("User profile", "Pages deleted (1)", "Pages reverted (1)",
+            "Pages kept, to clean by hand (1)", "Events (3)"), authors.get(0).select("h3").eachText());
+        assertEquals(List.of("User profile", "Events (1)"), authors.get(1).select("h3").eachText());
+        assertTrue(authors.get(0).select(".antispam-deleted-user").text().startsWith("Deleted for good, with its "
+            + "history"), authors.get(0).html());
+        assertEquals("The profile doesn't exist anymore.", authors.get(1).select(".antispam-deleted-user").text());
+        assertEquals(spamPage.toString(), html.select(".antispam-deleted-pages a").text());
+        assertEquals(revertedPage.toString(), html.select(".antispam-reverted-pages a").text());
         // The pages changed by someone else afterwards are cleaned by hand, from their history.
         assertEquals(sharedPage.toString(), html.select(".antispam-pages-to-clean-by-hand a").text());
         assertTrue(html.select(".antispam-pages-to-clean-by-hand a").attr("href").endsWith("?viewer=history"));
+        // Only the first author changed more pages than listed.
+        assertEquals(1, html.select(".antispam-limit-reached").size(), html.html());
+        assertEquals(1, authors.get(0).select(".antispam-limit-reached").size(), html.html());
+        // The events of each author who has some, after their categories.
+        assertEquals(List.of("antispamAuthorEvents1", "antispamAuthorEvents2"),
+            html.select(".test-livedata").eachAttr("data-id"));
+        assertEquals(List.of("user=xwiki%3AXWiki.Spammer", "user=xwiki%3AXWiki.Other"),
+            html.select(".test-livedata").eachAttr("data-sourceparameters"));
+        assertEquals("No event in the activity stream.", authors.get(2).select(".noitems").text());
+        // The authors are deleted one after the other, which what is listed for each of them ignores.
+        assertTrue(html.select("#antispamSeveralAuthors").text().startsWith("The changes of each author are listed as "
+            + "if they were deleted alone."), html.html());
         assertEquals(List.of("xwiki:XWiki.Spammer", "xwiki:XWiki.Other", "xwiki:XWiki.Clean"),
             html.select("#antispamDeleteAuthors input[name=author]").eachAttr("value"));
         assertEquals("keywords", html.select("#antispamDeleteAuthors input[name=source]").attr("value"));
