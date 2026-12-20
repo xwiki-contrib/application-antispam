@@ -618,9 +618,9 @@ class AntiSpamIT
             + "{{/velocity}}", "");
         assertNotEquals("events: 0, recycle bin: 0 0", setup.gotoPage(traceReference).getContent());
         entryPage = AntiSpamLogPage.gotoPage().openEntry(userSpamReference.toString()).confirmSpam("Hotline spam");
-        List<String> itemsToDelete = entryPage.getItemsToDelete();
-        assertEquals("their profile xwiki:XWiki.scanspammer, with its history", itemsToDelete.get(0));
-        assertTrue(itemsToDelete.contains(userSpamReference.toString()), itemsToDelete.toString());
+        assertEquals("xwiki:XWiki.scanspammer", entryPage.getAuthorToDelete());
+        assertEquals(List.of(userSpamReference.toString()), entryPage.getPagesToDelete());
+        assertEquals(List.of(), entryPage.getPagesToRevert());
         entryPage = entryPage.confirmDeletion();
         assertEquals("Confirmed spam", entryPage.getValue("Status"));
         assertFalse(setup.rest().exists(userSpamReference));

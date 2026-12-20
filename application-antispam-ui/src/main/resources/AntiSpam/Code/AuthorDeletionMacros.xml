@@ -1,0 +1,115 @@
+<?xml version="1.1" encoding="UTF-8"?>
+
+<!--
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+-->
+
+<xwikidoc version="1.3" reference="AntiSpam.Code.AuthorDeletionMacros" locale="">
+  <web>AntiSpam.Code</web>
+  <name>AuthorDeletionMacros</name>
+  <language/>
+  <defaultLanguage/>
+  <translation>0</translation>
+  <creator>xwiki:XWiki.Admin</creator>
+  <parent>AntiSpam.WebHome</parent>
+  <author>xwiki:XWiki.Admin</author>
+  <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
+  <version>1.1</version>
+  <title>Author Deletion Macros</title>
+  <comment/>
+  <minorEdit>false</minorEdit>
+  <syntaxId>xwiki/2.1</syntaxId>
+  <hidden>true</hidden>
+  <content>{{velocity output="false"}}
+## Displays what deleting an author with their changes deletes for good, in all the wikis, as the deletion does it:
+## their profile with its history, the pages holding only their changes, the changes removed from the other pages they
+## changed, and their events, plus the pages someone else changed after them, which are kept to clean by hand. Used by
+## all the confirmations of such a deletion, so that they show the same. To call outside of an HTML macro, since the
+## events are displayed by a Live Data, which cannot be inside it.
+#macro (antispamDisplayAuthorDeletion $deletedAuthorReference $eventsLiveDataId)
+  #set ($deletedAuthor = $services.model.serialize($deletedAuthorReference, 'default'))
+  #set ($deletedAuthorChanges = $services.antispam.getChanges($deletedAuthorReference, 500))
+  ## Their events, in all the wikis, as the deletion finds them.
+  #set ($deletedAuthorEventQuery = $services.antispam.createEventQuery())
+  #set ($deletedAuthorEventQuery = $deletedAuthorEventQuery.eq('user', $deletedAuthor))
+  #set ($deletedAuthorEventCount = $services.antispam.countEvents($deletedAuthorEventQuery))
+  #set ($deletedAuthorDocument = $xwiki.getDocument($deletedAuthorReference))
+{{html}}
+&lt;div class="antispam-author-to-delete"&gt;
+  &lt;h2&gt;#if (!$deletedAuthorDocument.isNew())&lt;a href="$escapetool.xml($xwiki.getURL($deletedAuthorReference))"&gt;##
+$escapetool.xml($deletedAuthor)&lt;/a&gt;#{else}$escapetool.xml($deletedAuthor)#end&lt;/h2&gt;
+  #if ($deletedAuthorChanges.limitReached)
+    &lt;div class="box warningmessage antispam-limit-reached"&gt;This author changed more pages than can be listed:
+      only the ones listed below are cleaned. Once the deletion is done, find the changes of this user again to
+      delete the others.&lt;/div&gt;
+  #end
+  &lt;h3&gt;User profile&lt;/h3&gt;
+  #if ($deletedAuthorDocument.isNew())
+    &lt;p class="antispam-deleted-user"&gt;The profile doesn't exist anymore.&lt;/p&gt;
+  #else
+    #set ($revisionCount = $deletedAuthorDocument.getRevisions().size())
+    &lt;p class="antispam-deleted-user"&gt;Deleted for good, with its history##
+#if ($revisionCount == 1) (1 revision)#elseif ($revisionCount &gt; 1) ($revisionCount revisions)#end.&lt;/p&gt;
+  #end
+  #if (!$deletedAuthorChanges.deletableDocuments.isEmpty())
+    &lt;h3&gt;Pages deleted ($deletedAuthorChanges.deletableDocuments.size())&lt;/h3&gt;
+    &lt;p&gt;They only hold changes of this author.&lt;/p&gt;
+    &lt;ul class="antispam-cleanable-pages antispam-deleted-pages"&gt;
+    #foreach ($documentReference in $deletedAuthorChanges.deletableDocuments)
+      &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentReference))"&gt;##
+$escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&gt;&lt;/li&gt;
+    #end
+    &lt;/ul&gt;
+  #end
+  #if (!$deletedAuthorChanges.revertableDocuments.isEmpty())
+    &lt;h3&gt;Pages reverted ($deletedAuthorChanges.revertableDocuments.size())&lt;/h3&gt;
+    &lt;p&gt;The changes of this author are removed from their history: the pages go back to their version before
+      these changes.&lt;/p&gt;
+    &lt;ul class="antispam-cleanable-pages antispam-reverted-pages"&gt;
+    #foreach ($documentReference in $deletedAuthorChanges.revertableDocuments)
+      &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentReference))"&gt;##
+$escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&gt;&lt;/li&gt;
+    #end
+    &lt;/ul&gt;
+  #end
+  #if (!$deletedAuthorChanges.documentsChangedAfterwards.isEmpty())
+    &lt;h3&gt;Pages kept, to clean by hand ($deletedAuthorChanges.documentsChangedAfterwards.size())&lt;/h3&gt;
+    &lt;p&gt;Someone else changed them after this author, so they are kept as they are: remove the changes of this
+      author from their history by hand.&lt;/p&gt;
+    &lt;ul class="antispam-pages-to-clean-by-hand"&gt;
+    #foreach ($documentReference in $deletedAuthorChanges.documentsChangedAfterwards)
+      &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentReference, 'view', 'viewer=history'))"&gt;##
+$escapetool.xml($services.model.serialize($documentReference, 'default'))&lt;/a&gt;&lt;/li&gt;
+    #end
+    &lt;/ul&gt;
+  #end
+  &lt;h3 class="antispam-deleted-events"&gt;Events ($deletedAuthorEventCount)&lt;/h3&gt;
+  #if ($deletedAuthorEventCount == 0)
+    &lt;p class="noitems"&gt;No event in the activity stream.&lt;/p&gt;
+  #end
+&lt;/div&gt;
+{{/html}}
+
+  #if ($deletedAuthorEventCount &gt; 0)
+{{liveData id="$eventsLiveDataId" source="antispamEvents" sourceParameters="user=$escapetool.url($deletedAuthor)" properties="date,page,type,wiki" limit="10"/}}
+
+  #end
+#end
+{{/velocity}}</content>
+</xwikidoc>
