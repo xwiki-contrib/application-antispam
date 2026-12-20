@@ -38,14 +38,62 @@
   <hidden>true</hidden>
   <content>{{template name="job_macros.vm"/}}
 
+{{velocity output="false"}}
+## Lists users with a link to their profile, each followed by what the next cleanup does with them ('purge': deleted
+## for good with the history of their profile and their events, 'kept': kept to delete by hand with their changes,
+## 'inactive': moved to the recycle bin). Only the first ones are displayed, the others on demand, since there can be
+## many.
+#macro (antispamCleanupUserList $listId $users $mode)
+  #set ($displayedUserCount = 20)
+{{html}}
+&lt;div id="$listId" class="antispam-cleanup-users"&gt;
+&lt;ul&gt;
+  #foreach ($cleanupUser in $users)
+    #if ($foreach.count == $displayedUserCount + 1)
+&lt;/ul&gt;
+&lt;details class="antispam-cleanup-more-users"&gt;
+&lt;summary&gt;Show the $mathtool.sub($users.size(), $displayedUserCount) other users&lt;/summary&gt;
+&lt;ul&gt;
+    #end
+  &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($cleanupUser))"&gt;$escapetool.xml("$cleanupUser")&lt;/a&gt;##
+    #if ($mode == 'purge')
+      ## The profile is deleted with its history, and the events of the user in all the wikis, as the purge does.
+      #set ($cleanupRevisionCount = $xwiki.getDocument($cleanupUser).getRevisions().size())
+      #set ($cleanupEventQuery = $services.antispam.createEventQuery().eq('user', "$cleanupUser"))
+      #set ($cleanupEventCount = $services.antispam.countEvents($cleanupEventQuery))
+: &lt;span class="antispam-user-deletion"&gt;their profile with ##
+#if ($cleanupRevisionCount == 1)its 1 revision#{else}its $cleanupRevisionCount revisions#end, and ##
+#if ($cleanupEventCount == 0)no event#elseif ($cleanupEventCount == 1)their 1 event#{else}their $cleanupEventCount events#end##
+&lt;/span&gt;##
+    #end
+    #if ($mode == 'purge' || $mode == 'kept')
+## The indent filter of the velocity macro removes the spaces starting a line.
+&amp;#32;(&lt;a class="antispam-user-changes" href="$escapetool.xml($xwiki.getURL('AntiSpam.WebHome', 'view',
+      "findTab=user&amp;user=$escapetool.url($cleanupUser)", 'antispamUserTabPane'))"&gt;changes&lt;/a&gt;)##
+    #end
+&lt;/li&gt;
+  #end
+&lt;/ul&gt;
+  #if ($users.size() &gt; $displayedUserCount)
+&lt;/details&gt;
+  #end
+&lt;/div&gt;
+{{/html}}
+
+#end
+{{/velocity}}
+
 {{velocity}}
 #set ($jobStatus = $services.antispam.currentCleanupJobStatus)
 #set ($jobRunning = "$!jobStatus" != '' &amp;&amp; $jobStatus.state != 'FINISHED')
-#if (!$jobRunning &amp;&amp; "$!request.cleanUp" != '' &amp;&amp; $services.csrf.isTokenValid($request.form_token))
+#set ($validCSRFToken = "$!request.form_token" != '' &amp;&amp; $services.csrf.isTokenValid($request.form_token))
+## Cleaning up deletes for good, so what it deletes is listed first, for confirmation.
+#if (!$jobRunning &amp;&amp; "$!request.confirmCleanUp" != '' &amp;&amp; $validCSRFToken)
   #set ($job = $services.antispam.cleanUp())
   #set ($jobStatus = $job.status)
   #set ($jobRunning = true)
 #end
+#set ($confirmationNeeded = !$jobRunning &amp;&amp; "$!request.cleanUp" != '' &amp;&amp; $validCSRFToken)
 The following users are deleted, unless they're protected, once the number of days set for them in the AntiSpam configuration has passed:
 
 * the users disabled because they contributed spam (listed in [[Disabled Users&gt;&gt;DisabledUsers]]), unless they've been enabled again, when their own profile is their only contribution: they're deleted for good, with the history of their profile and their events, so that no trace of their spam remains. The ones who changed other pages that still exist are kept until an admin deletes them with their changes, after checking them in the "Find a user's changes" tab of the [[AntiSpam home page&gt;&gt;AntiSpam.WebHome]]: a spam keyword can match changes that aren't spam, and these deletions cannot be undone.
@@ -58,9 +106,9 @@ This is done every day by the scheduler job [[Clean Up Users&gt;&gt;CleanupJob]]
 #if ("$!deletionDelay" == '')
   #set ($deletionDelay = 30)
 #end
+#set ($usersToDelete = [])
+#set ($usersToConfirm = [])
 #if ($deletionDelay &gt; 0)
-  #set ($usersToDelete = [])
-  #set ($usersToConfirm = [])
   #foreach ($spammer in $services.antispam.getDisabledSpammers($deletionDelay.intValue()))
     #if ($services.antispam.hasContributedOutsideProfile($spammer))
       #set ($discard = $usersToConfirm.add($spammer))
@@ -73,39 +121,62 @@ Enable again the users disabled by mistake (from their profile or from the users
 
   #end
 (% id="antispamUsersToDelete" %)
-== Users disabled as spammers deleted by the next cleanup ==
+== Users disabled as spammers deleted by the next cleanup#if (!$usersToDelete.isEmpty()) ($usersToDelete.size())#end ==
 
   #if ($usersToDelete.isEmpty())
 None.
   #else
-{{html}}
-&lt;ul id="antispamUsersToDeleteList"&gt;
-    #foreach ($userToDelete in $usersToDelete)
-  &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($userToDelete))"&gt;$escapetool.xml("$userToDelete")&lt;/a&gt;&lt;/li&gt;
-    #end
-&lt;/ul&gt;
-{{/html}}
+#antispamCleanupUserList('antispamUsersToDeleteList' $usersToDelete 'purge')
   #end
 
 (% id="antispamUsersToConfirm" %)
-== Users disabled as spammers kept until they're deleted with their changes ==
+== Users disabled as spammers kept until they're deleted with their changes#if (!$usersToConfirm.isEmpty()) ($usersToConfirm.size())#end ==
 
   #if ($usersToConfirm.isEmpty())
 None.
   #else
 They've changed other pages than their profile: check the changes of each user to delete them with their changes.
 
-{{html}}
-&lt;ul id="antispamUsersToConfirmList"&gt;
-    #foreach ($userToConfirm in $usersToConfirm)
-  &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($userToConfirm))"&gt;$escapetool.xml("$userToConfirm")&lt;/a&gt;
-    (&lt;a class="antispam-user-changes" href="$escapetool.xml($xwiki.getURL('AntiSpam.WebHome', 'view',
-      "findTab=user&amp;user=$escapetool.url($userToConfirm)", 'antispamUserTabPane'))"&gt;changes&lt;/a&gt;)&lt;/li&gt;
-    #end
-&lt;/ul&gt;
-{{/html}}
+#antispamCleanupUserList('antispamUsersToConfirmList' $usersToConfirm 'kept')
   #end
 
+#end
+## The inactive users that the next cleanup moves to the recycle bin, as the cleanup finds them: the users listed by
+## "Find Inactive Users" (which lists who hasn't contributed for 30 days), except the ones with an avatar and the users
+## disabled as spammers, a limited number at a time.
+#set ($inactiveDeletionDelay = $numbertool.toNumber("$!config.getValue('inactiveUserDeletionDelay')"))
+#if ("$!inactiveDeletionDelay" == '')
+  #set ($inactiveDeletionDelay = 0)
+#end
+#set ($inactiveUsersToDelete = [])
+#set ($moreInactiveUsers = false)
+#if ($inactiveDeletionDelay &gt; 0)
+  #set ($maxInactiveUsers = 1000)
+  #set ($inactiveUsers = $services.antispam.getInactiveAuthors($mathtool.max($inactiveDeletionDelay.intValue(), 30),
+    false, $maxInactiveUsers))
+  #set ($moreInactiveUsers = $inactiveUsers.size() &gt;= $maxInactiveUsers)
+  #foreach ($inactiveUser in $inactiveUsers)
+    #if (!$usersToDelete.contains($inactiveUser) &amp;&amp; !$usersToConfirm.contains($inactiveUser))
+      #set ($discard = $inactiveUsersToDelete.add($inactiveUser))
+    #end
+  #end
+#end
+(% id="antispamInactiveUsersToDelete" %)
+== Inactive users moved to the recycle bin by the next cleanup#if (!$inactiveUsersToDelete.isEmpty()) ($inactiveUsersToDelete.size())#end ==
+
+#if ($inactiveDeletionDelay &lt;= 0)
+None: the deletion of the inactive users isn't enabled in the AntiSpam configuration.
+#elseif ($inactiveUsersToDelete.isEmpty())
+None.
+#else
+  ## A directive ending a line takes its line break, which would put the list in the paragraph of the sentence.
+  #set ($inactiveUsersNote = '')
+  #if ($moreInactiveUsers)
+    #set ($inactiveUsersNote = ' The next cleanups delete the other inactive users.')
+  #end
+They can be restored from the recycle bin.$inactiveUsersNote
+
+#antispamCleanupUserList('antispamInactiveUsersToDeleteList' $inactiveUsersToDelete 'inactive')
 #end
 
 {{html}}
@@ -115,6 +186,30 @@ They've changed other pages than their profile: check the changes of each user t
   #set ($discard = $xwiki.jsx.use('AntiSpam.Code.Scan'))
   &lt;div class="antispam-job-running" data-done-url="$escapetool.xml($doc.getURL())"&gt;
     #displayJobStatus($jobStatus)
+  &lt;/div&gt;
+#elseif ($confirmationNeeded)
+  &lt;div id="cleanupConfirmation" class="box warningmessage"&gt;
+    ## What cleaning up does, from the lists above.
+    #set ($cleanupActions = [])
+    #if ($usersToDelete.size() == 1)
+      #set ($discard = $cleanupActions.add('deletes for good the user disabled as a spammer listed above, with the history of their profile and their events'))
+    #elseif ($usersToDelete.size() &gt; 1)
+      #set ($discard = $cleanupActions.add("deletes for good the $usersToDelete.size() users disabled as spammers listed above, with the history of their profile and their events"))
+    #end
+    #if ($inactiveUsersToDelete.size() == 1)
+      #set ($discard = $cleanupActions.add('moves the inactive user listed above to the recycle bin'))
+    #elseif ($inactiveUsersToDelete.size() &gt; 1)
+      #set ($discard = $cleanupActions.add("moves the $inactiveUsersToDelete.size() inactive users listed above to the recycle bin"))
+    #end
+    &lt;p&gt;#if ($cleanupActions.isEmpty())Cleaning up now deletes nobody, since no user is to be deleted yet.##
+#{else}Cleaning up now $stringtool.join($cleanupActions, ', and ').##
+#if (!$usersToDelete.isEmpty()) Deleting the users disabled as spammers cannot be undone.#end#end&lt;/p&gt;
+    &lt;form id="cleanupConfirmationForm" method="post" action="$escapetool.xml($doc.getURL())"&gt;
+      ## CSRF protection
+      &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.getToken())"/&gt;
+      &lt;input type="submit" name="confirmCleanUp" value="Clean Up" class="btn btn-danger"/&gt;
+      &lt;a class="btn btn-default" href="$escapetool.xml($doc.getURL())"&gt;Cancel&lt;/a&gt;
+    &lt;/form&gt;
   &lt;/div&gt;
 #else
   &lt;form id="cleanup" class="xform" method="post"&gt;
