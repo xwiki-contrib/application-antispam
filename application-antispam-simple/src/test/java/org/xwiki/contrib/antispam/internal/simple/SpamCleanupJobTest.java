@@ -120,7 +120,7 @@ class SpamCleanupJobTest
     void cleanUpKeepsTheSpammersWhoChangedOtherPages() throws Exception
     {
         // Their changes may not be spam (e.g. a keyword too broad), and a purge cannot be undone: an admin has to
-        // confirm their spam first.
+        // check their changes first.
         when(this.cleaner.hasContributedOutsideProfile(SPAMMER_REFERENCE)).thenReturn(true);
 
         runCleanup();
@@ -128,8 +128,8 @@ class SpamCleanupJobTest
         verify(this.cleaner, never()).purgeAuthor(any());
         verify(this.xwiki, never()).deleteAllDocuments(any(), anyBoolean(), any());
         assertLogs("Found [1] users disabled as spammers more than [30] days ago.",
-            "User [xwiki:XWiki.Spammer] is kept since they've changed other pages than their profile: confirm their "
-                + "spam in the spam log to delete them with their changes.");
+            "User [xwiki:XWiki.Spammer] is kept since they've changed other pages than their profile: delete them "
+                + "with their changes from the \"Find a user's changes\" tab of the AntiSpam home page.");
     }
 
     @Test

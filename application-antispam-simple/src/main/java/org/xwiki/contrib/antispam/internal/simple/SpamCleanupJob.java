@@ -39,8 +39,8 @@ import com.xpn.xwiki.XWikiContext;
  * Purge the users disabled as spammers and delete, to the recycle bin, the users who haven't contributed, for longer
  * than configured, so that their profiles (and the spam they contain) don't stay in the wiki while leaving some time to
  * re-enable the users wrongly disabled. A purge cannot be undone, so it's only done for the spammers whose only
- * contribution is their own profile: the others wait for an admin to confirm their spam, from the spam log, since a
- * spam keyword matching a legitimate change would otherwise delete real content.
+ * contribution is their own profile: the others wait for an admin to delete them with their changes, from the AntiSpam
+ * home page, since a spam keyword matching a legitimate change would otherwise delete real content.
  *
  * @version $Id$
  * @since 1.14.0
@@ -124,8 +124,9 @@ public class SpamCleanupJob extends DeleteAuthorsJob
                 break;
             }
             if (this.cleaner.hasContributedOutsideProfile(spammerReference)) {
-                this.logger.info("User [{}] is kept since they've changed other pages than their profile: confirm "
-                    + "their spam in the spam log to delete them with their changes.", spammerReference);
+                this.logger.info("User [{}] is kept since they've changed other pages than their profile: delete "
+                    + "them with their changes from the \"Find a user's changes\" tab of the AntiSpam home page.",
+                    spammerReference);
             } else if (this.cleaner.purgeAuthor(spammerReference)) {
                 this.logger.info("User [{}] has been deleted, with their profile history and their events.",
                     spammerReference);

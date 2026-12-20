@@ -99,6 +99,13 @@ public class DefaultSpamCleaner implements SpamCleaner
 
     private static final int MAX_EVENT_BATCHES = 100;
 
+    /**
+     * The maximum number of page change events (outside the profile of the user) whose page is checked for existence,
+     * each check costing a database lookup. A user with more events, whose checked pages are all deleted, is kept: the
+     * pages of the other events may still exist.
+     */
+    private static final int MAX_CHECKED_EVENTS = 100;
+
     private static final String AUTHORS_PARAMETER = "authors";
 
     /**
@@ -534,11 +541,43 @@ public class DefaultSpamCleaner implements SpamCleaner
     @Override
     public boolean hasContributedOutsideProfile(DocumentReference authorReference) throws AntiSpamException
     {
-        if (this.userTrustManager.hasContributed(authorReference, 1)) {
+        if (hasChangedExistingPageOutsideProfile(authorReference)) {
             return true;
         }
         // The events may have been deleted, or not recorded, e.g. for pages imported or created by scripts.
         return !getChanges(authorReference, 1).isEmpty();
+    }
+
+    /**
+     * Only the events of the pages that still exist are counted, since purging the user cannot delete content from
+     * the others.
+     */
+    private boolean hasChangedExistingPageOutsideProfile(DocumentReference authorReference) throws AntiSpamException
+    {
+        String serializedAuthorReference = this.entityReferenceSerializer.serialize(authorReference);
+        SimpleEventQuery query = new SimpleEventQuery(0, MAX_CHECKED_EVENTS);
+        // Only the page changes, as for the trusted users.
+        query.eq(Event.FIELD_APPLICATION, "xwiki");
+        query.in(Event.FIELD_TYPE, "create", "update", "delete");
+        query.eq(Event.FIELD_USER, serializedAuthorReference);
+        query.not().eq(Event.FIELD_DOCUMENT, serializedAuthorReference);
+        try (EventSearchResult result = this.eventStore.search(query)) {
+            XWikiContext xcontext = this.contextProvider.get();
+            Set<DocumentReference> checkedReferences = new HashSet<>();
+            for (Event event : result.stream().toList()) {
+                DocumentReference documentReference = event.getDocument();
+                if (documentReference != null && checkedReferences.add(documentReference)
+                    && xcontext.getWiki().exists(documentReference, xcontext))
+                {
+                    return true;
+                }
+            }
+            // The pages of the events left out may still exist.
+            return result.getTotalHits() > MAX_CHECKED_EVENTS;
+        } catch (Exception e) {
+            throw new AntiSpamException(String.format("Failed to find the pages changed by [%s]", authorReference),
+                e);
+        }
     }
 
     private void deleteEvents(DocumentReference authorReference) throws AntiSpamException

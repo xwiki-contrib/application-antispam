@@ -153,8 +153,9 @@ public interface SpamCleaner
 
     /**
      * @param authorReference the reference to the user to check
-     * @return {@code true} if the user has changed pages other than their own profile, according to the event stream
-     *         or to the pages holding their changes, i.e. when purging them could delete content that isn't spam
+     * @return {@code true} if the user has changed pages other than their own profile that still exist, according to
+     *         the event stream or to the pages holding their changes, i.e. when purging them could delete content that
+     *         isn't spam
      * @throws AntiSpamException if an error occurs
      * @since 1.14.0
      */
