@@ -45,6 +45,7 @@ import org.xwiki.contrib.antispam.UserTrustManager;
 import org.xwiki.eventstream.Event;
 import org.xwiki.eventstream.EventSearchResult;
 import org.xwiki.eventstream.EventStore;
+import org.xwiki.eventstream.query.SimpleEventQuery;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
 import org.xwiki.model.reference.EntityReferenceSerializer;
@@ -76,6 +77,7 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -369,17 +371,52 @@ class DefaultSpamCleanerTest
     @Test
     void hasContributedOutsideProfile() throws Exception
     {
-        // According to the event stream.
-        assertTrue(this.cleaner.hasContributedOutsideProfile(CONTRIBUTOR_REFERENCE));
-
-        // Only their own profile.
         mockXWiki(INACTIVE_REFERENCE);
+        XWikiContext xcontext = this.contextProvider.get();
         mockDocumentsForAuthor(INACTIVE_REFERENCE);
         addRevision("xwiki", "XWiki.Inactive", "");
+
+        // Only their own profile.
         assertFalse(this.cleaner.hasContributedOutsideProfile(INACTIVE_REFERENCE));
 
+        // According to their page changes in the event stream, outside their profile.
+        DocumentReference pageReference = new DocumentReference("xwiki", "Main", "Page");
+        when(xcontext.getWiki().exists(pageReference, xcontext)).thenReturn(true);
+        when(this.eventStore.search(pageChangesOutsideProfile()))
+            .then(invocation -> eventSearchResult(1, pageReference));
+        assertTrue(this.cleaner.hasContributedOutsideProfile(INACTIVE_REFERENCE));
+
         // According to their revisions, when the events are missing, even when their profile comes first.
+        when(this.eventStore.search(any())).then(invocation -> emptyEventSearchResult());
         addRevision("xwiki", "Page", "");
+        assertTrue(this.cleaner.hasContributedOutsideProfile(INACTIVE_REFERENCE));
+    }
+
+    @Test
+    void hasContributedOutsideProfileIgnoresTheEventsOfDeletedPages() throws Exception
+    {
+        mockXWiki(INACTIVE_REFERENCE);
+        XWikiContext xcontext = this.contextProvider.get();
+        mockDocumentsForAuthor(INACTIVE_REFERENCE);
+        addRevision("xwiki", "XWiki.Inactive", "");
+        // A page saved as the user, deleted since: the spam log of the versions of the application before 1.14.
+        DocumentReference logsReference = new DocumentReference("xwiki", "AntiSpam", "Logs");
+        XWikiDocument logs = mock(XWikiDocument.class);
+        when(logs.isNew()).thenReturn(true);
+        when(xcontext.getWiki().getDocument(logsReference, xcontext)).thenReturn(logs);
+        // The trust given to the users still counts the events of this page.
+        when(this.userTrustManager.hasContributed(INACTIVE_REFERENCE, 1)).thenReturn(true);
+        when(this.eventStore.search(pageChangesOutsideProfile()))
+            .then(invocation -> eventSearchResult(2, logsReference, logsReference));
+
+        assertFalse(this.cleaner.hasContributedOutsideProfile(INACTIVE_REFERENCE));
+        // The page is checked once, whatever the number of its events.
+        verify(xcontext.getWiki(), times(1)).exists(logsReference, xcontext);
+
+        // The pages of the events that aren't checked may still exist.
+        when(this.eventStore.search(pageChangesOutsideProfile()))
+            .then(invocation -> eventSearchResult(101, logsReference));
+
         assertTrue(this.cleaner.hasContributedOutsideProfile(INACTIVE_REFERENCE));
     }
 
@@ -580,6 +617,33 @@ class DefaultSpamCleanerTest
         XWikiDocument document = mock(XWikiDocument.class);
         when(document.getAuthorReference()).thenReturn(authorReference);
         when(xwiki.getDocument(reference, xcontext)).thenReturn(document);
+    }
+
+    /**
+     * @return the query of the page changes of the inactive user outside their profile
+     */
+    private SimpleEventQuery pageChangesOutsideProfile()
+    {
+        SimpleEventQuery eventQuery = new SimpleEventQuery(0, 100);
+        eventQuery.eq(Event.FIELD_APPLICATION, "xwiki");
+        eventQuery.in(Event.FIELD_TYPE, "create", "update", "delete");
+        eventQuery.eq(Event.FIELD_USER, "xwiki:XWiki.Inactive");
+        eventQuery.not().eq(Event.FIELD_DOCUMENT, "xwiki:XWiki.Inactive");
+        return eventQuery;
+    }
+
+    private EventSearchResult eventSearchResult(long totalHits, DocumentReference... documentReferences)
+    {
+        List<Event> events = new ArrayList<>();
+        for (DocumentReference documentReference : documentReferences) {
+            Event event = mock(Event.class);
+            when(event.getDocument()).thenReturn(documentReference);
+            events.add(event);
+        }
+        EventSearchResult result = mock(EventSearchResult.class);
+        when(result.stream()).then(invocation -> events.stream());
+        when(result.getTotalHits()).thenReturn(totalHits);
+        return result;
     }
 
     private EventSearchResult emptyEventSearchResult()

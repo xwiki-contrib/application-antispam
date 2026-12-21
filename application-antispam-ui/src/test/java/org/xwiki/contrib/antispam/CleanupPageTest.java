@@ -108,7 +108,7 @@ class CleanupPageTest extends PageTest
     void listTheUsersToDelete() throws Exception
     {
         // The spammers are deleted after 30 days when the configuration doesn't say otherwise, for good when their
-        // profile is their only contribution, the others being kept until their spam is confirmed.
+        // profile is their only contribution, the others being kept until they're deleted with their changes.
         DocumentReference spammerReference = new DocumentReference("xwiki", "XWiki", "Spammer [[x]]");
         DocumentReference contributorReference = new DocumentReference("xwiki", "XWiki", "Contributor <b>y</b>");
         when(this.antiSpamScriptService.getDisabledSpammers(30))
@@ -120,14 +120,15 @@ class CleanupPageTest extends PageTest
         assertEquals("Users disabled as spammers deleted by the next cleanup",
             html.select("#antispamUsersToDelete").text());
         assertEquals(List.of("xwiki:XWiki.Spammer [[x]]"), html.select("#antispamUsersToDeleteList a").eachText());
-        assertEquals("Users disabled as spammers kept until their spam is confirmed",
+        assertEquals("Users disabled as spammers kept until they're deleted with their changes",
             html.select("#antispamUsersToConfirm").text());
-        assertEquals(List.of("xwiki:XWiki.Contributor <b>y</b>"),
+        assertEquals(List.of("xwiki:XWiki.Contributor <b>y</b>", "changes"),
             html.select("#antispamUsersToConfirmList a").eachText());
-        // Their spam is confirmed from the spam log of the AntiSpam application (the page test renders the links with
-        // their reference as written, which must be absolute since the page isn't a sibling of the spam log).
-        assertEquals(List.of("AntiSpam.Code.SpamLog.WebHome", "AntiSpam.Code.SpamLog.WebHome"),
-            html.select("a:contains(Spam Log)").eachAttr("href"));
+        // They're deleted with their changes from the "Find a user's changes" tab of the AntiSpam home page, which
+        // works for the users disabled before the spam log existed too.
+        assertEquals("/xwiki/bin/view/AntiSpam/?findTab=user&user=xwiki%3AXWiki.Contributor%20%3Cb%3Ey%3C%2Fb%3E"
+            + "#antispamUserTabPane", html.select("#antispamUsersToConfirmList a.antispam-user-changes").attr("href"));
+        assertTrue(html.select("a:contains(Spam Log)").isEmpty());
     }
 
     @Test

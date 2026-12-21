@@ -48,7 +48,7 @@
 #end
 The following users are deleted, unless they're protected, once the number of days set for them in the AntiSpam configuration has passed:
 
-* the users disabled because they contributed spam (listed in [[Disabled Users&gt;&gt;DisabledUsers]]), unless they've been enabled again, when their own profile is their only contribution: they're deleted for good, with the history of their profile and their events, so that no trace of their spam remains. The ones who changed other pages are kept until an admin confirms their spam in the [[Spam Log&gt;&gt;AntiSpam.Code.SpamLog.WebHome]], which deletes them with their changes: a spam keyword can match changes that aren't spam, and these deletions cannot be undone.
+* the users disabled because they contributed spam (listed in [[Disabled Users&gt;&gt;DisabledUsers]]), unless they've been enabled again, when their own profile is their only contribution: they're deleted for good, with the history of their profile and their events, so that no trace of their spam remains. The ones who changed other pages that still exist are kept until an admin deletes them with their changes, after checking them in the "Find a user's changes" tab of the [[AntiSpam home page&gt;&gt;AntiSpam.WebHome]]: a spam keyword can match changes that aren't spam, and these deletions cannot be undone.
 * if enabled in the AntiSpam configuration (it's not by default), the users who haven't contributed, as listed by [[Find Inactive Users&gt;&gt;CleanInactiveUsers]], except the ones with an avatar. They're moved to the recycle bin, from where they can be restored.
 
 This is done every day by the scheduler job [[Clean Up Users&gt;&gt;CleanupJob]].
@@ -88,17 +88,19 @@ None.
   #end
 
 (% id="antispamUsersToConfirm" %)
-== Users disabled as spammers kept until their spam is confirmed ==
+== Users disabled as spammers kept until they're deleted with their changes ==
 
   #if ($usersToConfirm.isEmpty())
 None.
   #else
-They've changed other pages than their profile: confirm their spam in the [[Spam Log&gt;&gt;AntiSpam.Code.SpamLog.WebHome]] to delete them with their changes.
+They've changed other pages than their profile: check the changes of each user to delete them with their changes.
 
 {{html}}
 &lt;ul id="antispamUsersToConfirmList"&gt;
     #foreach ($userToConfirm in $usersToConfirm)
-  &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($userToConfirm))"&gt;$escapetool.xml("$userToConfirm")&lt;/a&gt;&lt;/li&gt;
+  &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($userToConfirm))"&gt;$escapetool.xml("$userToConfirm")&lt;/a&gt;
+    (&lt;a class="antispam-user-changes" href="$escapetool.xml($xwiki.getURL('AntiSpam.WebHome', 'view',
+      "findTab=user&amp;user=$escapetool.url($userToConfirm)", 'antispamUserTabPane'))"&gt;changes&lt;/a&gt;)&lt;/li&gt;
     #end
 &lt;/ul&gt;
 {{/html}}

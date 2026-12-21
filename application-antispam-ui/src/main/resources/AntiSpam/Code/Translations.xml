@@ -46,7 +46,7 @@ AntiSpam.Code.AntiSpamConfigClass_preventUntrustedProfileIndexing.hint=Adds a no
 AntiSpam.Code.AntiSpamConfigClass_trustedUserMinimumContributions.hint=Number of changes to pages other than their own profile after which the profile checks above no longer apply to a user, even if these pages are deleted later. Default: 1.
 AntiSpam.Code.AntiSpamConfigClass_matchWholeWords.hint=When checked (the default), "tefl" doesn't match "deleteFlamingo". Uncheck it to also match keywords inside words.
 AntiSpam.Code.AntiSpamConfigClass_scanNotificationEmails.hint=Separated with commas. Leave empty (the default) to not send any email.
-AntiSpam.Code.AntiSpamConfigClass_disabledUserDeletionDelay.hint=Deletes those who only changed their profile, for good with its history and events, unless enabled again; others wait until their spam is confirmed. 0: never. Default: 30.
+AntiSpam.Code.AntiSpamConfigClass_disabledUserDeletionDelay.hint=Deletes those with no change left outside their profile, for good with its history and events, unless enabled again; others are kept. 0: never. Default: 30.
 AntiSpam.Code.AntiSpamConfigClass_inactiveUserDeletionDelay.hint=Deletes the users listed by Find Inactive Users except those with an avatar; below 30 counts as 30, as that page lists who hasn't contributed for 30 days. 0 (default): never.
 
 # Home page: the pages left by the upgrade to 1.14.0
