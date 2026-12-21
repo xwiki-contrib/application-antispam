@@ -38,6 +38,8 @@ public class AntiSpamCleanupPage extends ViewPage
 
     private static final By RESULT = By.id("cleanupResult");
 
+    private static final By CONFIRMATION_FORM = By.id("cleanupConfirmationForm");
+
     /**
      * @return the cleanup page
      */
@@ -48,7 +50,7 @@ public class AntiSpamCleanupPage extends ViewPage
     }
 
     /**
-     * Start the cleanup and wait for it to finish.
+     * Start the cleanup, confirming it, and wait for it to finish.
      *
      * @return the cleanup page, once the cleanup is finished
      */
@@ -56,6 +58,10 @@ public class AntiSpamCleanupPage extends ViewPage
     {
         getDriver().addPageNotYetReloadedMarker();
         getDriver().findElement(FORM).findElement(By.name("cleanUp")).click();
+        getDriver().waitUntilPageIsReloaded();
+        // What the cleanup deletes is listed first, for confirmation.
+        getDriver().addPageNotYetReloadedMarker();
+        getDriver().findElement(CONFIRMATION_FORM).findElement(By.name("confirmCleanUp")).click();
         getDriver().waitUntilPageIsReloaded();
         // The form is displayed again once the job is finished, with the result of the job once it's stored.
         getDriver().waitUntilCondition(driver -> {
