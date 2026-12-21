@@ -25,7 +25,7 @@
   <parent>
     <groupId>org.xwiki.contrib</groupId>
     <artifactId>application-antispam-test</artifactId>
-    <version>1.16.1-SNAPSHOT</version>
+    <version>1.17.0</version>
   </parent>
   <artifactId>application-antispam-test-docker</artifactId>
   <name>AntiSpam Functional Tests - Docker</name>
@@ -136,4 +136,8 @@
       </build>
     </profile>
   </profiles>
+
+  <scm>
+    <tag>application-antispam-1.17.0</tag>
+  </scm>
 </project>
