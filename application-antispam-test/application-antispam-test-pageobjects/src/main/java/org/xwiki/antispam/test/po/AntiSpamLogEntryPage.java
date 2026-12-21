@@ -92,11 +92,35 @@ public class AntiSpamLogEntryPage extends ViewPage
     }
 
     /**
-     * @return what confirming the spam deletes, as listed before the confirmation
+     * @return the author that confirming the spam deletes, as listed before the confirmation
+     * @since 1.17.0
      */
-    public List<String> getItemsToDelete()
+    public String getAuthorToDelete()
     {
-        return getDriver().findElements(By.cssSelector("#spamLogEntryPurge li")).stream().map(WebElement::getText)
+        return getDriver().findElement(By.cssSelector("#spamLogEntryPurge .antispam-author-to-delete h2")).getText();
+    }
+
+    /**
+     * @return the pages that confirming the spam deletes, since they only hold changes of its author
+     * @since 1.17.0
+     */
+    public List<String> getPagesToDelete()
+    {
+        return getTexts("#spamLogEntryPurge .antispam-deleted-pages a");
+    }
+
+    /**
+     * @return the pages that confirming the spam reverts to their version before the changes of its author
+     * @since 1.17.0
+     */
+    public List<String> getPagesToRevert()
+    {
+        return getTexts("#spamLogEntryPurge .antispam-reverted-pages a");
+    }
+
+    private List<String> getTexts(String selector)
+    {
+        return getDriver().findElements(By.cssSelector(selector)).stream().map(WebElement::getText)
             .collect(Collectors.toList());
     }
 

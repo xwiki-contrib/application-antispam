@@ -36,7 +36,9 @@
   <minorEdit>false</minorEdit>
   <syntaxId>xwiki/2.1</syntaxId>
   <hidden>true</hidden>
-  <content>{{velocity}}
+  <content>{{include reference="AntiSpam.Code.AuthorDeletionMacros"/}}
+
+{{velocity}}
 #set ($entry = $doc.getObject('AntiSpam.Code.LogEntryClass'))
 #if (!$entry)
   {{info}}This page doesn't hold any spam log entry.{{/info}}
@@ -203,51 +205,18 @@ $domain
   #if ($canReview)
     #set ($currentStatus = "$!entry.getValue('status')")
     #if ($purgeConfirmationNeeded)
-      #set ($spamAuthorString = $services.model.serialize($spamAuthorReference, 'default'))
-      #set ($spamAuthorChanges = $services.antispam.getChanges($spamAuthorReference, 500))
-      #set ($purgedDocuments = $spamAuthorChanges.cleanableDocuments)
-      #set ($documentsToCleanByHand = $spamAuthorChanges.documentsChangedAfterwards)
-      #set ($eventQuery = $services.antispam.createEventQuery())
-      #set ($eventQuery = $eventQuery.eq('user', $spamAuthorString))
-      #set ($eventCount = $services.antispam.countEvents($eventQuery))
-      &lt;div id="spamLogEntryPurge" class="box warningmessage"&gt;
-        &lt;p&gt;Confirming this spam deletes for good, in all the wikis, everything its author has done:&lt;/p&gt;
-        &lt;ul&gt;
-          &lt;li&gt;their profile
-            &lt;a href="$escapetool.xml($xwiki.getURL($spamAuthorReference))"&gt;$escapetool.xml($spamAuthorString)&lt;/a&gt;,
-            with its history&lt;/li&gt;
-          #if ($purgedDocuments.isEmpty())
-            &lt;li&gt;no change to other pages&lt;/li&gt;
-          #else
-            &lt;li&gt;their changes to these pages, which are deleted when they only hold their changes:
-              &lt;ul&gt;
-                #foreach ($purgedDocument in $purgedDocuments)
-                  #set ($purgedDocumentString = $services.model.serialize($purgedDocument, 'default'))
-                  &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($purgedDocument))"&gt;##
-$escapetool.xml($purgedDocumentString)&lt;/a&gt;&lt;/li&gt;
-                #end
-              &lt;/ul&gt;
-            &lt;/li&gt;
-          #end
-          #if (!$documentsToCleanByHand.isEmpty())
-            &lt;li&gt;except their changes to these pages, which someone else changed afterwards: clean them by hand,
-              from their history:
-              &lt;ul id="spamLogEntryCleanByHand"&gt;
-                #foreach ($documentToClean in $documentsToCleanByHand)
-                  #set ($documentToCleanString = $services.model.serialize($documentToClean, 'default'))
-                  &lt;li&gt;&lt;a href="$escapetool.xml($xwiki.getURL($documentToClean, 'view', 'viewer=history'))"&gt;##
-$escapetool.xml($documentToCleanString)&lt;/a&gt;&lt;/li&gt;
-                #end
-              &lt;/ul&gt;
-            &lt;/li&gt;
-          #end
-          ## Nothing is said about the events of an author who has none.
-          #if ($eventCount == 1)
-            &lt;li&gt;their 1 event in the activity stream&lt;/li&gt;
-          #elseif ($eventCount &gt; 1)
-            &lt;li&gt;their $eventCount events in the activity stream&lt;/li&gt;
-          #end
-        &lt;/ul&gt;
+      ## What confirming the spam deletes, displayed outside of the HTML macro since it holds a Live Data.
+{{/html}}
+
+(% id="spamLogEntryPurge" class="box warningmessage" %)
+(((
+{{html}}
+&lt;p&gt;Confirming this spam deletes its author for good, in all the wikis, with their changes:&lt;/p&gt;
+{{/html}}
+
+#antispamDisplayAuthorDeletion($spamAuthorReference 'spamLogEntryAuthorEvents')
+
+{{html}}
         &lt;p&gt;This cannot be undone.&lt;/p&gt;
         &lt;form method="post" action="$escapetool.xml($doc.getURL())"&gt;
           &lt;input type="hidden" name="form_token" value="$!escapetool.xml($services.csrf.token)"/&gt;
@@ -257,7 +226,10 @@ $escapetool.xml($documentToCleanString)&lt;/a&gt;&lt;/li&gt;
           &lt;input type="submit" class="btn btn-danger" name="confirmPurge" value="Delete and confirm the spam"/&gt;
           &lt;a class="btn btn-default" href="$escapetool.xml($doc.getURL())"&gt;Cancel&lt;/a&gt;
         &lt;/form&gt;
-      &lt;/div&gt;
+{{/html}}
+)))
+
+{{html}}
     #elseif ($currentStatus == 'not_spam')
       &lt;h2&gt;Avoid this false positive&lt;/h2&gt;
       &lt;ul id="spamLogEntryActions"&gt;

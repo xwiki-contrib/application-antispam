@@ -41,6 +41,7 @@ import org.xwiki.logging.marker.TranslationMarker;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.model.script.ModelScriptService;
+import org.xwiki.rendering.internal.macro.include.IncludeMacro;
 import org.xwiki.script.service.ScriptService;
 import org.xwiki.test.annotation.ComponentList;
 import org.xwiki.test.page.HTML50ComponentList;
@@ -68,6 +69,7 @@ import static org.mockito.Mockito.when;
 @ComponentList({
     CurrentUserReferenceResolver.class,
     ModelScriptService.class,
+    IncludeMacro.class,
     TestLiveDataMacro.class
 })
 @HTML50ComponentList
@@ -103,6 +105,7 @@ class DeleteAuthorsPageTest extends PageTest
         when(this.csrfScriptService.getToken()).thenReturn("token");
         when(this.csrfScriptService.isTokenValid("token")).thenReturn(true);
 
+        loadPage(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "AuthorDeletionMacros"));
         loadPage(DELETE_AUTHORS_REFERENCE);
     }
 

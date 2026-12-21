@@ -39,6 +39,7 @@ import org.xwiki.logging.tail.LogTail;
 import org.xwiki.job.Job;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.script.ModelScriptService;
+import org.xwiki.rendering.internal.macro.include.IncludeMacro;
 import org.xwiki.rendering.internal.macro.message.ErrorMessageMacro;
 import org.xwiki.rendering.internal.macro.message.InfoMessageMacro;
 import org.xwiki.rendering.internal.macro.message.SuccessMessageMacro;
@@ -75,7 +76,9 @@ import static org.mockito.Mockito.when;
     ErrorMessageMacro.class,
     SuccessMessageMacro.class,
     CurrentUserReferenceResolver.class,
-    ModelScriptService.class
+    ModelScriptService.class,
+    IncludeMacro.class,
+    TestLiveDataMacro.class
 })
 @HTML50ComponentList
 @XWikiSyntax21ComponentList
@@ -104,6 +107,7 @@ class LogEntrySheetPageTest extends PageTest
         when(csrfScriptService.isTokenValid("token")).thenReturn(true);
 
         loadPage(LOG_ENTRY_CLASS_REFERENCE);
+        loadPage(new DocumentReference("xwiki", List.of("AntiSpam", "Code"), "AuthorDeletionMacros"));
         // The sheet is tested by displaying it with the entry in its own document.
         XWikiDocument sheet = loadPage(SHEET_REFERENCE);
         BaseObject entry = sheet.newXObject(LOG_ENTRY_CLASS_REFERENCE, this.context);
@@ -216,26 +220,30 @@ class LogEntrySheetPageTest extends PageTest
         verify(this.antiSpamScriptService, never()).purgeAuthors(any());
         assertEquals("to_review", this.xwiki.getDocument(SHEET_REFERENCE, this.context)
             .getXObject(LOG_ENTRY_CLASS_REFERENCE).getStringValue(STATUS));
-        assertEquals(Arrays.asList("their profile xwiki:XWiki.Spammer, with its history",
-            "their changes to these pages, which are deleted when they only hold their changes: xwiki:Sandbox.Spam",
-            "xwiki:Sandbox.Spam",
-            "except their changes to these pages, which someone else changed afterwards: clean them by hand, from their "
-                + "history: xwiki:Main.Shared",
-            "xwiki:Main.Shared", "their 2 events in the activity stream"),
-            html.select("#spamLogEntryPurge li").eachText());
+        // The same details as when deleting authors from the AntiSpam home page: what happens to each page, and the
+        // events listed.
+        Element purge = html.selectFirst("#spamLogEntryPurge");
+        assertNotNull(purge, html.html());
+        assertEquals("xwiki:XWiki.Spammer", purge.select(".antispam-author-to-delete h2").text());
+        assertEquals(List.of("User profile", "Pages deleted (1)", "Pages reverted (1)",
+            "Pages kept, to clean by hand (1)", "Events (2)"), purge.select("h3").eachText());
+        assertEquals("xwiki:Sandbox.Spam", purge.select(".antispam-deleted-pages a").text());
+        assertEquals("xwiki:Main.Reverted", purge.select(".antispam-reverted-pages a").text());
         assertEquals("/xwiki/bin/view/Main/Shared?viewer=history",
-            html.select("#spamLogEntryCleanByHand a").attr("href"));
+            purge.select(".antispam-pages-to-clean-by-hand a").attr("href"));
+        assertEquals("spamLogEntryAuthorEvents", purge.select(".test-livedata").attr("data-id"));
+        assertEquals("user=xwiki%3AXWiki.Spammer", purge.select(".test-livedata").attr("data-sourceparameters"));
+        assertTrue(purge.select(".antispam-limit-reached").isEmpty(), purge.html());
         assertEquals("Spam " + SPECIAL_TEXT, html.select("#spamLogEntryPurge input[name=note]").val());
         assertEquals("spam", html.select("#spamLogEntryPurge input[name=status]").val());
         assertTrue(html.select("#spamLogEntryReview").isEmpty(), html.html());
         assertTrue(html.select("b").isEmpty(), html.html());
 
-        // One event, then none: nothing is said about the events of an author who has none.
-        when(this.antiSpamScriptService.countEvents(any())).thenReturn(1L);
-        assertEquals("their 1 event in the activity stream",
-            confirmSpam(false).select("#spamLogEntryPurge li").last().text());
+        // Without events, none is listed.
         when(this.antiSpamScriptService.countEvents(any())).thenReturn(0L);
-        assertEquals("xwiki:Main.Shared", confirmSpam(false).select("#spamLogEntryPurge li").last().text());
+        html = confirmSpam(false);
+        assertEquals("No event in the activity stream.", html.select("#spamLogEntryPurge .noitems").text());
+        assertTrue(html.select(".test-livedata").isEmpty(), html.html());
     }
 
     @Test
@@ -407,10 +415,12 @@ class LogEntrySheetPageTest extends PageTest
         this.xwiki.saveDocument(new XWikiDocument(spammerReference), this.context);
         setEntryValues("author", "xwiki:XWiki.Spammer", "document", "xwiki:Sandbox.Spam");
         DocumentReference spamReference = new DocumentReference("xwiki", "Sandbox", "Spam");
+        // A page that someone else changed before the spammer is reverted, not deleted.
+        DocumentReference revertedReference = new DocumentReference("xwiki", "Main", "Reverted");
         // A page that someone else changed after the spammer can't be cleaned automatically.
         DocumentReference sharedReference = new DocumentReference("xwiki", "Main", "Shared");
-        when(this.antiSpamScriptService.getChanges(spammerReference, 500))
-            .thenReturn(new AuthorChanges(Set.of(spamReference), Set.of(sharedReference)));
+        when(this.antiSpamScriptService.getChanges(spammerReference, 500)).thenReturn(new AuthorChanges(
+            Set.of(spamReference, revertedReference), Set.of(spamReference), Set.of(sharedReference), false));
         when(this.antiSpamScriptService.createEventQuery()).thenReturn(new SimpleEventQuery());
         when(this.antiSpamScriptService.countEvents(any())).thenReturn(2L);
         when(this.oldcore.getMockRightService().hasAdminRights(any())).thenReturn(true);
